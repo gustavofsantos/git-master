@@ -24,8 +24,8 @@ The core defines the traits (`GitPort` and the others), and the adapters live in
 
 ## Rules
 
-1. **Commands in, events out.** `dispatch(Command { actor, ... })` returns an `OperationId`; the front ends subscribe to a stream of `Event`.
-2. **One state machine per operation:** `Requested → Gating → Executing → Done | Failed | Cancelled`. With the workflows gone (D275) nothing gates or vetoes an operation; `Gating` is passed straight through, and `AwaitingApproval` and `Vetoed` are still in the schema but never reached.
+1. **Commands in, events out.** `dispatch(kind)` returns an `OperationId`; the front ends subscribe to a stream of `Event`.
+2. **One state machine per operation:** `Requested → Executing → Done | Failed | Cancelled`; a command refused before it runs goes from `Requested` to `Failed`. There is no actor: every command comes from the person using the app (D276).
 3. **One writer per repository (actors).** A mailbox serializes the mutations. The order of the operation log is the real execution order.
 4. **Separate runtimes.** GPUI has its own executors. The engine runs on threads of its own and talks to the UI over channels. The UI never waits for the engine.
 5. **Git backend:** `git` as a subprocess for reads and writes, streamed and cancellable (a superseded read is killed and its late answer dropped by `OperationId`); libgit2 where an in-process read is cheaper.

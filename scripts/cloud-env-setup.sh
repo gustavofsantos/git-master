@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Setup script for the Claude Code remote (cloud) environment. Paste it into the
 # environment's "Setup script" field, or call it with `bash scripts/cloud-env-setup.sh`.
-# It installs everything GitMaster needs to build, test, lint and run the headless
-# UI smoke, so a session never has to fix the toolchain itself. Idempotent, and it
+# It installs everything GitMaster needs to build, test, lint and run the window
+# headless, so a session never has to fix the toolchain itself. Idempotent, and it
 # does not depend on the repository being cloned (the optional warm-up at the end
 # only runs when it is).
 #

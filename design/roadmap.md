@@ -16,9 +16,7 @@ The author asked to remove everything that is not the Git client or workspaces, 
 
 Known gaps:
 
-- `OperationState` still has `Gating`, `AwaitingApproval` and `Vetoed`, and `Actor` still has `Agent`; nothing reaches them now. Simplifying the state machine is its own change.
-- The slices below still describe, as history, parts that were removed (the restack site of the resolver, the companion's threads, review and agent screens). Their text is not rewritten.
-- The UI smoke scenarios of removed features (Workflows page, hook conversion, code health) are removed; the coordinates of the rest are checked by running the suite.
+- The slices below still describe, as history, parts that were removed, and UI smoke scenarios that no longer exist (D276) (the restack site of the resolver, the companion's threads, review and agent screens). Their text is not rewritten.
 
 ## Slice 0: spikes and skeleton (done)
 
@@ -628,14 +626,7 @@ Decided by the author on 2026-10-17 (D38): the settings screen goes into this sl
      - *Git & Identity*: scope selector (Global vs This Repository), identity, default branch, editor and commit signing.
      - *Worktrees*: default root directory (`gitmaster.worktree.root`, D31) and safe-removal protection options.
      - *Diff & Files*: diff algorithm, context lines, ignore whitespace by default.
-     - *Hooks & Security*: the active hook catalog and the approvals table in `hook-approvals.json`, with a "Revoke" button. This moves into *Workflows* after WF3.
-     - *Stacks & Restack*: default push strategy with lease, and the policy for restack with a dirty working copy (Q2).
      - *Conflict Resolver*: default style (`merge.conflictStyle = zdiff3`) and rerere reuse.
-     - *MCP & Agents*: control of the internal server, socket, token management, and the authorization matrix for `Actor::Agent` actions (D20).
-     - *Local Review*: where comments and snapshots are stored.
-     - *Workflows*: directories (`gitmaster.workflowPath`), per-repository activation, and automatic approvals by hash with a "Revoke" button.
-     - *Workflows, history*: retention of run history (D80).
-   - A smoke scenario in `ui-smoke.sh` covers opening with the shortcut, switching the theme, and closing with `Esc`.
 2. **Performance in monorepos**: profiling and optimization of diff, status and revwalk in massive repositories.
 3. **Alternative layouts**: a unified or stacked layout for smaller screens (Q9).
 4. **Packaging and distribution**: native packaging (macOS, Linux), desktop metadata, and the icons from `design/visual-identity.md`.

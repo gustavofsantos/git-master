@@ -89,7 +89,7 @@ Rules that matter day to day:
 - `make build`, `make run`, `make test` (`cargo test --workspace`), `make lint` (clippy with `-D warnings`, then `cargo fmt --check`), `make fmt`, `make check` (lint, audit, docs, tests). Run `make check` before declaring work done; CI runs the same.
 - **Security issues are handled now, never deferred (hard rule from the author).** When `make audit`, a review or anything else turns up a vulnerability or an unsound or yanked dependency, fix it in the same session: update the dependency (`cargo update -p <crate>`, or a version bump with the code changes it needs), then run `make check` again. That holds even when the issue predates your change and is unrelated to your task. Do not report it as a follow-up, do not add an `ignore` to the audit, and do not leave it for later. Only when no fix exists (no patched release, no safe replacement) do you stop and escalate to the author, naming the advisory, why there is no fix and what you would do.
 - Clippy pedantic is on for the whole workspace. Fix the warning instead of adding an `allow`, unless the workspace table already documents it.
-- Tests: pure unit and property tests for logic; **real Git in temporary repositories** for anything that touches Git behaviour (`crates/gm-core/tests/*_real_git.rs`); the UI smoke below for what the user sees. Do not mock Git where a real repository is cheap.
+- Tests: pure unit and property tests for logic; **real Git in temporary repositories** for anything that touches Git behaviour (`crates/gm-core/tests/*_real_git.rs`). There is no automated UI test of the window (D276): to see a change, run the app headless as below and read a screenshot. Do not mock Git where a real repository is cheap.
 - Commits: conventional (`feat:`, `fix:`, `test:`, `docs:`, `build:`, `refactor:`, `ci:`, `chore:`), one logical change each.
 - Match the surrounding code: naming, comment density, idiom.
 - With no display available, say plainly that nothing was seen in a window.
@@ -105,11 +105,9 @@ The author works with the main agent as a manager. Delegating implementation to 
 
 ## Driving the app headless
 
-`scripts/ui-smoke.sh` launches the release binary on a private virtual display, drives it with `xdotool`, checks the result with `git` and compares screenshots. Each scenario runs in both themes and stops at the first failed assertion, printing the screenshot path. It needs Xvfb, xdotool, scrot, git and ImageMagick, builds the release binary if missing, uses display `:97` and creates fixtures under `~/.cache/gm-smoke/smoke-run`. Screenshots go to `$SMOKE_OUT` (default `~/.cache/gm-smoke/smoke-out`).
-
-To run by hand:
+To look at the window without a display (Xvfb, xdotool and scrot, which `scripts/setup-dev.sh` installs):
 
 - `Xvfb :97 -screen 0 1440x900x24 &`, then `env -u WAYLAND_DISPLAY DISPLAY=:97 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json GITMASTER_THEME=light|dark ./target/release/gitmaster <repo>`.
 - `env -u WAYLAND_DISPLAY` keeps GPUI on X11 inside a Wayland session. Xvfb has no DRI3, so `lvp_icd.json` (lavapipe) renders on the CPU. `GITMASTER_THEME` picks `light` or `dark`.
 - The window paints black until its first input event: after launch send `xdotool mousemove 400 300 click 1` and wait about 1 s. A black window then is this quirk, not a crash.
-- The window sits at `+82+50`, 1280x800. The click coordinates are constants at the top of `scripts/ui-smoke.sh`; if the layout moves, take a screenshot, read it and update them there.
+- Take a screenshot with `DISPLAY=:97 scrot <file>.png` and read it; drive the window with `xdotool` (`mousemove X Y click 1`, `key ctrl+k`).
