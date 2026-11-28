@@ -19,13 +19,10 @@ schemars = "1"
 async-channel = "2"
 git2 = "0.21"
 proptest = "1"
-sha2 = "0.10"
 tempfile = "3"
 notify = "8.2"
 regex = "1"
 ignore = "0.4"
-pulldown-cmark = { version = "0.13", default-features = false }
-rusqlite = { version = "0.41", features = ["bundled"] }
 tree-sitter = "0.25"
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"
@@ -47,7 +44,6 @@ tree-sitter-clojure-orchard = "0.2"
 tree-sitter-lua = "0.4"
 # Without its `parser` feature: the grammars only, on `tree-sitter-language` (D260).
 tree-sitter-md = { version = "0.5", default-features = false }
-mlua = { version = "0.11", features = ["luau", "send", "serialize"] }
 gm-schema = { path = "crates/gm-schema" }
 gm-core = { path = "crates/gm-core" }
 gm-view = { path = "crates/gm-view" }
