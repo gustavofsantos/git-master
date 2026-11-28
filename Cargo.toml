@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 exclude = ["tools/docsite"]
-members = ["crates/gm-schema", "crates/gm-core", "crates/gm-view", "crates/gm-tui", "crates/gm-ui", "crates/gm-mcp", "crates/gitmaster"]
+members = ["crates/gm-schema", "crates/gm-core", "crates/gm-view", "crates/gm-tui", "crates/gm-ui", "crates/gitmaster"]
 
 [workspace.package]
 version = "0.0.0"
@@ -53,7 +53,6 @@ gm-core = { path = "crates/gm-core" }
 gm-view = { path = "crates/gm-view" }
 gm-tui = { path = "crates/gm-tui" }
 gm-ui = { path = "crates/gm-ui" }
-gm-mcp = { path = "crates/gm-mcp" }
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }

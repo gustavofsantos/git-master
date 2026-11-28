@@ -53,19 +53,6 @@ fn main() {
         let words: Vec<String> = args.collect();
         std::process::exit(gm_tui::command(&words));
     }
-    if first.as_deref() == Some("mcp") {
-        let words: Vec<String> = args.collect();
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let code = gm_mcp::command(
-            &words,
-            &cwd,
-            project_dir().as_deref(),
-            std::io::stdin().lock(),
-            std::io::stdout().lock(),
-            &mut std::io::stderr().lock(),
-        );
-        std::process::exit(code);
-    }
     if let Some(name) = first.as_deref() {
         let words: Vec<String> = args.by_ref().collect();
         if let Some(code) = engine_command(name, &words) {
@@ -113,17 +100,6 @@ fn main() {
         from_argument,
     };
     gm_ui::run(engine, command_log, watch, start, features);
-}
-
-/// The project folder the agent names for `gitmaster mcp`, tried when the working directory is
-/// not in a repository: `GITMASTER_PROJECT_DIR` (the Cursor plugin sets it to the workspace
-/// folder), else `CLAUDE_PROJECT_DIR` (Claude Code exports it).
-fn project_dir() -> Option<std::path::PathBuf> {
-    ["GITMASTER_PROJECT_DIR", "CLAUDE_PROJECT_DIR"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .find(|dir| !dir.is_empty())
-        .map(std::path::PathBuf::from)
 }
 
 /// Runs the one-shot subcommand `name` that lives in `gm-core` (`thread`, `harness`, `worktree`,

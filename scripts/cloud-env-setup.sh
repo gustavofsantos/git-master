@@ -58,7 +58,7 @@ for rc in "$HOME/.profile" "$HOME/.bashrc"; do
   grep -qxF "$line" "$rc" || printf '%s\n' "$line" >>"$rc"
 done
 
-# The plugins live in the git-master-ai submodule at ai/ (D194); the contract test reads them.
+# The website submodule.
 # Outside the warm-up block so GM_WARM=0 still gets them.
 if [ -e "$REPO/.git" ]; then
   say "Initialising submodules in $REPO"
