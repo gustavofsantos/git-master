@@ -93,7 +93,7 @@ Each row says what will happen to its branch before you add it, with the rules o
 
 When you do not have a clone of the repository yet, choose **Clone from URL…** in the repository list of a row. Type the URL of the repository, check the folder the clone goes to and click **Clone**. When the clone is done, the row holds it, and you choose its branch as for any other repository.
 
-GitMaster suggests the folder `<root>/<name>`, where `<name>` is the last part of the URL without `.git`. The root is `~/src` unless you set `gitmaster.clone.root` (see [Configuration](../reference/configuration.md#git-configuration-keys)). The folder must not exist. The clone is a plain clone of your own, like one you make with `git clone`, and it stays when the member is removed or the workspace is.
+GitMaster suggests the folder `<root>/<name>`, where `<name>` is the last part of the URL without `.git`. The root is `~/src` unless you set `gitmaster.clone.root` (see [Configuration](../reference/configuration.md#git-configuration-keys)). The folder must not exist. The clone is a plain clone of your own, like one you make with `git clone`, and it stays when the member is removed or the workspace is. GitMaster leaves the clone on a detached HEAD at the commit it checked out, so its default branch is free for the member: a branch is checked out in one worktree only. Run `git switch <branch>` in the clone when you want it on a branch again.
 
 Git does not ask for a password while GitMaster clones: use a URL your credential helper or SSH agent already serves. When Git cannot reach the repository, the dialog shows Git's message and nothing is created. **Clone from URL…** is offered in **New Workspace…** too.
 

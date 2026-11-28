@@ -3078,6 +3078,7 @@ impl GitPort for SubprocessGit {
             return Err(GitError(format!("'{}' already exists", dest.display())));
         }
         let parent = dest.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let dest = dest.to_path_buf();
         let args = vec![
             "clone".to_owned(),
             "--quiet".to_owned(),
@@ -3093,7 +3094,16 @@ impl GitPort for SubprocessGit {
                 .args(&args)
                 .env("GIT_TERMINAL_PROMPT", "0")
                 .stdin(Stdio::null());
-            git.logged(command, None).map(drop)
+            git.logged(command, None)?;
+            // The clone's branch is free for a member (D274); an empty clone has nothing to detach.
+            let mut born = git.git(&dest);
+            born.args(crate::workspace::BORN_HEAD);
+            if git.logged(born, None).is_ok() {
+                let mut detach = git.git(&dest);
+                detach.args(crate::workspace::DETACH);
+                git.logged(detach, None)?;
+            }
+            Ok(())
         }))
     }
 

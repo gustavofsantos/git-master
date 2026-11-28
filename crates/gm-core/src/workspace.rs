@@ -95,6 +95,13 @@ pub fn check_branch(branch: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// Succeeds when a repository's HEAD points to a commit: a clone of an empty repository has none.
+pub const BORN_HEAD: [&str; 4] = ["rev-parse", "--verify", "--quiet", "HEAD"];
+
+/// Leaves a new clone on a detached HEAD at the same commit, so the branch its clone checked out
+/// can be a member's (D274): a branch is checked out in one worktree only.
+pub const DETACH: [&str; 3] = ["checkout", "--quiet", "--detach"];
+
 /// Fails when `dir` exists: a workspace is created in a folder that is not there yet.
 pub fn ensure_absent(dir: &Path) -> Result<(), Error> {
     if dir.exists() {
@@ -854,8 +861,9 @@ impl<'a> Workspaces<'a> {
         Ok(cwd.join(chosen))
     }
 
-    /// Clones `url` into `dir`, which must not exist, creating its parent folders (D256 (1)). Git
-    /// may ask for credentials on the terminal: the command line runs it, not the app.
+    /// Clones `url` into `dir`, which must not exist, creating its parent folders (D256 (1)), and
+    /// leaves the clone on a detached HEAD so its branches are free for members (D274). Git may ask
+    /// for credentials on the terminal: the command line runs it, not the app.
     pub fn clone(&self, url: &str, dir: &Path) -> Result<(), Error> {
         ensure_absent(dir)?;
         let parent = dir.parent().unwrap_or(Path::new("."));
@@ -863,6 +871,9 @@ impl<'a> Workspaces<'a> {
         let target = dir.to_string_lossy().into_owned();
         self.sub
             .text(parent, &["clone", "--quiet", "--", url, &target])?;
+        if self.sub.text(dir, &BORN_HEAD).is_ok() {
+            self.sub.text(dir, &DETACH)?;
+        }
         Ok(())
     }
 

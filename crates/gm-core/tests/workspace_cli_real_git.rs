@@ -172,7 +172,14 @@ fn origin_of(s: &Scratch, repo: &Path, name: &str) -> PathBuf {
     let origin = s.path().join(format!("{name}.git"));
     git_in(
         &s.path(),
-        &["init", "-q", "--bare", origin.to_str().unwrap()],
+        &[
+            "init",
+            "-q",
+            "--bare",
+            "-b",
+            "main",
+            origin.to_str().unwrap(),
+        ],
     );
     git_in(repo, &["remote", "add", "origin", origin.to_str().unwrap()]);
     git_in(repo, &["push", "-q", "origin", "main"]);
@@ -1187,6 +1194,11 @@ fn add_clones_a_url_into_the_clone_root_then_adds_it() {
     assert_eq!(
         git_in(&ws.join("billing"), &["symbolic-ref", "--short", "HEAD"]),
         "main"
+    );
+    assert_eq!(
+        git_in(&clone, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "HEAD",
+        "the clone is left detached, so the member can take its default branch"
     );
 }
 

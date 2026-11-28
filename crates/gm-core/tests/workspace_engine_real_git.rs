@@ -75,7 +75,10 @@ impl Scratch {
     fn repo_with_remote_branch(&self, name: &str, branch: &str) -> PathBuf {
         let repo = self.repo(name);
         let origin = self.path().join(format!("origin-{name}.git"));
-        git_in(&self.path(), &["init", "-q", "--bare", &text(&origin)]);
+        git_in(
+            &self.path(),
+            &["init", "-q", "--bare", "-b", "main", &text(&origin)],
+        );
         git_in(&repo, &["remote", "add", "origin", &text(&origin)]);
         git_in(&repo, &["push", "-q", "origin", "main"]);
         git_in(&repo, &["branch", branch]);
@@ -1139,6 +1142,11 @@ fn a_repository_is_cloned_into_the_clone_root_and_can_join() {
     )));
     let cloned = PathBuf::from(&target);
     assert!(cloned.join(".git").is_dir());
+    assert_eq!(
+        git_in(&cloned, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "HEAD",
+        "the clone is detached, so its default branch is free for a member"
+    );
 
     let again = harness.human(CommandKind::PlanClone { url: url.clone() });
     assert!(again.iter().any(|event| matches!(
@@ -1154,7 +1162,7 @@ fn a_repository_is_cloned_into_the_clone_root_and_can_join() {
     let ws = scratch.ws("cloned");
     let added = harness.human(CommandKind::AddWorkspaceMembers {
         workspace: text(&ws),
-        members: members_request(&[(&cloned, "feat/x")]),
+        members: members_request(&[(&cloned, "main")]),
     });
     assert!(done(&added), "{added:?}");
     assert_eq!(
@@ -1162,7 +1170,7 @@ fn a_repository_is_cloned_into_the_clone_root_and_can_join() {
             &ws.join("origin-up"),
             &["rev-parse", "--abbrev-ref", "HEAD"]
         ),
-        "feat/x"
+        "main"
     );
 }
 
