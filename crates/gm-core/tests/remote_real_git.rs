@@ -10,7 +10,7 @@ use gm_core::Engine;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_core::remote::RemoteReport;
-use gm_schema::{Actor, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{Command, CommandKind, Event, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Process::new("git")
@@ -96,23 +96,18 @@ fn open(root: &Path) -> Engine {
 
 fn open_with(root: &Path, git: SubprocessGit) -> Engine {
     let mut engine = Engine::new(Box::new(git));
-    let events = send(
-        &mut engine,
-        1,
-        Actor::Human,
-        CommandKind::OpenRepo { path: text(root) },
-    );
+    let events = send(&mut engine, 1, CommandKind::OpenRepo { path: text(root) });
     assert!(ended(&events).0 == OperationState::Done, "open: {events:?}");
     engine
 }
 
-fn send(engine: &mut Engine, id: u64, actor: Actor, kind: CommandKind) -> Vec<Event> {
-    engine.handle(OperationId(id), &Command { actor, kind })
+fn send(engine: &mut Engine, id: u64, kind: CommandKind) -> Vec<Event> {
+    engine.handle(OperationId(id), &Command { kind })
 }
 
 /// Handles a remote command and runs its job to the end, as the runner does.
-fn remote(engine: &mut Engine, id: u64, actor: Actor, kind: CommandKind) -> Vec<Event> {
-    let mut events = send(engine, id, actor, kind);
+fn remote(engine: &mut Engine, id: u64, kind: CommandKind) -> Vec<Event> {
+    let mut events = send(engine, id, kind);
     for job in engine.take_remote_jobs() {
         let report: RemoteReport = job.run();
         events.extend(engine.remote_report(report));
@@ -144,12 +139,6 @@ fn failure(events: &[Event]) -> String {
     detail.unwrap_or_default()
 }
 
-fn agent() -> Actor {
-    Actor::Agent {
-        name: "agent".into(),
-    }
-}
-
 #[test]
 fn fetch_brings_new_remote_commits_and_prunes_a_deleted_branch() {
     let fx = fixture();
@@ -166,7 +155,7 @@ fn fetch_brings_new_remote_commits_and_prunes_a_deleted_branch() {
     let remote_head = head(&fx.other);
 
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::Fetch);
+    let events = remote(&mut engine, 2, CommandKind::Fetch);
     assert!(succeeded(&events), "{events:?}");
     assert_eq!(ended(&events).1.as_deref(), Some("Fetched"));
     assert_eq!(git_in(&fx.repo, &["rev-parse", "origin/main"]), remote_head);
@@ -196,7 +185,7 @@ fn fetch_failure_passes_gits_text_through() {
         &["remote", "add", "broken", "/nonexistent/broken.git"],
     );
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::Fetch);
+    let events = remote(&mut engine, 2, CommandKind::Fetch);
     assert!(
         failure(&events).contains("does not appear to be a git repository"),
         "{events:?}"
@@ -211,7 +200,7 @@ fn pull_fast_forwards_the_branch_to_its_upstream() {
     let remote_head = head(&fx.other);
 
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::Pull);
+    let events = remote(&mut engine, 2, CommandKind::Pull);
     assert!(succeeded(&events), "{events:?}");
     assert_eq!(ended(&events).1.as_deref(), Some("Pulled"));
     assert_eq!(head(&fx.repo), remote_head);
@@ -232,7 +221,7 @@ fn pull_refuses_a_diverged_branch_with_gits_message_and_keeps_it() {
     let before = head(&fx.repo);
 
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::Pull);
+    let events = remote(&mut engine, 2, CommandKind::Pull);
     assert!(
         failure(&events).contains("Not possible to fast-forward"),
         "{events:?}"
@@ -261,7 +250,7 @@ fn pull_without_an_upstream_is_refused_before_git_runs() {
     let fx = fixture();
     git_in(&fx.repo, &["checkout", "-q", "-b", "local"]);
     let mut engine = open(&fx.repo);
-    let events = send(&mut engine, 2, Actor::Human, CommandKind::Pull);
+    let events = send(&mut engine, 2, CommandKind::Pull);
     assert_eq!(
         failure(&events),
         "local has no upstream, so there is nothing to pull from"
@@ -274,7 +263,7 @@ fn push_with_lease_pushes_a_new_commit_to_the_upstream() {
     let fx = fixture();
     commit(&fx.repo, "b.txt", "two");
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::PushWithLease);
+    let events = remote(&mut engine, 2, CommandKind::PushWithLease);
     assert!(succeeded(&events), "{events:?}");
     assert_eq!(ended(&events).1.as_deref(), Some("Pushed"));
     assert_eq!(origin_at(&fx.origin, "main"), head(&fx.repo));
@@ -294,7 +283,7 @@ fn push_with_lease_after_an_amend_succeeds_when_the_remote_did_not_move() {
     assert_ne!(amended, old);
 
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::PushWithLease);
+    let events = remote(&mut engine, 2, CommandKind::PushWithLease);
     assert!(succeeded(&events), "{events:?}");
     assert_eq!(origin_at(&fx.origin, "main"), amended);
 }
@@ -315,7 +304,7 @@ fn push_with_lease_is_refused_when_someone_pushed_meanwhile() {
     let theirs = origin_at(&fx.origin, "main");
 
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::PushWithLease);
+    let events = remote(&mut engine, 2, CommandKind::PushWithLease);
     assert!(
         failure(&events).contains("stale info"),
         "the lease was not refused: {events:?}"
@@ -330,7 +319,7 @@ fn push_without_an_upstream_and_one_remote_sets_the_upstream() {
     git_in(&fx.repo, &["checkout", "-q", "-b", "feature"]);
     commit(&fx.repo, "f.txt", "feature");
     let mut engine = open(&fx.repo);
-    let events = remote(&mut engine, 2, Actor::Human, CommandKind::PushWithLease);
+    let events = remote(&mut engine, 2, CommandKind::PushWithLease);
     assert!(succeeded(&events), "{events:?}");
     assert_eq!(origin_at(&fx.origin, "feature"), head(&fx.repo));
     assert_eq!(
@@ -358,7 +347,7 @@ fn push_without_an_upstream_and_two_remotes_is_refused_and_pushes_nothing() {
     commit(&fx.repo, "f.txt", "feature");
 
     let mut engine = open(&fx.repo);
-    let events = send(&mut engine, 2, Actor::Human, CommandKind::PushWithLease);
+    let events = send(&mut engine, 2, CommandKind::PushWithLease);
     let message = failure(&events);
     assert!(message.contains("2 remotes"), "{message}");
     assert!(engine.take_remote_jobs().is_empty());
@@ -378,37 +367,20 @@ fn pull_and_push_from_a_detached_head_are_refused_and_fetch_still_runs() {
     git_in(&fx.repo, &["checkout", "-q", "--detach"]);
     let mut engine = open(&fx.repo);
 
-    let pull = send(&mut engine, 2, Actor::Human, CommandKind::Pull);
+    let pull = send(&mut engine, 2, CommandKind::Pull);
     assert!(failure(&pull).contains("detached"), "{pull:?}");
-    let push = send(&mut engine, 3, Actor::Human, CommandKind::PushWithLease);
+    let push = send(&mut engine, 3, CommandKind::PushWithLease);
     assert!(failure(&push).contains("detached"), "{push:?}");
 
-    let fetch = remote(&mut engine, 4, Actor::Human, CommandKind::Fetch);
+    let fetch = remote(&mut engine, 4, CommandKind::Fetch);
     assert!(succeeded(&fetch), "{fetch:?}");
-}
-
-#[test]
-fn an_agent_is_refused_for_every_remote_command() {
-    let fx = fixture();
-    commit(&fx.repo, "b.txt", "two");
-    let mut engine = open(&fx.repo);
-    for (id, kind, what) in [
-        (2, CommandKind::Fetch, "fetch"),
-        (3, CommandKind::Pull, "pull"),
-        (4, CommandKind::PushWithLease, "push with lease"),
-    ] {
-        let events = send(&mut engine, id, agent(), kind);
-        assert_eq!(failure(&events), format!("only a human can {what}"));
-    }
-    assert!(engine.take_remote_jobs().is_empty());
-    assert_ne!(origin_at(&fx.origin, "main"), head(&fx.repo));
 }
 
 #[test]
 fn a_remote_command_is_refused_while_another_runs() {
     let fx = fixture();
     let mut engine = open(&fx.repo);
-    let started = send(&mut engine, 2, Actor::Human, CommandKind::Fetch);
+    let started = send(&mut engine, 2, CommandKind::Fetch);
     assert!(
         started.iter().any(|e| matches!(
             e,
@@ -420,7 +392,7 @@ fn a_remote_command_is_refused_while_another_runs() {
         "{started:?}"
     );
 
-    let refused = send(&mut engine, 3, Actor::Human, CommandKind::Pull);
+    let refused = send(&mut engine, 3, CommandKind::Pull);
     assert_eq!(
         failure(&refused),
         "a remote operation is already running",
@@ -436,7 +408,7 @@ fn a_remote_command_is_refused_while_another_runs() {
     assert_eq!(ended(&events).1.as_deref(), Some("Fetched"));
 
     // The slot is free again once the fetch has answered.
-    let pull = remote(&mut engine, 4, Actor::Human, CommandKind::Pull);
+    let pull = remote(&mut engine, 4, CommandKind::Pull);
     assert!(succeeded(&pull), "{pull:?}");
 }
 
@@ -450,16 +422,10 @@ fn the_command_log_records_the_git_runs_and_not_the_reads() {
         ..SubprocessGit::default()
     };
     let mut engine = open_with(&fx.repo, git);
-    assert!(succeeded(&remote(
-        &mut engine,
-        2,
-        Actor::Human,
-        CommandKind::Fetch
-    )));
+    assert!(succeeded(&remote(&mut engine, 2, CommandKind::Fetch)));
     assert!(succeeded(&remote(
         &mut engine,
         3,
-        Actor::Human,
         CommandKind::PushWithLease
     )));
 
@@ -483,6 +449,6 @@ fn the_command_log_records_the_git_runs_and_not_the_reads() {
 #[test]
 fn remote_commands_need_an_open_repository() {
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
-    let events = send(&mut engine, 1, Actor::Human, CommandKind::Fetch);
+    let events = send(&mut engine, 1, CommandKind::Fetch);
     assert_eq!(failure(&events), "no repository is open");
 }

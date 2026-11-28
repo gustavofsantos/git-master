@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gm_schema::{
-    Actor, BranchHow, CommandKind, MemberPlan, MemberRequest, OperationId, OperationState,
+    BranchHow, CommandKind, MemberPlan, MemberRequest, OperationId, OperationState,
     WorkspaceProblem,
 };
 use gpui::{
@@ -678,7 +678,7 @@ impl StatusView {
                 root: None,
             },
         };
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         self.model.workspace_plan.sent(id);
         cx.notify();
     }
@@ -774,12 +774,9 @@ impl StatusView {
         if repo.is_empty() || !self.model.workspace_branches.wants(repo) {
             return;
         }
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::ListRepoBranches {
-                repo: repo.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::ListRepoBranches {
+            repo: repo.to_owned(),
+        });
         self.model.workspace_branches.request(repo, id);
         cx.notify();
     }
@@ -933,7 +930,7 @@ impl StatusView {
                 root: None,
             },
         };
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         self.model.workspace_making.start(id);
         if let Some(dialog) = self.workspace_dialog.as_mut() {
             dialog.error = None;

@@ -6,8 +6,7 @@
 //! the `impl StatusView` at the bottom.
 
 use gm_schema::{
-    Actor, BranchFailure, CommandKind, MERGED_LIST_CHANGED, MergedBranch, OperationId,
-    OperationState,
+    BranchFailure, CommandKind, MERGED_LIST_CHANGED, MergedBranch, OperationId, OperationState,
 };
 use gpui::{
     ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
@@ -256,9 +255,7 @@ impl StatusView {
 
     /// Asks the engine for the merged list and waits for it in the dialog.
     fn request_merged_list(&mut self, cx: &mut Context<Self>) {
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::ListMergedBranches);
+        let id = self.engine.dispatch(CommandKind::ListMergedBranches);
         self.model.merging.begin_list(id);
         cx.notify();
     }
@@ -284,10 +281,9 @@ impl StatusView {
             .iter()
             .map(|branch| branch.name.clone())
             .collect();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::DeleteMergedBranches { branches: names },
-        );
+        let id = self
+            .engine
+            .dispatch(CommandKind::DeleteMergedBranches { branches: names });
         self.model.merging.begin_delete(id);
         if let Some(dialog) = self.merged_dialog.as_mut() {
             dialog.error = None;

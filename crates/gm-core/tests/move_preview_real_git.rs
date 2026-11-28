@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use gm_core::Engine;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command, CommandKind, Event, MoveBlocker, MoveTarget, OperationId};
+use gm_schema::{Command, CommandKind, Event, MoveBlocker, MoveTarget, OperationId};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = git_output(dir, args);
@@ -105,10 +105,7 @@ fn engine_on(root: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn done(events: &[Event]) -> bool {

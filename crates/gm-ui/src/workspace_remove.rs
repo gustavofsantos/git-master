@@ -8,9 +8,7 @@
 
 use std::path::Path;
 
-use gm_schema::{
-    Actor, CommandKind, OperationId, OperationState, RemovalBlocker, RemovalBlockerKind,
-};
+use gm_schema::{CommandKind, OperationId, OperationState, RemovalBlocker, RemovalBlockerKind};
 use gpui::{
     ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
     Stateful, Window, div, prelude::*, px,
@@ -243,13 +241,10 @@ impl StatusView {
             path,
             self.model.status().map(|status| status.root.as_str()),
         );
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::InspectWorkspaceRemoval {
-                path: path.to_owned(),
-                closing,
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::InspectWorkspaceRemoval {
+            path: path.to_owned(),
+            closing,
+        });
         self.model
             .workspace_removal
             .begin_inspect(id, path.to_owned());
@@ -278,13 +273,10 @@ impl StatusView {
             return;
         };
         let member = member.trim_end_matches('/').to_owned();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::InspectMemberRemoval {
-                workspace: workspace.clone(),
-                member: member.clone(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::InspectMemberRemoval {
+            workspace: workspace.clone(),
+            member: member.clone(),
+        });
         self.model
             .workspace_removal
             .begin_inspect(id, member_key(&workspace, &member));
@@ -366,7 +358,7 @@ impl StatusView {
                 closing,
             },
         };
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         self.model.workspace_removal.begin_remove(id);
         cx.notify();
     }

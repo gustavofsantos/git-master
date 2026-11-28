@@ -6,7 +6,7 @@ use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command, CommandKind, Event, ImageAt, ImageBytes, OperationId};
+use gm_schema::{Command, CommandKind, Event, ImageAt, ImageBytes, OperationId};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Process::new("git")
@@ -28,7 +28,6 @@ fn git(dir: &Path, args: &[&str]) {
 fn engine(root: &Path) -> Engine {
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
     let open = Command {
-        actor: Actor::Human,
         kind: CommandKind::OpenRepo {
             path: root.to_string_lossy().into_owned(),
         },
@@ -40,7 +39,6 @@ fn engine(root: &Path) -> Engine {
 /// The answer to `ReadImage`, or the reason it failed.
 fn read(engine: &mut Engine, path: &str, at: &ImageAt) -> Result<ImageBytes, String> {
     let command = Command {
-        actor: Actor::Human,
         kind: CommandKind::ReadImage {
             path: path.to_owned(),
             at: at.clone(),

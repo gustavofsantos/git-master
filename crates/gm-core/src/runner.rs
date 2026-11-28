@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use async_channel::{Receiver, Sender};
-use gm_schema::{Actor, Command, CommandKind, Event, OperationId};
+use gm_schema::{Command, CommandKind, Event, OperationId};
 
 use crate::blame::{BlameJob, BlameReport};
 use crate::commit_detail::DetailReport;
@@ -61,15 +61,13 @@ pub struct EngineHandle {
 impl EngineHandle {
     /// Queues a command and returns its id at once. The id is allocated here,
     /// in dispatch order, so it matches the order the engine runs them in.
-    pub fn dispatch(&self, actor: Actor, kind: CommandKind) -> OperationId {
+    pub fn dispatch(&self, kind: CommandKind) -> OperationId {
         let id = OperationId(self.next_id.fetch_add(1, Ordering::SeqCst));
         // Sends are serialized by the channel; a closed channel means the engine
         // thread is gone and there is nobody to tell.
-        let _ = self.tx.send_blocking(Message::Dispatch(
-            id,
-            Command { actor, kind },
-            self.tx.clone(),
-        ));
+        let _ = self
+            .tx
+            .send_blocking(Message::Dispatch(id, Command { kind }, self.tx.clone()));
         id
     }
 
@@ -377,7 +375,7 @@ mod tests {
         );
         let handle = spawn(Box::new(git));
         let events = handle.subscribe();
-        let id = handle.dispatch(Actor::Human, CommandKind::OpenRepo { path: "/r".into() });
+        let id = handle.dispatch(CommandKind::OpenRepo { path: "/r".into() });
         loop {
             let event = events.recv_blocking().unwrap();
             if let Event::OperationChanged {

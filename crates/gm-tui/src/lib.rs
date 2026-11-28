@@ -33,7 +33,7 @@ use async_channel::Receiver;
 use gm_core::EngineHandle;
 use gm_core::git::SubprocessGit;
 use gm_core::watch::{self, Notice, WatchHandle};
-use gm_schema::{Actor, CommandKind, Event, OperationState, RepoStatus};
+use gm_schema::{CommandKind, Event, OperationState, RepoStatus};
 use ratatui::crossterm::event::{self, Event as Input};
 
 use crate::color::Colorer;
@@ -93,8 +93,7 @@ pub struct Opened {
     pub notices: mpsc::Receiver<Notice>,
 }
 
-/// Opens the repository that contains `path` and waits for its first status. The workflow
-/// triggers stay off: the companion has no place to approve a run (D235).
+/// Opens the repository that contains `path` and waits for its first status.
 pub fn open(path: &Path) -> Result<Opened, String> {
     let git = SubprocessGit::default();
     let login_path = git.login_path.clone();
@@ -102,18 +101,15 @@ pub fn open(path: &Path) -> Result<Opened, String> {
     let events = engine.subscribe();
     // Started before the open, so the watcher sees the repository open.
     let (watch, notices) = watch::spawn(engine.clone(), login_path);
-    let id = engine.dispatch(
-        Actor::Human,
-        CommandKind::OpenRepo {
-            path: path.to_string_lossy().into_owned(),
-        },
-    );
+    let id = engine.dispatch(CommandKind::OpenRepo {
+        path: path.to_string_lossy().into_owned(),
+    });
     let status = loop {
         match events.recv_blocking() {
             Ok(Event::StatusLoaded { id: of, status }) if of == id => break status,
             Ok(Event::OperationChanged {
                 id: of,
-                state: OperationState::Failed | OperationState::Vetoed | OperationState::Cancelled,
+                state: OperationState::Failed | OperationState::Cancelled,
                 detail,
                 ..
             }) if of == id => {
@@ -254,7 +250,7 @@ fn run(opened: Opened) -> io::Result<()> {
         }
         pump(&mut app, &mut colorer, &decoder);
         for kind in app.take_commands() {
-            let id = engine.dispatch(Actor::Human, kind.clone());
+            let id = engine.dispatch(kind.clone());
             app.sent(id, &kind);
         }
         for request in app.take_requests() {
@@ -435,9 +431,7 @@ mod remote_real_git {
         while !done(app) {
             assert!(Instant::now() < deadline, "timed out: {:?}", app.notice);
             for kind in app.take_commands() {
-                let id = opened
-                    .engine
-                    .dispatch(gm_schema::Actor::Human, kind.clone());
+                let id = opened.engine.dispatch(kind.clone());
                 app.sent(id, &kind);
             }
             while let Ok(event) = opened.events.try_recv() {

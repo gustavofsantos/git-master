@@ -432,16 +432,13 @@ fn an_external_commit_is_the_new_top_of_the_walk() {
 #[test]
 fn a_second_top_load_after_an_outside_commit_shows_it_through_the_engine() {
     use gm_core::Engine;
-    use gm_schema::{Actor, Command, CommandKind, Event, OperationId};
+    use gm_schema::{Command, CommandKind, Event, OperationId};
 
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q", "-b", "main"]);
     commit(dir.path(), "2024-01-01T10:00:00+00:00", "a", "first");
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
-    let command = |kind| Command {
-        actor: Actor::Human,
-        kind,
-    };
+    let command = |kind| Command { kind };
     let root = dir.path().to_string_lossy().into_owned();
     engine.handle(
         OperationId(1),

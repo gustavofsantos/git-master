@@ -596,7 +596,7 @@ fn diff_lines(
 }
 
 /// One line of a diff in the shared gutter (D262), as rows of spans: its change, its number
-/// (the old one on Split's old side), the threads on it and its code. `pad` fills each row to
+/// (the old one on Split's old side) and its code. `pad` fills each row to
 /// `width`, for a Split side. `None` when the row is not a line of the file's diff.
 fn diff_cell(
     app: &App,
@@ -762,8 +762,8 @@ struct Gutter {
 
 const NO_GUTTER: Gutter = Gutter { on: false };
 
-/// Columns of the File screen's gutter: the change bar, the number, the thread mark.
-const FILE_GUTTER: usize = 9;
+/// Columns of the File screen's gutter: the change bar and the number with its space.
+const FILE_GUTTER: usize = 8;
 
 /// How many terminal lines File line `index` takes when long lines wrap in `width` columns.
 fn file_line_height(app: &App, index: usize, width: usize) -> usize {
@@ -779,8 +779,8 @@ fn file_line_height(app: &App, index: usize, width: usize) -> usize {
     wrap_rows(&chars, room).len()
 }
 
-/// A line of the File screen (D258 (9)): the change bar, its number, the thread mark and
-/// its colored code; cut at `width`, or wrapped over several lines with the bars carried on.
+/// A line of the File screen (D258 (9)): the change bar, its number and its colored code;
+/// cut at `width`, or wrapped over several lines with the bars carried on.
 fn file_line_rows(
     app: &App,
     index: usize,
@@ -814,7 +814,7 @@ fn file_line_rows(
 }
 
 /// A line of code in the gutter the File screen and the diffs share (D262): the change sign,
-/// the number (bold under the cursor), a blank column and a space, then the code, cut at `width` or wrapped with the signs carried down. `whole`
+/// the number (bold under the cursor) and a space, then the code, cut at `width` or wrapped with the signs carried down. `whole`
 /// paints all the code in one style; `pad` fills each row to `width`.
 fn gutter_rows(
     mark: Mark,
@@ -826,8 +826,6 @@ fn gutter_rows(
     Fit { width, wrap, pad }: Fit,
 ) -> Vec<Vec<Span<'static>>> {
     let number_style = if gutter.on { BOLD } else { DIM };
-    // The column after the number is kept blank, so the code stays where it was.
-    let thread = Span::raw(" ");
     let room = width.saturating_sub(FILE_GUTTER).max(1);
     let code = code_spans(text, colors, whole, if wrap { usize::MAX } else { room });
     let pieces = if wrap {
@@ -847,12 +845,7 @@ fn gutter_rows(
                 _ => " ".repeat(NUMBER_WIDTH + 1),
             };
             let used: usize = piece.iter().map(|span| span.content.chars().count()).sum();
-            let mut spans = vec![
-                change,
-                Span::styled(shown, number_style),
-                thread.clone(),
-                Span::raw(" "),
-            ];
+            let mut spans = vec![change, Span::styled(shown, number_style), Span::raw(" ")];
             spans.extend(piece);
             if pad {
                 spans.push(Span::raw(

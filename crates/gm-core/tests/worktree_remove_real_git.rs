@@ -6,7 +6,7 @@ use std::process::Command as Process;
 
 use gm_core::git::SubprocessGit;
 use gm_core::{Engine, GitPort};
-use gm_schema::{Actor, Blocker, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{Blocker, Command, CommandKind, Event, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Process::new("git")
@@ -68,8 +68,8 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn command(actor: Actor, kind: CommandKind) -> Command {
-    Command { actor, kind }
+fn command(kind: CommandKind) -> Command {
+    Command { kind }
 }
 
 /// An engine with `root` open, as a window on that folder is.
@@ -77,7 +77,7 @@ fn open(root: &Path) -> Engine {
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
     let events = engine.handle(
         OperationId(1),
-        &command(Actor::Human, CommandKind::OpenRepo { path: text(root) }),
+        &command(CommandKind::OpenRepo { path: text(root) }),
     );
     assert!(done(&events), "open failed: {events:?}");
     engine
@@ -110,10 +110,7 @@ fn refusal(events: &[Event]) -> Option<String> {
 fn inspect(engine: &mut Engine, id: u64, path: &Path) -> gm_schema::WorktreeInspection {
     let events = engine.handle(
         OperationId(id),
-        &command(
-            Actor::Human,
-            CommandKind::InspectWorktree { path: text(path) },
-        ),
+        &command(CommandKind::InspectWorktree { path: text(path) }),
     );
     let found = events.iter().find_map(|e| match e {
         Event::WorktreeInspected { inspection, .. } => Some(inspection.clone()),
@@ -125,13 +122,10 @@ fn inspect(engine: &mut Engine, id: u64, path: &Path) -> gm_schema::WorktreeInsp
 fn remove(engine: &mut Engine, id: u64, path: &Path, force: bool) -> Vec<Event> {
     engine.handle(
         OperationId(id),
-        &command(
-            Actor::Human,
-            CommandKind::RemoveWorktree {
-                path: text(path),
-                force,
-            },
-        ),
+        &command(CommandKind::RemoveWorktree {
+            path: text(path),
+            force,
+        }),
     )
 }
 
@@ -319,29 +313,6 @@ fn git_own_refusal_reaches_the_caller_unchanged() {
         error.0.contains("cannot remove a locked working tree"),
         "{error}"
     );
-}
-
-#[test]
-fn an_agent_cannot_remove_a_worktree() {
-    let fx = fixture();
-    let mut engine = open(&fx.main);
-    let events = engine.handle(
-        OperationId(2),
-        &command(
-            Actor::Agent {
-                name: "agent".into(),
-            },
-            CommandKind::RemoveWorktree {
-                path: text(&fx.feature),
-                force: true,
-            },
-        ),
-    );
-    assert_eq!(
-        refusal(&events).as_deref(),
-        Some("only a human can remove a worktree")
-    );
-    assert!(fx.feature.exists());
 }
 
 #[test]

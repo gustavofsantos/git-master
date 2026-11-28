@@ -7,7 +7,7 @@ use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, BranchEntry, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{BranchEntry, Command, CommandKind, Event, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) {
     let output = Process::new("git")
@@ -56,7 +56,6 @@ fn repo_with_remote_branch(base: &Path, name: &str, branch: &str) -> PathBuf {
 
 fn list(engine: &mut Engine, id: u64, repo: &str) -> Vec<Event> {
     let command = Command {
-        actor: Actor::Human,
         kind: CommandKind::ListRepoBranches { repo: repo.into() },
     };
     engine.handle(OperationId(id), &command)

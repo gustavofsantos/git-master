@@ -15,8 +15,7 @@ use crate::file_index::FileIndex;
 use crate::grep::GrepRequest;
 use crate::history::{Canceller, HistoryPage, HistoryStream};
 use crate::port::{
-    BlameRead, CommitPresence, DetailRead, FileListRead, GrepRead, HistoryRevs, RangeRead, Rewrite,
-    StackRead, TagsRead,
+    BlameRead, DetailRead, FileListRead, GrepRead, HistoryRevs, RangeRead, StackRead, TagsRead,
 };
 use crate::{GitError, GitPort};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,10 +60,6 @@ pub struct FakeGit {
     blame: Arc<Mutex<Result<Vec<BlameLine>, GitError>>>,
     /// The blob `blob_at_commit` answers with.
     blob: Arc<Mutex<Result<Option<String>, GitError>>>,
-    /// The presence `commit_presence` answers with, by commit. A commit not set is reachable.
-    presence: Arc<Mutex<HashMap<String, CommitPresence>>>,
-    /// The answer of `rewritten_to`.
-    rewrite: Arc<Mutex<Result<Rewrite, GitError>>>,
     /// The answer of `renames_to_head`.
     renames: Arc<Mutex<RenameAnswer>>,
 }
@@ -98,8 +93,6 @@ impl FakeGit {
             tips: Arc::new(Mutex::new(HashMap::new())),
             blame: Arc::new(Mutex::new(Ok(Vec::new()))),
             blob: Arc::new(Mutex::new(Ok(None))),
-            presence: Arc::new(Mutex::new(HashMap::new())),
-            rewrite: Arc::new(Mutex::new(Ok(Rewrite::NoMatch))),
             renames: Arc::new(Mutex::new(Ok(Vec::new()))),
         }
     }
@@ -212,27 +205,6 @@ impl FakeGit {
     /// If another thread panicked while holding the blob lock.
     pub fn set_blob(&self, blob: Result<Option<String>, GitError>) {
         *self.blob.lock().unwrap() = blob;
-    }
-
-    /// Sets the presence `commit_presence` answers with for `commit`.
-    ///
-    /// # Panics
-    ///
-    /// If another thread panicked while holding the presence lock.
-    pub fn set_presence(&self, commit: &str, presence: CommitPresence) {
-        self.presence
-            .lock()
-            .unwrap()
-            .insert(commit.to_owned(), presence);
-    }
-
-    /// Sets the answer `rewritten_to` gives.
-    ///
-    /// # Panics
-    ///
-    /// If another thread panicked while holding the rewrite lock.
-    pub fn set_rewrite(&self, rewrite: Result<Rewrite, GitError>) {
-        *self.rewrite.lock().unwrap() = rewrite;
     }
 
     /// Sets the renames `renames_to_head` answers with.
@@ -600,22 +572,6 @@ impl GitPort for FakeGit {
         Ok(())
     }
 
-    fn blame_lines(
-        &self,
-        _root: &Path,
-        _path: &str,
-        _from: u32,
-        _to: u32,
-    ) -> Result<BlameRead, GitError> {
-        let lines = self.blame.lock().unwrap().clone();
-        Ok(Box::new(move |stop: &AtomicBool| {
-            if stop.load(Ordering::SeqCst) {
-                return Err(GitError("the blame was superseded".into()));
-            }
-            lines
-        }))
-    }
-
     fn blame_file(&self, _root: &Path, _path: &str) -> Result<BlameRead, GitError> {
         let lines = self.blame.lock().unwrap().clone();
         Ok(Box::new(move |stop: &AtomicBool| {
@@ -633,30 +589,6 @@ impl GitPort for FakeGit {
         _path: &str,
     ) -> Result<Option<String>, GitError> {
         self.blob.lock().unwrap().clone()
-    }
-
-    fn commit_presence(&self, _root: &Path, oid: &str) -> Result<CommitPresence, GitError> {
-        Ok(self
-            .presence
-            .lock()
-            .unwrap()
-            .get(oid)
-            .copied()
-            .unwrap_or(CommitPresence::Reachable))
-    }
-
-    fn rewritten_to(
-        &self,
-        _root: &Path,
-        _commit: &str,
-        _candidates: &[String],
-        _new_tip: &str,
-    ) -> Result<Rewrite, GitError> {
-        self.rewrite.lock().unwrap().clone()
-    }
-
-    fn renames_to_head(&self, _root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        self.renames.lock().unwrap().clone()
     }
 
     fn grep_text(&self, _root: &Path, request: &GrepRequest) -> Result<GrepRead, GitError> {
@@ -705,40 +637,8 @@ impl GitPort for FakeGit {
         })))
     }
 
-    fn branch_landed(
-        &self,
-        _root: &Path,
-        _branch: &str,
-        _own_base: Option<&str>,
-        _into: &str,
-    ) -> Result<bool, GitError> {
-        Ok(false)
-    }
-
     fn branch_tip(&self, _root: &Path, name: &str) -> Result<Option<String>, GitError> {
         Ok(self.tips.lock().unwrap().get(name).cloned())
-    }
-
-    fn local_tips(&self, _root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        let mut tips: Vec<(String, String)> = self
-            .tips
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(name, oid)| (name.clone(), oid.clone()))
-            .collect();
-        tips.sort();
-        Ok(tips)
-    }
-
-    fn branch_merge_base(
-        &self,
-        _root: &Path,
-        one: &str,
-        two: &str,
-    ) -> Result<Option<String>, GitError> {
-        let tips = self.tips.lock().unwrap();
-        Ok(tips.get(two).and(tips.get(one)).cloned())
     }
 }
 

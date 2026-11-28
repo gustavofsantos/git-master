@@ -11,8 +11,8 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_core::{Engine, GitPort};
 use gm_schema::{
-    Actor, Command, CommandKind, CommitDetail, Event, OperationId, OperationState,
-    STASH_LIST_CHANGED, StashEntry,
+    Command, CommandKind, CommitDetail, Event, OperationId, OperationState, STASH_LIST_CHANGED,
+    StashEntry,
 };
 
 fn git_output(dir: &Path, args: &[&str]) -> std::process::Output {
@@ -93,10 +93,7 @@ fn engine_on(dir: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn state_of(events: &[Event]) -> Option<OperationState> {

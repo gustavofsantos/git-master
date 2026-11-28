@@ -7,15 +7,12 @@ use std::sync::atomic::Ordering;
 use gm_core::fake::FakeGit;
 use gm_core::{Engine, GitError};
 use gm_schema::{
-    Actor, Command, CommandKind, Event, FileBody, FileSearch, HighlightSpan, OperationId,
-    OperationState, RepoStatus, SyntaxRole,
+    Command, CommandKind, Event, FileBody, FileSearch, HighlightSpan, OperationId, OperationState,
+    RepoStatus, SyntaxRole,
 };
 
 fn command(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn engine_over(root: &str, files: &[&str]) -> (Engine, FakeGit) {
@@ -80,7 +77,6 @@ fn found(events: &[Event]) -> Vec<(OperationId, FileSearch)> {
 fn state(id: u64, state: OperationState, detail: Option<&str>) -> Event {
     Event::OperationChanged {
         id: OperationId(id),
-        actor: Actor::Human,
         state,
         detail: detail.map(str::to_owned),
     }

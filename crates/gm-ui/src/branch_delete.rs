@@ -5,7 +5,7 @@
 //! is unticked, so the button stays off until the user ticks it. The rules are
 //! pure and tested here; the window side is the `impl StatusView` at the bottom.
 
-use gm_schema::{Actor, CommandKind, OperationId, OperationState};
+use gm_schema::{CommandKind, OperationId, OperationState};
 use gpui::{
     ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
     Stateful, Window, div, prelude::*, px,
@@ -174,13 +174,10 @@ impl StatusView {
         dialog.error = None;
         let branch = dialog.branch.clone();
         let force = dialog.refusal.is_some();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::DeleteBranch {
-                name: branch.clone(),
-                force,
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::DeleteBranch {
+            name: branch.clone(),
+            force,
+        });
         self.model.branch_delete.start(id, branch, force);
         cx.notify();
     }
@@ -455,7 +452,7 @@ mod tests {
     fn a_failure_without_a_reason_says_so() {
         let mut deleting = Deleting::default();
         deleting.start(OperationId(4), "wip".into(), false);
-        deleting.settle(OperationState::Vetoed, None);
+        deleting.settle(OperationState::Failed, None);
         assert_eq!(
             deleting.take(),
             Some(Outcome::Failed("The branch was not deleted.".to_owned()))

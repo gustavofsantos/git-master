@@ -6,7 +6,7 @@ use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, BlameEntry, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{BlameEntry, Command, CommandKind, Event, OperationId, OperationState};
 
 fn git(dir: &Path, args: &[&str], date: Option<&str>) {
     let mut command = Process::new("git");
@@ -37,13 +37,7 @@ fn git(dir: &Path, args: &[&str], date: Option<&str>) {
 }
 
 fn handle(engine: &mut Engine, id: u64, kind: CommandKind) -> Vec<Event> {
-    engine.handle(
-        OperationId(id),
-        &Command {
-            actor: Actor::Human,
-            kind,
-        },
-    )
+    engine.handle(OperationId(id), &Command { kind })
 }
 
 fn blame(engine: &mut Engine, id: u64, path: &str) -> Vec<Event> {

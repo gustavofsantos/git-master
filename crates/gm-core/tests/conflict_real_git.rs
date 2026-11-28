@@ -10,8 +10,8 @@ use gm_core::command_log::CommandLog;
 use gm_core::conflict::parse;
 use gm_core::git::SubprocessGit;
 use gm_schema::{
-    Actor, Command, CommandKind, ConflictFileRead, ConflictOperation, ConflictSide, Event,
-    HunkOrigin, OperationId, OperationState, RecordedResolution,
+    Command, CommandKind, ConflictFileRead, ConflictOperation, ConflictSide, Event, HunkOrigin,
+    OperationId, OperationState, RecordedResolution,
 };
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -92,10 +92,7 @@ fn engine_on(root: &Path) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn done(events: &[Event]) -> bool {

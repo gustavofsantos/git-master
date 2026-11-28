@@ -11,7 +11,7 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_core::{Engine, GitPort};
 use gm_schema::{
-    Actor, Command, CommandKind, CommitDetail, Event, OperationId, OperationState, REFLOG_PAGE,
+    Command, CommandKind, CommitDetail, Event, OperationId, OperationState, REFLOG_PAGE,
     ReflogEntry,
 };
 
@@ -107,10 +107,7 @@ fn engine_on(dir: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn state_of(events: &[Event]) -> Option<OperationState> {
@@ -360,16 +357,6 @@ fn the_reads_are_not_logged_and_do_not_wait_for_index_lock() {
 
     let (entries, _) = load(&mut engine, 2, 0);
     assert_eq!(entries.len(), 2);
-    let agent = engine.handle(
-        OperationId(3),
-        &Command {
-            actor: Actor::Agent {
-                name: "agent".into(),
-            },
-            kind: CommandKind::LoadReflog { skip: 0 },
-        },
-    );
-    assert!(page(&agent).is_some());
 
     assert!(log.entries().is_empty());
     assert!(
@@ -451,32 +438,6 @@ fn a_bad_oid_is_refused_before_git_runs() {
         ..SubprocessGit::default()
     };
     assert!(port.checkout_commit(&root_of(dir.path()), "main").is_err());
-    assert!(log.entries().is_empty());
-}
-
-#[test]
-fn an_agent_cannot_check_out_a_commit() {
-    let dir = repo();
-    let init = oid_of(dir.path(), "HEAD");
-    let second = commit(dir.path(), "g.txt", "second");
-    let log = CommandLog::default();
-    let mut engine = engine_on(dir.path(), &log);
-
-    let events = engine.handle(
-        OperationId(2),
-        &Command {
-            actor: Actor::Agent {
-                name: "agent".into(),
-            },
-            kind: CommandKind::CheckoutCommit { oid: init },
-        },
-    );
-
-    assert_eq!(
-        refusal(&events).as_deref(),
-        Some("only a human can check out a commit")
-    );
-    assert_eq!(oid_of(dir.path(), "HEAD"), second);
     assert!(log.entries().is_empty());
 }
 

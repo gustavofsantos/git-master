@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, BranchEntry, CommandKind, HistoryScope};
+use gm_schema::{BranchEntry, CommandKind, HistoryScope};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent,
     SharedString, Stateful, Subscription, Window, div, prelude::*, px, uniform_list,
@@ -229,7 +229,7 @@ impl StatusView {
     pub(crate) fn request_workspaces(&mut self) {
         let id = self
             .engine
-            .dispatch(Actor::Human, CommandKind::ListWorkspaces { root: None });
+            .dispatch(CommandKind::ListWorkspaces { root: None });
         self.model.workspaces.request(id);
     }
 

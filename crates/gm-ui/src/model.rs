@@ -1031,7 +1031,7 @@ impl Model {
                 self.files_indexed = true;
                 None
             }
-            // An operation that ends without a status (vetoed, cancelled) ends its checkout too.
+            // An operation that ends without a status (failed, cancelled) ends its checkout too.
             Event::OperationChanged {
                 id,
                 state,
@@ -1040,13 +1040,13 @@ impl Model {
             } => {
                 if matches!(
                     state,
-                    OperationState::Done | OperationState::Vetoed | OperationState::Cancelled
+                    OperationState::Done | OperationState::Cancelled
                 ) {
                     let _ = self.branches.finish_checkout(id);
                 }
                 if matches!(
                     state,
-                    OperationState::Failed | OperationState::Vetoed | OperationState::Cancelled
+                    OperationState::Failed | OperationState::Cancelled
                 ) {
                     self.history.failed(id);
                     self.quick_open.failed(id);
@@ -1507,7 +1507,7 @@ fn event_id(event: &Event) -> OperationId {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gm_schema::{Actor, BranchInfo, Change};
+    use gm_schema::{BranchInfo, Change};
 
     fn entry(path: &str) -> StatusEntry {
         StatusEntry {
@@ -1556,7 +1556,6 @@ mod tests {
     fn failed(id: u64, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: detail.map(str::to_owned),
         }
@@ -1985,13 +1984,12 @@ mod tests {
     }
 
     #[test]
-    fn a_vetoed_checkout_ends_too() {
+    fn a_cancelled_checkout_ends_too() {
         let mut model = Model::default();
         model.branches.begin_checkout(OperationId(7));
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(7),
-            actor: Actor::Human,
-            state: OperationState::Vetoed,
+            state: OperationState::Cancelled,
             detail: None,
         });
         assert!(!model.branches.checkout_in_flight());
@@ -2030,7 +2028,6 @@ mod tests {
     fn done(id: u64) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }
@@ -2236,7 +2233,7 @@ mod history_list_tests {
 #[cfg(test)]
 mod commit_pane_tests {
     use super::*;
-    use gm_schema::{Actor, CommitDetail, OperationState};
+    use gm_schema::{CommitDetail, OperationState};
 
     fn detail(subject: &str) -> CommitDetail {
         CommitDetail {
@@ -2255,7 +2252,6 @@ mod commit_pane_tests {
     fn changed(id: u64, state: OperationState, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state,
             detail: detail.map(str::to_owned),
         }
@@ -2354,7 +2350,7 @@ mod commit_pane_tests {
 #[cfg(test)]
 mod commit_stack_tests {
     use super::*;
-    use gm_schema::{Actor, FileDiff, OperationState};
+    use gm_schema::{FileDiff, OperationState};
 
     fn diff(path: &str) -> FileDiff {
         FileDiff {
@@ -2442,7 +2438,6 @@ mod commit_stack_tests {
             .request(OperationId(4), 0, listed(&["a.txt"]), 0);
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(4),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("fatal: bad object".into()),
         });
@@ -2453,7 +2448,7 @@ mod commit_stack_tests {
 #[cfg(test)]
 mod stash_tests {
     use super::*;
-    use gm_schema::{Actor, CommitDetail, FileDiff, StashEntry};
+    use gm_schema::{CommitDetail, FileDiff, StashEntry};
 
     fn stash(index: u32, oid: &str) -> StashEntry {
         StashEntry {
@@ -2476,7 +2471,6 @@ mod stash_tests {
     fn changed(id: u64, state: OperationState, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state,
             detail: detail.map(str::to_owned),
         }
@@ -2669,7 +2663,6 @@ mod stash_tests {
     fn reflog_failed(id: u64, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: gm_schema::Actor::Human,
             state: gm_schema::OperationState::Failed,
             detail: detail.map(str::to_owned),
         }
@@ -2760,7 +2753,7 @@ mod stash_tests {
 
 #[cfg(test)]
 mod move_file_tests {
-    use gm_schema::{Actor, BranchInfo, MoveBlocker, MoveOutcome, MovePreview, OperationState};
+    use gm_schema::{BranchInfo, MoveBlocker, MoveOutcome, MovePreview, OperationState};
 
     use super::*;
     use crate::move_file::{DropTarget, Moving, PopoverState};
@@ -2768,7 +2761,6 @@ mod move_file_tests {
     fn done(id: u64) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }
@@ -2777,7 +2769,6 @@ mod move_file_tests {
     fn failed(id: u64, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: detail.map(str::to_owned),
         }
@@ -3200,7 +3191,7 @@ mod submodule_tests {
 mod workspace_tests {
     use super::*;
     use gm_schema::{
-        Actor, BranchEntry, BranchHow, MemberPlan, RemovalBlocker, RemovalBlockerKind, WorkspaceRow,
+        BranchEntry, BranchHow, MemberPlan, RemovalBlocker, RemovalBlockerKind, WorkspaceRow,
     };
 
     fn row(name: &str) -> WorkspaceRow {
@@ -3275,7 +3266,6 @@ mod workspace_tests {
         model.workspace_plan.sent(OperationId(6));
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(6),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("'bad' is not a workspace name".to_owned()),
         });
@@ -3323,7 +3313,6 @@ mod workspace_tests {
         model.workspace_branches.request("/plain", OperationId(9));
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(9),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("not a git repository".to_owned()),
         });
@@ -3344,7 +3333,6 @@ mod workspace_tests {
         });
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(7),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         });
@@ -3362,7 +3350,6 @@ mod workspace_tests {
         });
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(7),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         });
@@ -3409,7 +3396,6 @@ mod workspace_tests {
         model.workspace_clone.start(OperationId(5));
         let _ = model.apply(Event::OperationChanged {
             id: OperationId(5),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("repository not found".to_owned()),
         });
@@ -3456,7 +3442,7 @@ mod workspace_tests {
 #[cfg(test)]
 mod compare_tests {
     use super::*;
-    use gm_schema::{Actor, Change, CommitFile, FileDiff, OperationState, RevisionRange};
+    use gm_schema::{Change, CommitFile, FileDiff, OperationState, RevisionRange};
 
     use crate::compare::{ChangesTab, RangeView};
 
@@ -3500,7 +3486,6 @@ mod compare_tests {
     fn failed(id: u64, detail: Option<&str>) -> Event {
         Event::OperationChanged {
             id: OperationId(id),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: detail.map(str::to_owned),
         }

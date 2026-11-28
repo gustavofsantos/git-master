@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use gm_schema::{Actor, BranchEntry, CommandKind, OperationId, OperationState, WorktreeMode};
+use gm_schema::{BranchEntry, CommandKind, OperationId, OperationState, WorktreeMode};
 use gpui::{
     App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription,
     Window, div, prelude::*, px,
@@ -525,13 +525,10 @@ impl StatusView {
             Err(reason) => dialog.error = Some(reason.to_owned()),
             Ok((path, mode)) => {
                 dialog.error = None;
-                let id = self.engine.dispatch(
-                    Actor::Human,
-                    CommandKind::CreateWorktree {
-                        path: path.clone(),
-                        mode,
-                    },
-                );
+                let id = self.engine.dispatch(CommandKind::CreateWorktree {
+                    path: path.clone(),
+                    mode,
+                });
                 self.model.creating.start(id, path);
             }
         }
@@ -1113,7 +1110,7 @@ mod tests {
     fn a_failed_create_without_a_reason_says_so() {
         let mut creating = Creating::default();
         creating.start(OperationId(4), "/a/wt".into());
-        creating.settle(OperationState::Vetoed, None);
+        creating.settle(OperationState::Failed, None);
         assert_eq!(
             creating.take(),
             Some(Err("the worktree was not created".to_owned()))

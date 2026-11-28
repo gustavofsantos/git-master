@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind, FileHit};
+use gm_schema::{CommandKind, FileHit};
 use gpui::{
     AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, ScrollStrategy,
     Stateful, Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
@@ -82,7 +82,7 @@ impl StatusView {
         self.quick_open_view
             .scroll
             .scroll_to_item(0, ScrollStrategy::Top);
-        self.engine.dispatch(Actor::Human, CommandKind::IndexFiles);
+        self.engine.dispatch(CommandKind::IndexFiles);
         self.search_files();
         cx.notify();
     }
@@ -98,9 +98,7 @@ impl StatusView {
     /// the engine, and its late answer is dropped here.
     pub(crate) fn search_files(&mut self) {
         let query = self.model.quick_open.query().to_owned();
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::SearchFiles { query });
+        let id = self.engine.dispatch(CommandKind::SearchFiles { query });
         self.model.quick_open.requested(id);
     }
 

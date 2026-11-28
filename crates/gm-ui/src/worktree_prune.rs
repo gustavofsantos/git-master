@@ -4,7 +4,7 @@
 //! worktrees are not listed because Git keeps them. The rules are pure and
 //! tested here; the window side is the `impl StatusView` at the bottom.
 
-use gm_schema::{Actor, CommandKind, OperationId, OperationState, PruneCandidate};
+use gm_schema::{CommandKind, OperationId, OperationState, PruneCandidate};
 use gpui::{
     Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful, Window, div, prelude::*, px,
 };
@@ -131,9 +131,7 @@ pub(crate) struct PruneDialog {
 impl StatusView {
     /// Opens the dialog and asks the engine for the records a prune would remove.
     pub(crate) fn open_prune_dialog(&mut self, cx: &mut Context<Self>) {
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::ListPrunable);
+        let id = self.engine.dispatch(CommandKind::ListPrunable);
         self.model.pruning.begin_list(id);
         self.prune_dialog = Some(PruneDialog::default());
         cx.notify();
@@ -157,9 +155,7 @@ impl StatusView {
         }
         let names: Vec<String> = candidates.iter().map(|c| c.name.clone()).collect();
         let count = names.len();
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::PruneWorktrees { names });
+        let id = self.engine.dispatch(CommandKind::PruneWorktrees { names });
         self.model.pruning.begin_prune(id, count);
         if let Some(dialog) = self.prune_dialog.as_mut() {
             dialog.error = None;

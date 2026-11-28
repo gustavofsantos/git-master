@@ -35,15 +35,6 @@ pub const STASH_LIST_CHANGED: &str = "the stashes changed since they were listed
 )]
 pub struct OperationId(pub u64);
 
-/// Who asked. A human skips approval; an agent does not (once there is
-/// anything to approve).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum Actor {
-    Human,
-    Agent { name: String },
-}
-
 /// What a new worktree checks out.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -93,8 +84,7 @@ pub enum CommandKind {
         path: String,
         include_staged: bool,
     },
-    /// Stages every change of the working tree (`git add -A`), as a workflow's
-    /// `stage.all` does. Never commits.
+    /// Stages every change of the working tree (`git add -A`). Never commits.
     StageAll,
     Commit {
         message: String,
@@ -102,8 +92,8 @@ pub enum CommandKind {
     /// Records the combination of the workspace's members (D180(3)): stages the gitlink of
     /// each checked-out member whose commit the workspace does not record, and commits those
     /// gitlinks alone with a message that lists every member. Refused when no member has a
-    /// new commit, when a member is detached, and when there is no member. Human only, and
-    /// recorded in the command log (D28).
+    /// new commit, when a member is detached, and when there is no member.
+    /// Recorded in the command log (D28).
     RecordCombination,
     ListBranches,
     /// Lists the branches of the repository at `repo` without opening it as the window's
@@ -210,7 +200,7 @@ pub enum CommandKind {
     },
     /// Creates the workspace that `PlanWorkspace` plans: the folder, its repository, a member
     /// per repository, and each member's commit. It plans again first and refuses with the
-    /// problems when there are any, so nothing is created. Human only, and recorded in the
+    /// problems when there are any, so nothing is created. Recorded in the
     /// command log (D28). Answers `WorkspaceCreated`.
     CreateWorkspace {
         name: String,
@@ -229,8 +219,8 @@ pub enum CommandKind {
     /// Removes the workspace at `path`: each member's worktree from its repository, then the
     /// folder. It inspects again first and refuses a blocker that cannot be overridden, and the
     /// overridable ones unless `force`. The branches stay. With `closing` the window's own
-    /// workspace is not a blocker, since the window closes with it (D185). Human only, and
-    /// recorded in the command log (D28). Answers `WorkspaceRemoved`.
+    /// workspace is not a blocker, since the window closes with it (D185).
+    /// Recorded in the command log (D28). Answers `WorkspaceRemoved`.
     RemoveWorkspace {
         path: String,
         force: bool,
@@ -246,7 +236,7 @@ pub enum CommandKind {
     },
     /// Adds the members `PlanWorkspaceMembers` plans to the workspace at `workspace`: a worktree
     /// and a commit of the workspace's repository per member. It plans again first and refuses
-    /// with the problems when there are any, so nothing is added. Human only, and recorded in the
+    /// with the problems when there are any, so nothing is added. Recorded in the
     /// command log (D28). Answers `WorkspaceMembersAdded`.
     AddWorkspaceMembers {
         workspace: String,
@@ -259,7 +249,7 @@ pub enum CommandKind {
         url: String,
     },
     /// Clones `url` into the folder `path`, which must not exist (D256 (1)). A remote operation:
-    /// human only, one at a time, run off the engine thread, and Git never prompts. Recorded in the
+    /// one at a time, run off the engine thread, and Git never prompts. Recorded in the
     /// command log (D28). Answers `RepositoryCloned` when it succeeds.
     CloneRepository {
         url: String,
@@ -267,7 +257,7 @@ pub enum CommandKind {
     },
     /// Update Workspace (D269 (4)): fetches each repository the members of the workspace at
     /// `workspace` belong to, off the engine thread as a remote operation, then fast-forwards every
-    /// member to its target. A person only; recorded in the command log (D28). Answers
+    /// member to its target. Recorded in the command log (D28). Answers
     /// `WorkspaceUpdated`.
     UpdateWorkspace {
         workspace: String,
@@ -282,7 +272,7 @@ pub enum CommandKind {
     /// Removes the member `member` of the workspace at `workspace`: its worktree from its
     /// repository, then the member from the workspace's repository, with a commit (D256 (5)). It
     /// inspects again first and refuses a blocker that cannot be overridden, and the overridable
-    /// ones unless `force`. The branch stays. Human only, and recorded in the command log (D28).
+    /// ones unless `force`. The branch stays. Recorded in the command log (D28).
     /// Answers `WorkspaceMemberRemoved`.
     RemoveWorkspaceMember {
         workspace: String,
@@ -291,7 +281,7 @@ pub enum CommandKind {
     },
     /// Checks out the branch the workspace's `.gitmodules` names for the member at `path`,
     /// relative to the open repository, which is the workspace (D183). Refused when the member
-    /// has no branch or when another worktree holds it. Human only, and recorded in the command
+    /// has no branch or when another worktree holds it. Recorded in the command
     /// log (D28). Answers with the status, as a checkout does.
     CheckOutMemberBranch {
         path: String,
@@ -344,7 +334,7 @@ pub enum CommandKind {
     },
     /// Creates the local branch `name` at `start_point` (HEAD when `None`), and
     /// checks it out when `checkout` is set (`git checkout -b`). Git refuses a
-    /// name that exists; its message is the error. Human only.
+    /// name that exists; its message is the error.
     CreateBranch {
         name: String,
         start_point: Option<String>,
@@ -352,33 +342,32 @@ pub enum CommandKind {
     },
     /// Detaches HEAD at commit `oid` (`git checkout --detach`), as a reflog entry
     /// is checked out (B3, D95). The id is 7 to 64 hex characters; Git's text is
-    /// the error, such as local changes that would be overwritten. Human only.
+    /// the error, such as local changes that would be overwritten.
     CheckoutCommit {
         oid: String,
     },
     /// Deletes the local branch `name`: `git branch -d`, or `-D` when `force`.
     /// Refused while a worktree has the branch checked out. Git refuses an
-    /// unmerged branch under `-d`, and its message is the error. Human only.
+    /// unmerged branch under `-d`, and its message is the error.
     DeleteBranch {
         name: String,
         force: bool,
     },
     /// `git fetch --all --prune`: every remote is fetched, and the remote-tracking
-    /// branches a remote has deleted are removed. Human only. Runs off the
+    /// branches a remote has deleted are removed. Runs off the
     /// engine thread; the status and the branches follow.
     Fetch,
     /// `git pull --ff-only` on the current branch, against its upstream. It only
-    /// fast-forwards, so it never makes a merge commit or a rebase. Human only.
+    /// fast-forwards, so it never makes a merge commit or a rebase.
     Pull,
     /// `git push --force-with-lease` of the current branch alone: to its upstream
     /// when it has one, otherwise to the only remote, which becomes its upstream.
-    /// Never pushes tags or other branches. Human only.
+    /// Never pushes tags or other branches.
     PushWithLease,
     /// Lists the worktrees of the repository, the main checkout first. Never
     /// records anything.
     ListWorktrees,
-    /// Creates a linked worktree at `path`, which must not exist yet. Human
-    /// only, for now (D31: no agent path for worktrees).
+    /// Creates a linked worktree at `path`, which must not exist yet (D31).
     CreateWorktree {
         path: String,
         mode: WorktreeMode,
@@ -395,7 +384,7 @@ pub enum CommandKind {
         path: String,
         target: MoveTarget,
     },
-    /// Moves the Working Copy change of `path` to `target` (D109). Human only,
+    /// Moves the Working Copy change of `path` to `target` (D109).
     /// and recorded in the command log. A branch target needs `message`, the
     /// commit message; a worktree target ignores it. Answered by `ChangesMoved`.
     MoveChanges {
@@ -404,7 +393,7 @@ pub enum CommandKind {
         message: Option<String>,
     },
     /// Removes the linked worktree at `path` with `git worktree remove`; the
-    /// folder is deleted, never by hand. Human only (D31). Refused while a hard
+    /// folder is deleted, never by hand (D31). Refused while a hard
     /// blocker applies (main, the window's own worktree, a missing folder). A
     /// dirty, unpushed or locked worktree is refused unless `force` is set: the
     /// human ticked the confirmation that the listed changes go.
@@ -413,12 +402,12 @@ pub enum CommandKind {
         force: bool,
     },
     /// Locks the worktree at `path` with `git worktree lock`; an empty `reason`
-    /// locks it without one. Human only.
+    /// locks it without one.
     LockWorktree {
         path: String,
         reason: String,
     },
-    /// Unlocks the worktree at `path`. Human only.
+    /// Unlocks the worktree at `path`.
     UnlockWorktree {
         path: String,
     },
@@ -427,7 +416,6 @@ pub enum CommandKind {
     ListPrunable,
     /// Removes the admin records named in `names`, the ones the last
     /// `PrunableListed` showed. Refused when the list has changed since.
-    /// Human only.
     PruneWorktrees {
         names: Vec<String>,
     },
@@ -439,7 +427,6 @@ pub enum CommandKind {
     /// Deletes the local branches `branches`, which the last `MergedBranchesListed`
     /// showed: each with `git branch -d`, never `-D`. Refused when the merged list
     /// has changed since. A branch Git refuses is reported, and the others still go.
-    /// Human only.
     DeleteMergedBranches {
         branches: Vec<String>,
     },
@@ -448,26 +435,25 @@ pub enum CommandKind {
     ListStashes,
     /// Stashes the local changes (`git stash push`), with `message` when it is
     /// not blank, and the untracked files too when `include_untracked` is set.
-    /// Refused, with Git's text, when there is nothing to stash. Human only.
+    /// Refused, with Git's text, when there is nothing to stash.
     CreateStash {
         message: Option<String>,
         include_untracked: bool,
     },
     /// Applies `stash@{index}` without `--index`, which must still be the stash
     /// `oid` the last `StashesListed` showed; otherwise `STASH_LIST_CHANGED`. The
-    /// stash stays in the list. A conflict is Git's error. Human only.
+    /// stash stays in the list. A conflict is Git's error.
     ApplyStash {
         index: u32,
         oid: String,
     },
     /// Applies `stash@{index}` (as `ApplyStash`) and drops it when Git applied it
-    /// cleanly. A conflict keeps the stash in the list. Human only.
+    /// cleanly. A conflict keeps the stash in the list.
     PopStash {
         index: u32,
         oid: String,
     },
     /// Drops `stash@{index}`, the stash `oid` the last `StashesListed` showed.
-    /// Human only.
     DropStash {
         index: u32,
         oid: String,
@@ -487,8 +473,8 @@ pub enum CommandKind {
     },
     /// Writes `text` as the resolution of the conflicted file `path`, refused
     /// while markers remain, then stages it. `origins` holds who resolved each
-    /// hunk, in order; an older payload without it has none. Human only, and
-    /// recorded in the command log. Answers `ConflictResolved`.
+    /// hunk, in order; an older payload without it has none.
+    /// Recorded in the command log. Answers `ConflictResolved`.
     ResolveConflict {
         path: String,
         text: String,
@@ -497,7 +483,7 @@ pub enum CommandKind {
     },
     /// Forgets the resolution Git recorded for the conflicted file `path` and
     /// restores its conflict markers in the working tree. Refused when nothing is
-    /// recorded or the file is not conflicted. Human only, and recorded in the
+    /// recorded or the file is not conflicted. Recorded in the
     /// command log. Answers `RecordedResolutionForgotten`.
     ForgetRecordedResolution {
         path: String,
@@ -506,22 +492,18 @@ pub enum CommandKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Command {
-    pub actor: Actor,
     pub kind: CommandKind,
 }
 
-/// `Requested → Gating → AwaitingApproval → Executing → Done | Failed |
-/// Vetoed | Cancelled` (design/architecture.md, rule 2).
+/// `Requested → Executing → Done | Failed | Cancelled`; a command refused before it runs
+/// goes from `Requested` to `Failed` (design/architecture.md, rule 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationState {
     Requested,
-    Gating,
-    AwaitingApproval,
     Executing,
     Done,
     Failed,
-    Vetoed,
     Cancelled,
 }
 
@@ -532,37 +514,25 @@ pub struct IllegalTransition {
 }
 
 impl OperationState {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 5] = [
         Self::Requested,
-        Self::Gating,
-        Self::AwaitingApproval,
         Self::Executing,
         Self::Done,
         Self::Failed,
-        Self::Vetoed,
         Self::Cancelled,
     ];
 
     pub fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            Self::Done | Self::Failed | Self::Vetoed | Self::Cancelled
-        )
+        matches!(self, Self::Done | Self::Failed | Self::Cancelled)
     }
 
     pub fn can_move_to(self, to: Self) -> bool {
-        use OperationState::{
-            AwaitingApproval, Cancelled, Done, Executing, Failed, Gating, Requested, Vetoed,
-        };
+        use OperationState::{Cancelled, Done, Executing, Failed, Requested};
         matches!(
             (self, to),
-            (Requested, Gating | Cancelled)
-                | (
-                    Gating,
-                    AwaitingApproval | Executing | Vetoed | Failed | Cancelled
-                )
-                | (AwaitingApproval, Executing | Vetoed | Cancelled)
-                | (Executing, Done | Failed | Cancelled)
+            (Requested | Executing, Failed | Cancelled)
+                | (Requested, Executing)
+                | (Executing, Done)
         )
     }
 
@@ -581,7 +551,6 @@ impl OperationState {
 pub enum Event {
     OperationChanged {
         id: OperationId,
-        actor: Actor,
         state: OperationState,
         /// Failure reason, when `state` is `failed`.
         detail: Option<String>,
@@ -1064,24 +1033,19 @@ mod tests {
     }
 
     #[test]
-    fn approval_cannot_be_skipped_into_done() {
-        assert!(!OperationState::Gating.can_move_to(OperationState::Done));
-        assert!(!OperationState::AwaitingApproval.can_move_to(OperationState::Done));
+    fn nothing_is_done_without_executing() {
+        assert!(!OperationState::Requested.can_move_to(OperationState::Done));
     }
 
     #[test]
     fn event_wire_format_is_tagged() {
         let event = Event::OperationChanged {
             id: OperationId(1),
-            actor: Actor::Agent {
-                name: "agent".into(),
-            },
-            state: OperationState::AwaitingApproval,
+            state: OperationState::Executing,
             detail: None,
         };
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["type"], "operation_changed");
-        assert_eq!(json["actor"]["type"], "agent");
-        assert_eq!(json["state"], "awaiting_approval");
+        assert_eq!(json["state"], "executing");
     }
 }

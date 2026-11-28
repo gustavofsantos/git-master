@@ -1,6 +1,6 @@
 //! The workspace commands of the engine (D183 (1)) against real repositories in temporary
 //! directories: the reads answer with the listing, the plan and the removal inspection; the writes
-//! create, remove and check out members, and are human only.
+//! create, remove and check out members.
 
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
@@ -8,8 +8,8 @@ use std::process::Command as Process;
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
 use gm_schema::{
-    Actor, BranchHow, Command, CommandKind, Event, MemberPlan, MemberRequest, OperationId,
-    OperationState, RemovalBlocker, RemovalBlockerKind, WorkspaceProblem, WorkspaceRow,
+    BranchHow, Command, CommandKind, Event, MemberPlan, MemberRequest, OperationId, OperationState,
+    RemovalBlocker, RemovalBlockerKind, WorkspaceProblem, WorkspaceRow,
 };
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -106,14 +106,14 @@ impl Harness {
         Self { engine, next: 1 }
     }
 
-    fn run(&mut self, actor: Actor, kind: CommandKind) -> Vec<Event> {
+    fn run(&mut self, kind: CommandKind) -> Vec<Event> {
         self.next += 1;
-        let command = Command { actor, kind };
+        let command = Command { kind };
         self.engine.handle(OperationId(self.next), &command)
     }
 
     fn human(&mut self, kind: CommandKind) -> Vec<Event> {
-        self.run(Actor::Human, kind)
+        self.run(kind)
     }
 
     /// Opens `repo` as the window's repository; the workspace commands work from it.
@@ -608,44 +608,6 @@ fn check_out_puts_a_detached_member_on_a_commit_a_branch_holds() {
 }
 
 #[test]
-fn an_agent_cannot_write_a_workspace_but_can_read_one() {
-    let scratch = Scratch::new();
-    let c = scratch.repo("c");
-    let mut harness = Harness::new(&scratch);
-    harness.open(&c);
-
-    let made = harness.run(
-        Actor::Agent {
-            name: "test".into(),
-        },
-        create("agent", &[(&c, "feat/c")], &scratch.root()),
-    );
-    assert!(!done(&made));
-    assert!(
-        refusal(&made).is_some_and(|reason| reason.contains("only a human")),
-        "{made:?}"
-    );
-    assert!(!scratch.ws("agent").exists());
-
-    let listing = harness.run(
-        Actor::Agent {
-            name: "test".into(),
-        },
-        CommandKind::ListWorkspaces {
-            root: Some(text(&scratch.root())),
-        },
-    );
-    assert!(done(&listing));
-    assert!(
-        harness.engine.log().iter().all(|entry| !matches!(
-            entry.kind,
-            CommandKind::ListWorkspaces { .. } | CommandKind::PlanWorkspace { .. }
-        )),
-        "reads are not logged"
-    );
-}
-
-#[test]
 fn closing_removes_the_window_own_workspace_when_nothing_would_be_lost() {
     let scratch = Scratch::new();
     let c = scratch.repo("c");
@@ -1065,40 +1027,6 @@ fn the_window_own_member_cannot_be_removed() {
 }
 
 #[test]
-fn an_agent_cannot_change_the_members() {
-    let scratch = Scratch::new();
-    let c = scratch.repo("c");
-    let d = scratch.repo("d");
-    let mut harness = Harness::new(&scratch);
-    harness.open(&c);
-    assert!(done(&harness.human(create(
-        "guarded",
-        &[(&c, "feat/c")],
-        &scratch.root()
-    ))));
-    let ws = scratch.ws("guarded");
-    let agent = Actor::Agent { name: "a".into() };
-    let add = harness.run(
-        agent.clone(),
-        CommandKind::AddWorkspaceMembers {
-            workspace: text(&ws),
-            members: members_request(&[(&d, "feat/d")]),
-        },
-    );
-    assert!(!done(&add));
-    let remove = harness.run(
-        agent,
-        CommandKind::RemoveWorkspaceMember {
-            workspace: text(&ws),
-            member: "c".into(),
-            force: true,
-        },
-    );
-    assert!(!done(&remove));
-    assert!(ws.join("c").exists() && !ws.join("d").exists());
-}
-
-#[test]
 fn a_repository_is_cloned_into_the_clone_root_and_can_join() {
     let scratch = Scratch::new();
     let c = scratch.repo("c");
@@ -1191,14 +1119,6 @@ fn a_clone_that_fails_creates_nothing_and_says_why() {
     assert!(!done(&events));
     assert!(refusal(&events).is_some(), "{events:?}");
     assert!(!target.exists());
-    let agent = harness.run(
-        Actor::Agent { name: "a".into() },
-        CommandKind::CloneRepository {
-            url: "x".into(),
-            path: text(&target),
-        },
-    );
-    assert!(!done(&agent));
 }
 
 /// `gitmaster workspace <words>` with the scratch identity, asserting success (D269 setup).
@@ -1261,18 +1181,6 @@ fn update_workspace_fetches_off_the_engine_thread_and_moves_a_following_member()
 
     let mut harness = Harness::new(&scratch);
     harness.open(&ws);
-    let refused = harness.run(
-        Actor::Agent { name: "a".into() },
-        CommandKind::UpdateWorkspace {
-            workspace: text(&ws),
-        },
-    );
-    assert_eq!(
-        state_of(&refused),
-        Some(OperationState::Failed),
-        "a person only"
-    );
-
     let events = remote(
         &mut harness,
         CommandKind::UpdateWorkspace {

@@ -8,7 +8,7 @@
 use std::ops::Range;
 use std::time::Duration;
 
-use gm_schema::{Actor, CommandKind, GrepFile, GrepLine, GrepScope};
+use gm_schema::{CommandKind, GrepFile, GrepLine, GrepScope};
 use gpui::{
     AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
@@ -118,7 +118,7 @@ impl StatusView {
             options: search.options,
             paths: search.paths().to_owned(),
         };
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         self.model.text_search.begin(id);
         self.search_view
             .scroll

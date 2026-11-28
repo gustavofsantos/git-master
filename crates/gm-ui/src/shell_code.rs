@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind};
+use gm_schema::CommandKind;
 use gpui::{
     AnyElement, Context, Div, FontWeight, HighlightStyle, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ScrollStrategy, ScrollWheelEvent, Stateful, StyledText,
@@ -66,7 +66,7 @@ impl StatusView {
     /// the root of the tree is listed.
     pub(crate) fn show_code(&mut self, cx: &mut Context<Self>) {
         self.screen = Screen::Code;
-        self.engine.dispatch(Actor::Human, CommandKind::IndexFiles);
+        self.engine.dispatch(CommandKind::IndexFiles);
         if !self.model.code.has_root() {
             self.request_listing("");
         }
@@ -77,12 +77,9 @@ impl StatusView {
     /// folders above it, and the file is read.
     pub(crate) fn view_file(&mut self, path: &str, line: Option<u32>, cx: &mut Context<Self>) {
         self.show_code(cx);
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::ReadFile {
-                path: path.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::ReadFile {
+            path: path.to_owned(),
+        });
         self.model.code.file_requested(id, path, line);
         self.code_view.columns = 0;
         self.code_view.marked = None;
@@ -100,12 +97,9 @@ impl StatusView {
 
     /// Asks the engine for what folder `dir` holds.
     pub(crate) fn request_listing(&mut self, dir: &str) {
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::ListDirectory {
-                dir: dir.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::ListDirectory {
+            dir: dir.to_owned(),
+        });
         self.model.code.listing_requested(id, dir);
     }
 
@@ -119,12 +113,9 @@ impl StatusView {
 
     /// Reads a file for the viewer from a click in the tree.
     fn open_from_tree(&mut self, path: &str, cx: &mut Context<Self>) {
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::ReadFile {
-                path: path.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::ReadFile {
+            path: path.to_owned(),
+        });
         self.model.code.file_requested(id, path, None);
         self.code_view.columns = 0;
         self.code_view.marked = None;

@@ -5,7 +5,7 @@
 //! lists, when Remove is enabled, and what an outcome means. The window side
 //! is the `impl StatusView` at the bottom.
 
-use gm_schema::{Actor, Blocker, CommandKind, OperationId, OperationState, WorktreeInspection};
+use gm_schema::{Blocker, CommandKind, OperationId, OperationState, WorktreeInspection};
 use gpui::{
     ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
     Stateful, Window, div, prelude::*, px,
@@ -176,12 +176,9 @@ impl StatusView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::InspectWorktree {
-                path: path.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::InspectWorktree {
+            path: path.to_owned(),
+        });
         self.model.removal.begin_inspect(id, path.to_owned());
         let focus = cx.focus_handle();
         focus.focus(window);
@@ -244,7 +241,7 @@ impl StatusView {
         let force = !inspection.blockers.is_empty();
         let id = self
             .engine
-            .dispatch(Actor::Human, CommandKind::RemoveWorktree { path, force });
+            .dispatch(CommandKind::RemoveWorktree { path, force });
         self.model.removal.begin_remove(id);
         cx.notify();
     }

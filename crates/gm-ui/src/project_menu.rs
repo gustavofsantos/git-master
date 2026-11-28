@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gm_schema::{Actor, CommandKind};
+use gm_schema::CommandKind;
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
     PathPromptOptions, Stateful, Window, div, prelude::*, px,
@@ -121,12 +121,9 @@ impl StatusView {
             self.notify_user("Wait for the branch checkout to finish.", cx);
             return;
         }
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::OpenRepo {
-                path: path.to_string_lossy().into_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::OpenRepo {
+            path: path.to_string_lossy().into_owned(),
+        });
         self.model.request_open(id);
         cx.notify();
     }

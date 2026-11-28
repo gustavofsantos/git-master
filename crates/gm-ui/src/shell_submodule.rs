@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind};
+use gm_schema::CommandKind;
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px, uniform_list};
 
 use crate::shell_history::now_secs;
@@ -25,10 +25,9 @@ impl StatusView {
             return;
         }
         for path in self.model.submodules.take_wanted() {
-            let id = self.engine.dispatch(
-                Actor::Human,
-                CommandKind::LoadSubmodule { path: path.clone() },
-            );
+            let id = self
+                .engine
+                .dispatch(CommandKind::LoadSubmodule { path: path.clone() });
             self.model.submodules.request(path, id);
         }
     }

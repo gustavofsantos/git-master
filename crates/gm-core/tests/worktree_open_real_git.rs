@@ -7,7 +7,7 @@ use std::process::Command;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command as EngineCommand, CommandKind, Event, OperationId};
+use gm_schema::{Command as EngineCommand, CommandKind, Event, OperationId};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
@@ -60,7 +60,6 @@ fn a_linked_worktree_opens_on_its_own_branch_and_status() {
     let events = engine.handle(
         OperationId(1),
         &EngineCommand {
-            actor: Actor::Human,
             kind: CommandKind::OpenRepo {
                 path: wt.to_str().unwrap().into(),
             },

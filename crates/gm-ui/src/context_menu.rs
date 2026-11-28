@@ -2,7 +2,7 @@
 //! file rows (slice 1c, item 3). The items come from the action registry: each
 //! one names its action, its target and whether it runs now, so a menu offers
 //! nothing that a key or a button would refuse. A click on an enabled item runs
-//! it through `run_action`, with `Actor::Human`, like every other path.
+//! it through `run_action`, like every other path.
 
 use gpui::{
     Context, Div, MouseButton, MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred,

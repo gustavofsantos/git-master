@@ -110,7 +110,7 @@ pub struct Spec {
 /// between a key, a button and a menu item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Engine commands, in order, all with `Actor::Human`.
+    /// Engine commands, in order, all.
     Send(Vec<CommandKind>),
     /// Text for the clipboard.
     Copy(String),

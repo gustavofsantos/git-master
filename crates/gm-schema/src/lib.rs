@@ -1,4 +1,4 @@
-//! Types shared by the UI and the MCP server: commands going in,
+//! Types shared by the window and the terminal companion: commands going in,
 //! events coming out, and the repository status they carry.
 
 mod compare;
@@ -37,7 +37,7 @@ pub use history::{
 };
 pub use move_changes::{MoveBlocker, MoveOutcome, MovePreview, MoveTarget};
 pub use operation::{
-    Actor, Command, CommandKind, Event, IllegalTransition, MERGED_LIST_CHANGED, OperationId,
+    Command, CommandKind, Event, IllegalTransition, MERGED_LIST_CHANGED, OperationId,
     OperationState, STASH_LIST_CHANGED, WorktreeMode,
 };
 pub use reflog::{REFLOG_PAGE, ReflogEntry};

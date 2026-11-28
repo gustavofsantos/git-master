@@ -12,7 +12,7 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_core::{Engine, GitPort};
 use gm_schema::{
-    Actor, Command, CommandKind, Event, OperationId, OperationState, StatusEntry, SubmoduleChange,
+    Command, CommandKind, Event, OperationId, OperationState, StatusEntry, SubmoduleChange,
     SubmoduleDetail,
 };
 
@@ -123,10 +123,7 @@ fn engine_on(dir: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn done(events: &[Event]) -> bool {

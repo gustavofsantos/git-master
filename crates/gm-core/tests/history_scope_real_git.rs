@@ -6,7 +6,7 @@ use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command, CommandKind, Event, HistoryScope, OperationId, OperationState};
+use gm_schema::{Command, CommandKind, Event, HistoryScope, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Process::new("git")
@@ -81,13 +81,9 @@ impl Repo {
 
     fn run(&mut self, kind: CommandKind) -> Vec<Event> {
         self.next += 1;
-        let events = self.engine.handle(
-            OperationId(self.next),
-            &Command {
-                actor: Actor::Human,
-                kind,
-            },
-        );
+        let events = self
+            .engine
+            .handle(OperationId(self.next), &Command { kind });
         assert!(
             !events.iter().any(|e| matches!(
                 e,
@@ -190,7 +186,6 @@ fn one_ref_refuses_a_name_read_as_an_option() {
     let events = repo.engine.handle(
         OperationId(repo.next),
         &Command {
-            actor: Actor::Human,
             kind: CommandKind::LoadHistory {
                 scope: HistoryScope::Ref {
                     name: "--all".into(),

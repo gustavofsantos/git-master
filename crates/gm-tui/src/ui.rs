@@ -876,10 +876,7 @@ impl App {
     }
 
     fn ended(&mut self, id: OperationId, state: OperationState, detail: Option<&str>) {
-        let failed = matches!(
-            state,
-            OperationState::Failed | OperationState::Vetoed | OperationState::Cancelled
-        );
+        let failed = matches!(state, OperationState::Failed | OperationState::Cancelled);
         if !failed && state != OperationState::Done {
             return;
         }
@@ -2165,7 +2162,6 @@ pub(crate) mod tests {
     fn ended(app: &mut App, id: u64, state: OperationState, detail: Option<&str>) {
         app.apply(&Event::OperationChanged {
             id: OperationId(id),
-            actor: gm_schema::Actor::Human,
             state,
             detail: detail.map(str::to_owned),
         });
@@ -2560,15 +2556,15 @@ pub(crate) mod tests {
             side: gm_schema::DiffSide::Unstaged,
             diff: long,
         });
-        // Unified at 100 columns: the code has 90 columns, so the added line takes two rows
+        // Unified at 100 columns: the code has 91 columns, so the added line takes two rows
         // and its bar runs down the second, as on the File screen (D262).
         let drawn = crate::draw::tests::screen(&mut app);
         let lines: Vec<&str> = drawn.lines().collect();
         let at = lines
             .iter()
-            .position(|l| l.contains("▎    4       new(xxx"))
+            .position(|l| l.contains("▎    4      new(xxx"))
             .unwrap_or_else(|| panic!("{drawn}"));
-        assert!(lines[at + 1].starts_with(" ▎        xxx"), "{drawn}");
+        assert!(lines[at + 1].starts_with(" ▎       xxx"), "{drawn}");
         assert!(lines[at + 1].contains("xend);"), "{drawn}");
         // Split: the new side wraps in its half; the row is as tall as that side.
         key(&mut app, "<space> d s", now);
@@ -2576,9 +2572,9 @@ pub(crate) mod tests {
         let lines: Vec<&str> = split.lines().collect();
         let at = lines
             .iter()
-            .position(|l| l.contains("│▎    4       new(x"))
+            .position(|l| l.contains("│▎    4      new(x"))
             .unwrap_or_else(|| panic!("{split}"));
-        assert!(lines[at + 1].contains("│▎        xxx"), "{split}");
+        assert!(lines[at + 1].contains("│▎       xxx"), "{split}");
         assert!(lines.iter().any(|l| l.contains("xend);")), "{split}");
         // Cut: nothing past the edge shows.
         key(&mut app, "<space> d w", now);
@@ -2825,8 +2821,8 @@ pub(crate) mod tests {
             .expect("the pair is drawn");
         assert!(row.contains("ONE();"), "{row}");
         // Both sides in the File screen's gutter (D262): a bar, then the number.
-        assert!(row.contains(" ▎    2       one();"), "{row}");
-        assert!(row.contains("│▎    2       ONE();"), "{row}");
+        assert!(row.contains(" ▎    2      one();"), "{row}");
+        assert!(row.contains("│▎    2      ONE();"), "{row}");
         let separator = row.find('│').unwrap();
         assert!(row.find("one();").unwrap() < separator);
         assert!(row.find("ONE();").unwrap() > separator);
@@ -2894,7 +2890,6 @@ pub(crate) mod tests {
             id: OperationId(2),
             state: OperationState::Done,
             detail: None,
-            actor: gm_schema::Actor::Human,
         });
         let commit = |short: &str, subject: &str| CommitSummary {
             oid: short.to_owned(),
@@ -3260,8 +3255,8 @@ pub(crate) mod tests {
         assert!(rows.iter().all(|r| r.starts_with("FileLine")), "{rows:?}");
         // The change is a bar before the number, as an editor's sign column shows it.
         let drawn = crate::draw::tests::screen(&mut app);
-        assert!(drawn.contains("     3   line 3"), "{drawn}");
-        assert!(drawn.contains(" ▎    4   line 4"), "{drawn}");
+        assert!(drawn.contains("     3  line 3"), "{drawn}");
+        assert!(drawn.contains(" ▎    4  line 4"), "{drawn}");
         assert!(drawn.contains(" status › file/src/lib.rs "), "{drawn}");
         key(&mut app, "<cr>", now);
         assert_eq!(
@@ -3463,16 +3458,16 @@ pub(crate) mod tests {
                 truncated: false,
             },
         });
-        // 100 columns: the selection mark and the 9 of the gutter leave 90 for the code.
+        // 100 columns: the selection mark and the 8 of the gutter leave 91 for the code.
         let drawn = crate::draw::tests::screen(&mut app);
         let lines: Vec<&str> = drawn.lines().collect();
         let at = lines
             .iter()
-            .position(|l| l.contains("      2   start"))
+            .position(|l| l.contains("      2  start"))
             .expect("line 2 is drawn");
-        assert!(lines[at + 1].starts_with("          xxx"), "{drawn}");
+        assert!(lines[at + 1].starts_with("         xxx"), "{drawn}");
         assert!(lines[at + 1].contains("x end"), "{drawn}");
-        assert!(lines[at + 2].contains("      3   last"), "{drawn}");
+        assert!(lines[at + 2].contains("      3  last"), "{drawn}");
         // A click on the second part of the line is a click on that line.
         let hit = app
             .hits
@@ -3484,7 +3479,7 @@ pub(crate) mod tests {
         assert_eq!(app.wrap, LineWrap::Cut);
         let cut = crate::draw::tests::screen(&mut app);
         assert!(!cut.contains("x end"), "{cut}");
-        assert!(cut.contains("      3   last"), "{cut}");
+        assert!(cut.contains("      3  last"), "{cut}");
     }
 
     fn blame_entry(line: u32, commit: Option<&str>, text: &str) -> gm_schema::BlameEntry {

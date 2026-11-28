@@ -6,7 +6,7 @@
 //! the engine, the way the other commands are sent.
 
 use gm_core::conflict::Resolution;
-use gm_schema::{Actor, CommandKind};
+use gm_schema::CommandKind;
 use gpui::{
     Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, Stateful, div, prelude::*, px,
 };
@@ -115,14 +115,11 @@ impl StatusView {
         if let Some(conflict) = self.model.conflict.as_mut()
             && let Some((path, text, origins)) = conflict.apply()
         {
-            self.engine.dispatch(
-                Actor::Human,
-                CommandKind::ResolveConflict {
-                    path,
-                    text,
-                    origins,
-                },
-            );
+            self.engine.dispatch(CommandKind::ResolveConflict {
+                path,
+                text,
+                origins,
+            });
         }
         cx.notify();
     }
@@ -141,8 +138,7 @@ impl StatusView {
     /// engine has restored its markers, so the read shows them.
     pub(crate) fn reread_forgotten_conflict(&mut self) {
         if let Some(path) = self.model.take_conflict_reread() {
-            self.engine
-                .dispatch(Actor::Human, CommandKind::ReadConflict { path });
+            self.engine.dispatch(CommandKind::ReadConflict { path });
         }
     }
 
@@ -156,7 +152,7 @@ impl StatusView {
             .and_then(ResolverState::forget_request);
         if let Some(path) = request {
             self.engine
-                .dispatch(Actor::Human, CommandKind::ForgetRecordedResolution { path });
+                .dispatch(CommandKind::ForgetRecordedResolution { path });
         }
         cx.notify();
     }

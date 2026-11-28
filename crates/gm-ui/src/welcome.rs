@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gm_schema::{Actor, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{CommandKind, Event, OperationId, OperationState};
 use gpui::{
     Context, Div, FontWeight, MouseButton, MouseDownEvent, Window, div, img, prelude::*, px,
 };
@@ -123,12 +123,9 @@ impl StatusView {
     /// The fallback open. It is not allowed to fall back again: if this recent
     /// repository fails too, the welcome screen shows with its reason.
     fn open_recent_at_start(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::OpenRepo {
-                path: path.to_string_lossy().into_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::OpenRepo {
+            path: path.to_string_lossy().into_owned(),
+        });
         self.model.request_open(id);
         self.startup = Some(Startup {
             id,

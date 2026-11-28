@@ -7,9 +7,7 @@
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gm_schema::{
-    Actor, Change, CommandKind, CommitDetail, CommitFile, CommitSummary, RefKind, RefLabel,
-};
+use gm_schema::{Change, CommandKind, CommitDetail, CommitFile, CommitSummary, RefKind, RefLabel};
 // relative_time lives in gm-view (D235); re-exported so the list call sites keep their path.
 pub use gm_view::time::relative_time;
 use gpui::{
@@ -992,12 +990,9 @@ impl StatusView {
     pub(crate) fn select_commit(&mut self, oid: &str, cx: &mut Context<Self>) {
         self.model.history.select(oid);
         self.model.commit_stack.close();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::LoadCommitDetail {
-                oid: oid.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::LoadCommitDetail {
+            oid: oid.to_owned(),
+        });
         self.model.commit.request(id);
         cx.notify();
     }
@@ -1092,13 +1087,10 @@ impl StatusView {
             }
             _ => return,
         };
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::LoadCommitStack {
-                oid,
-                files: files.clone(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::LoadCommitStack {
+            oid,
+            files: files.clone(),
+        });
         self.model
             .commit_stack_mut(page)
             .request(id, focus, files, more);

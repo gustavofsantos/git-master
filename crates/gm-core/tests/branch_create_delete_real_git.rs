@@ -8,7 +8,7 @@ use std::process::Command as Process;
 use gm_core::Engine;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{Command, CommandKind, Event, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Process::new("git")
@@ -59,8 +59,8 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn command(actor: Actor, kind: CommandKind) -> Command {
-    Command { actor, kind }
+fn command(kind: CommandKind) -> Command {
+    Command { kind }
 }
 
 fn logged_engine(root: &Path, log: &CommandLog) -> Engine {
@@ -71,7 +71,7 @@ fn logged_engine(root: &Path, log: &CommandLog) -> Engine {
     let mut engine = Engine::new(Box::new(git));
     let events = engine.handle(
         OperationId(1),
-        &command(Actor::Human, CommandKind::OpenRepo { path: text(root) }),
+        &command(CommandKind::OpenRepo { path: text(root) }),
     );
     assert!(done(&events), "open failed: {events:?}");
     engine
@@ -138,10 +138,7 @@ fn a_new_branch_starts_at_head_and_head_stays_put() {
     let log = CommandLog::default();
     let mut engine = logged_engine(&main, &log);
 
-    let events = engine.handle(
-        OperationId(2),
-        &command(Actor::Human, create("topic", None, false)),
-    );
+    let events = engine.handle(OperationId(2), &command(create("topic", None, false)));
 
     assert!(done(&events), "{events:?}");
     assert_eq!(git_in(&main, &["rev-parse", "topic"]), head);
@@ -176,11 +173,11 @@ fn a_new_branch_starts_at_a_tag_or_another_branch() {
 
     assert!(done(&engine.handle(
         OperationId(2),
-        &command(Actor::Human, create("from-tag", Some("v1"), false)),
+        &command(create("from-tag", Some("v1"), false)),
     )));
     assert!(done(&engine.handle(
         OperationId(3),
-        &command(Actor::Human, create("from-side", Some("side"), false)),
+        &command(create("from-side", Some("side"), false)),
     )));
 
     assert_eq!(git_in(&main, &["rev-parse", "from-tag"]), tag);
@@ -189,7 +186,7 @@ fn a_new_branch_starts_at_a_tag_or_another_branch() {
     let first = git_in(&main, &["rev-parse", "HEAD~1"]);
     assert!(done(&engine.handle(
         OperationId(4),
-        &command(Actor::Human, create("from-commit", Some(&first), false)),
+        &command(create("from-commit", Some(&first), false)),
     )));
     assert_eq!(git_in(&main, &["rev-parse", "from-commit"]), first);
 }
@@ -201,10 +198,7 @@ fn a_new_branch_with_checkout_is_checked_out_at_once() {
     let log = CommandLog::default();
     let mut engine = logged_engine(&main, &log);
 
-    let events = engine.handle(
-        OperationId(2),
-        &command(Actor::Human, create("topic", Some("v1"), true)),
-    );
+    let events = engine.handle(OperationId(2), &command(create("topic", Some("v1"), true)));
 
     assert!(done(&events), "{events:?}");
     assert_eq!(current(&main), "topic");
@@ -226,18 +220,12 @@ fn an_invalid_name_is_refused_before_git_runs_and_an_existing_one_gets_gits_mess
     let log = CommandLog::default();
     let mut engine = logged_engine(&main, &log);
 
-    let spaced = engine.handle(
-        OperationId(2),
-        &command(Actor::Human, create("two words", None, false)),
-    );
+    let spaced = engine.handle(OperationId(2), &command(create("two words", None, false)));
     assert_eq!(
         refusal(&spaced).as_deref(),
         Some("A branch name cannot contain spaces.")
     );
-    let dashed = engine.handle(
-        OperationId(3),
-        &command(Actor::Human, create("-x", None, true)),
-    );
+    let dashed = engine.handle(OperationId(3), &command(create("-x", None, true)));
     assert_eq!(
         refusal(&dashed).as_deref(),
         Some("A branch name cannot start with '-'.")
@@ -247,10 +235,7 @@ fn an_invalid_name_is_refused_before_git_runs_and_an_existing_one_gets_gits_mess
         "no git command ran for an invalid name"
     );
 
-    let existing = engine.handle(
-        OperationId(4),
-        &command(Actor::Human, create("main", None, false)),
-    );
+    let existing = engine.handle(OperationId(4), &command(create("main", None, false)));
     let gits = git_refusal(&main, &["branch", "main"]);
     assert_eq!(refusal(&existing).as_deref(), Some(gits.as_str()));
     assert!(gits.contains("already exists"), "{gits}");
@@ -265,10 +250,7 @@ fn deleting_a_merged_branch_removes_it() {
     let log = CommandLog::default();
     let mut engine = logged_engine(&main, &log);
 
-    let events = engine.handle(
-        OperationId(2),
-        &command(Actor::Human, delete("merged", false)),
-    );
+    let events = engine.handle(OperationId(2), &command(delete("merged", false)));
 
     assert!(done(&events), "{events:?}");
     assert!(!branch_exists(&main, "merged"));
@@ -284,13 +266,13 @@ fn an_unmerged_branch_survives_a_safe_delete_and_goes_on_force() {
     git_in(&main, &["checkout", "-q", "main"]);
     let mut engine = logged_engine(&main, &CommandLog::default());
 
-    let safe = engine.handle(OperationId(2), &command(Actor::Human, delete("wip", false)));
+    let safe = engine.handle(OperationId(2), &command(delete("wip", false)));
 
     let message = refusal(&safe).expect("git refuses an unmerged branch");
     assert!(message.contains("not fully merged"), "{message}");
     assert!(branch_exists(&main, "wip"), "the branch survives");
 
-    let forced = engine.handle(OperationId(3), &command(Actor::Human, delete("wip", true)));
+    let forced = engine.handle(OperationId(3), &command(delete("wip", true)));
 
     assert!(done(&forced), "{forced:?}");
     assert!(!branch_exists(&main, "wip"));
@@ -302,7 +284,7 @@ fn the_checked_out_branch_cannot_be_deleted_even_with_force() {
     let main = repo(base.path());
     let mut engine = logged_engine(&main, &CommandLog::default());
 
-    let events = engine.handle(OperationId(2), &command(Actor::Human, delete("main", true)));
+    let events = engine.handle(OperationId(2), &command(delete("main", true)));
 
     assert_eq!(
         refusal(&events).as_deref(),
@@ -324,10 +306,7 @@ fn a_branch_checked_out_in_another_worktree_is_refused_naming_its_path() {
     let folder = target.canonicalize().unwrap();
     let mut engine = logged_engine(&main, &CommandLog::default());
 
-    let events = engine.handle(
-        OperationId(2),
-        &command(Actor::Human, delete("feature", true)),
-    );
+    let events = engine.handle(OperationId(2), &command(delete("feature", true)));
 
     let message = refusal(&events).expect("the delete is refused");
     assert_eq!(
@@ -341,48 +320,14 @@ fn a_branch_checked_out_in_another_worktree_is_refused_naming_its_path() {
 }
 
 #[test]
-fn an_agent_cannot_create_or_delete_a_branch_in_a_real_repository() {
-    let base = tempfile::tempdir().unwrap();
-    let main = repo(base.path());
-    let log = CommandLog::default();
-    let mut engine = logged_engine(&main, &log);
-    let agent = Actor::Agent {
-        name: "agent".into(),
-    };
-
-    let created = engine.handle(
-        OperationId(2),
-        &command(agent.clone(), create("x", None, false)),
-    );
-    let deleted = engine.handle(OperationId(3), &command(agent, delete("main", true)));
-
-    assert_eq!(
-        refusal(&created).as_deref(),
-        Some("only a human can create a branch")
-    );
-    assert_eq!(
-        refusal(&deleted).as_deref(),
-        Some("only a human can delete a branch")
-    );
-    assert!(!branch_exists(&main, "x"));
-    assert!(log.entries().is_empty(), "git never ran");
-}
-
-#[test]
 fn the_engine_log_records_both_commands_with_their_outcome() {
     let base = tempfile::tempdir().unwrap();
     let main = repo(base.path());
     git_in(&main, &["branch", "gone"]);
     let mut engine = logged_engine(&main, &CommandLog::default());
 
-    engine.handle(
-        OperationId(2),
-        &command(Actor::Human, create("topic", None, false)),
-    );
-    engine.handle(
-        OperationId(3),
-        &command(Actor::Human, delete("gone", false)),
-    );
+    engine.handle(OperationId(2), &command(create("topic", None, false)));
+    engine.handle(OperationId(3), &command(delete("gone", false)));
 
     let kinds: Vec<(OperationId, OperationState)> = engine
         .log()

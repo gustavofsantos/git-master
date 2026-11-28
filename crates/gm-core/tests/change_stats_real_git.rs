@@ -6,7 +6,7 @@ use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, ChangeStats, Command, CommandKind, Event, LineCounts, OperationId};
+use gm_schema::{ChangeStats, Command, CommandKind, Event, LineCounts, OperationId};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Process::new("git")
@@ -36,14 +36,12 @@ fn counts(path: &str, added: u32, deleted: u32) -> LineCounts {
 fn stats(root: &Path) -> ChangeStats {
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
     let open = Command {
-        actor: Actor::Human,
         kind: CommandKind::OpenRepo {
             path: root.to_string_lossy().into_owned(),
         },
     };
     engine.handle(OperationId(1), &open);
     let load = Command {
-        actor: Actor::Human,
         kind: CommandKind::LoadChangeStats,
     };
     engine

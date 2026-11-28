@@ -308,7 +308,6 @@ mod tests {
     fn only_the_refusal_of_a_moved_stash_asks_for_the_list_again() {
         let refused = |detail: Option<&str>, state| Event::OperationChanged {
             id: OperationId(4),
-            actor: gm_schema::Actor::Human,
             state,
             detail: detail.map(str::to_owned),
         };

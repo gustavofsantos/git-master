@@ -8,7 +8,7 @@ use std::process::Command as Process;
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
 use gm_schema::{
-    Actor, Command, CommandKind, Event, OperationId, OperationState, PruneCandidate, WorktreeEntry,
+    Command, CommandKind, Event, OperationId, OperationState, PruneCandidate, WorktreeEntry,
 };
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -73,18 +73,13 @@ fn text(path: &Path) -> String {
 
 fn open(root: &Path) -> Engine {
     let mut engine = Engine::new(Box::new(SubprocessGit::default()));
-    let events = send(
-        &mut engine,
-        1,
-        Actor::Human,
-        CommandKind::OpenRepo { path: text(root) },
-    );
+    let events = send(&mut engine, 1, CommandKind::OpenRepo { path: text(root) });
     assert!(done(&events), "open failed: {events:?}");
     engine
 }
 
-fn send(engine: &mut Engine, id: u64, actor: Actor, kind: CommandKind) -> Vec<Event> {
-    engine.handle(OperationId(id), &Command { actor, kind })
+fn send(engine: &mut Engine, id: u64, kind: CommandKind) -> Vec<Event> {
+    engine.handle(OperationId(id), &Command { kind })
 }
 
 fn done(events: &[Event]) -> bool {
@@ -142,7 +137,6 @@ fn lock_with_a_reason_shows_it_and_unlock_clears_it() {
     let events = send(
         &mut engine,
         2,
-        Actor::Human,
         CommandKind::LockWorktree {
             path: text(&fx.feature),
             reason: "on the USB stick".into(),
@@ -160,7 +154,6 @@ fn lock_with_a_reason_shows_it_and_unlock_clears_it() {
     let events = send(
         &mut engine,
         3,
-        Actor::Human,
         CommandKind::UnlockWorktree {
             path: text(&fx.feature),
         },
@@ -176,7 +169,6 @@ fn lock_without_a_reason_locks_with_an_empty_reason() {
     let events = send(
         &mut engine,
         2,
-        Actor::Human,
         CommandKind::LockWorktree {
             path: text(&fx.feature),
             reason: String::new(),
@@ -193,8 +185,8 @@ fn locking_twice_and_unlocking_an_unlocked_worktree_pass_gits_refusal_through() 
         path: text(&fx.feature),
         reason: String::new(),
     };
-    assert!(done(&send(&mut engine, 2, Actor::Human, lock.clone())));
-    let again = send(&mut engine, 3, Actor::Human, lock);
+    assert!(done(&send(&mut engine, 2, lock.clone())));
+    let again = send(&mut engine, 3, lock);
     assert!(
         refusal(&again).unwrap().contains("already locked"),
         "{again:?}"
@@ -203,8 +195,8 @@ fn locking_twice_and_unlocking_an_unlocked_worktree_pass_gits_refusal_through() 
     let unlock = CommandKind::UnlockWorktree {
         path: text(&fx.feature),
     };
-    assert!(done(&send(&mut engine, 4, Actor::Human, unlock.clone())));
-    let again = send(&mut engine, 5, Actor::Human, unlock);
+    assert!(done(&send(&mut engine, 4, unlock.clone())));
+    let again = send(&mut engine, 5, unlock);
     assert!(
         refusal(&again).unwrap().contains("is not locked"),
         "{again:?}"
@@ -212,13 +204,12 @@ fn locking_twice_and_unlocking_an_unlocked_worktree_pass_gits_refusal_through() 
 }
 
 #[test]
-fn lock_and_unlock_refuse_an_unlisted_path_and_an_agent() {
+fn lock_refuses_an_unlisted_path() {
     let fx = fixture();
     let mut engine = open(&fx.main);
     let unlisted = send(
         &mut engine,
         2,
-        Actor::Human,
         CommandKind::LockWorktree {
             path: text(&fx.base.path().join("nowhere")),
             reason: String::new(),
@@ -229,35 +220,6 @@ fn lock_and_unlock_refuse_an_unlisted_path_and_an_agent() {
             .unwrap()
             .contains("is not a worktree of this repository")
     );
-
-    let agent = Actor::Agent {
-        name: "agent".into(),
-    };
-    let refused = send(
-        &mut engine,
-        3,
-        agent.clone(),
-        CommandKind::LockWorktree {
-            path: text(&fx.feature),
-            reason: String::new(),
-        },
-    );
-    assert_eq!(
-        refusal(&refused).as_deref(),
-        Some("only a human can lock a worktree")
-    );
-    let refused = send(
-        &mut engine,
-        4,
-        agent,
-        CommandKind::UnlockWorktree {
-            path: text(&fx.feature),
-        },
-    );
-    assert_eq!(
-        refusal(&refused).as_deref(),
-        Some("only a human can unlock a worktree")
-    );
 }
 
 #[test]
@@ -265,18 +227,8 @@ fn prunable_lists_a_worktree_whose_folder_is_gone_and_is_stable() {
     let fx = fixture();
     std::fs::remove_dir_all(&fx.feature).unwrap();
     let mut engine = open(&fx.main);
-    let first = candidates(&send(
-        &mut engine,
-        2,
-        Actor::Human,
-        CommandKind::ListPrunable,
-    ));
-    let second = candidates(&send(
-        &mut engine,
-        3,
-        Actor::Human,
-        CommandKind::ListPrunable,
-    ));
+    let first = candidates(&send(&mut engine, 2, CommandKind::ListPrunable));
+    let second = candidates(&send(&mut engine, 3, CommandKind::ListPrunable));
     assert_eq!(first.len(), 1, "{first:?}");
     assert_eq!(first[0].name, "repo-feature");
     assert!(
@@ -292,15 +244,7 @@ fn prunable_lists_a_worktree_whose_folder_is_gone_and_is_stable() {
 fn prunable_is_empty_while_every_folder_is_there() {
     let fx = fixture();
     let mut engine = open(&fx.main);
-    assert!(
-        candidates(&send(
-            &mut engine,
-            2,
-            Actor::Human,
-            CommandKind::ListPrunable
-        ))
-        .is_empty()
-    );
+    assert!(candidates(&send(&mut engine, 2, CommandKind::ListPrunable)).is_empty());
 }
 
 #[test]
@@ -308,19 +252,9 @@ fn prune_removes_exactly_the_records_that_were_listed() {
     let fx = fixture();
     std::fs::remove_dir_all(&fx.feature).unwrap();
     let mut engine = open(&fx.main);
-    let listed = candidates(&send(
-        &mut engine,
-        2,
-        Actor::Human,
-        CommandKind::ListPrunable,
-    ));
+    let listed = candidates(&send(&mut engine, 2, CommandKind::ListPrunable));
     let names: Vec<String> = listed.iter().map(|c| c.name.clone()).collect();
-    let events = send(
-        &mut engine,
-        3,
-        Actor::Human,
-        CommandKind::PruneWorktrees { names },
-    );
+    let events = send(&mut engine, 3, CommandKind::PruneWorktrees { names });
     assert!(done(&events), "{events:?}");
     let paths: Vec<String> = events
         .iter()
@@ -332,15 +266,7 @@ fn prune_removes_exactly_the_records_that_were_listed() {
         })
         .unwrap();
     assert_eq!(paths, vec![text(&fx.main)]);
-    assert!(
-        candidates(&send(
-            &mut engine,
-            4,
-            Actor::Human,
-            CommandKind::ListPrunable
-        ))
-        .is_empty()
-    );
+    assert!(candidates(&send(&mut engine, 4, CommandKind::ListPrunable)).is_empty());
 }
 
 #[test]
@@ -348,15 +274,10 @@ fn prune_refuses_when_the_list_changed_since_it_was_shown() {
     let fx = fixture();
     std::fs::remove_dir_all(&fx.feature).unwrap();
     let mut engine = open(&fx.main);
-    let shown: Vec<String> = candidates(&send(
-        &mut engine,
-        2,
-        Actor::Human,
-        CommandKind::ListPrunable,
-    ))
-    .into_iter()
-    .map(|c| c.name)
-    .collect();
+    let shown: Vec<String> = candidates(&send(&mut engine, 2, CommandKind::ListPrunable))
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
 
     // A second worktree goes missing after the list was shown.
     let other = fx.base.path().join("repo-other");
@@ -366,12 +287,7 @@ fn prune_refuses_when_the_list_changed_since_it_was_shown() {
     );
     std::fs::remove_dir_all(&other).unwrap();
 
-    let events = send(
-        &mut engine,
-        3,
-        Actor::Human,
-        CommandKind::PruneWorktrees { names: shown },
-    );
+    let events = send(&mut engine, 3, CommandKind::PruneWorktrees { names: shown });
     assert!(
         refusal(&events)
             .unwrap()
@@ -390,43 +306,12 @@ fn a_locked_missing_worktree_is_neither_listed_nor_pruned() {
     git_in(&fx.main, &["worktree", "lock", "--", &text(&fx.feature)]);
     std::fs::remove_dir_all(&fx.feature).unwrap();
     let mut engine = open(&fx.main);
-    assert!(
-        candidates(&send(
-            &mut engine,
-            2,
-            Actor::Human,
-            CommandKind::ListPrunable
-        ))
-        .is_empty()
-    );
+    assert!(candidates(&send(&mut engine, 2, CommandKind::ListPrunable)).is_empty());
     let events = send(
         &mut engine,
         3,
-        Actor::Human,
         CommandKind::PruneWorktrees { names: Vec::new() },
     );
     assert!(done(&events), "{events:?}");
-    assert!(fx.main.join(".git/worktrees/repo-feature").exists());
-}
-
-#[test]
-fn an_agent_cannot_prune() {
-    let fx = fixture();
-    std::fs::remove_dir_all(&fx.feature).unwrap();
-    let mut engine = open(&fx.main);
-    let events = send(
-        &mut engine,
-        2,
-        Actor::Agent {
-            name: "agent".into(),
-        },
-        CommandKind::PruneWorktrees {
-            names: vec!["repo-feature".into()],
-        },
-    );
-    assert_eq!(
-        refusal(&events).as_deref(),
-        Some("only a human can prune worktrees")
-    );
     assert!(fx.main.join(".git/worktrees/repo-feature").exists());
 }

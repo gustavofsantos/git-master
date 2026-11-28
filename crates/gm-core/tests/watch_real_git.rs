@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use gm_core::EngineHandle;
 use gm_core::git::SubprocessGit;
 use gm_core::watch::{self, Notice, WatchConfig, WatchHandle};
-use gm_schema::{Actor, CommandKind, Event, StageTarget, WorktreeEntry};
+use gm_schema::{CommandKind, Event, StageTarget, WorktreeEntry};
 
 /// The longest any single wait may take.
 const WAIT: Duration = Duration::from_secs(10);
@@ -79,12 +79,9 @@ fn session(config: WatchConfig) -> Session {
 }
 
 fn open(session: &Session, dir: &Path) {
-    session.engine.dispatch(
-        Actor::Human,
-        CommandKind::OpenRepo {
-            path: dir.to_string_lossy().into_owned(),
-        },
-    );
+    session.engine.dispatch(CommandKind::OpenRepo {
+        path: dir.to_string_lossy().into_owned(),
+    });
 }
 
 /// Waits for the next notice matching `want`, and returns it.
@@ -280,14 +277,11 @@ fn an_app_write_refreshes_nothing_extra() {
     open(&s, dir.path());
     watching(&s.notices);
 
-    s.engine.dispatch(
-        Actor::Human,
-        CommandKind::Stage {
-            target: StageTarget::File {
-                path: "a.txt".to_owned(),
-            },
+    s.engine.dispatch(CommandKind::Stage {
+        target: StageTarget::File {
+            path: "a.txt".to_owned(),
         },
-    );
+    });
 
     let seen = settle(&s.notices, QUIET);
     assert_eq!(refreshes(&seen), 0, "the stage refreshed again: {seen:?}");

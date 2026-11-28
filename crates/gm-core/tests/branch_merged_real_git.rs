@@ -9,8 +9,7 @@ use gm_core::Engine;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_schema::{
-    Actor, BranchFailure, Command, CommandKind, Event, MERGED_LIST_CHANGED, OperationId,
-    OperationState,
+    BranchFailure, Command, CommandKind, Event, MERGED_LIST_CHANGED, OperationId, OperationState,
 };
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -55,12 +54,12 @@ fn commit(dir: &Path, subject: &str) {
     git_in(dir, &["commit", "-q", "--allow-empty", "-m", subject]);
 }
 
-fn command(actor: Actor, kind: CommandKind) -> Command {
-    Command { actor, kind }
+fn command(kind: CommandKind) -> Command {
+    Command { kind }
 }
 
 fn human(kind: CommandKind) -> Command {
-    command(Actor::Human, kind)
+    command(kind)
 }
 
 fn text(path: &Path) -> String {
@@ -431,27 +430,6 @@ fn a_branch_merged_only_into_the_base_is_not_offered() {
     let (deleted, failures) = report(&events);
     assert_eq!(deleted, ["y"]);
     assert!(failures.is_empty(), "{failures:?}");
-}
-
-#[test]
-fn an_agent_cannot_delete_merged_branches() {
-    let base = tempfile::tempdir().unwrap();
-    let main = repo(base.path());
-    git_in(&main, &["branch", "a"]);
-    let log = CommandLog::default();
-    let mut engine = logged_engine(&main, &log);
-    let agent = Actor::Agent {
-        name: "agent".into(),
-    };
-
-    let refused = engine.handle(OperationId(2), &command(agent, delete_merged(&["a"])));
-
-    assert_eq!(
-        refusal(&refused).as_deref(),
-        Some("only a human can delete merged branches")
-    );
-    assert!(branch_exists(&main, "a"));
-    assert!(log.entries().is_empty(), "git never ran");
 }
 
 #[test]

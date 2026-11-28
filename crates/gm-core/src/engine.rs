@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gm_schema::{
-    Actor, Blocker, BranchFailure, Command, CommandKind, CommitFile, DirListing, Event, FileBody,
+    Blocker, BranchFailure, Command, CommandKind, CommitFile, DirListing, Event, FileBody,
     FileView, GrepOptions, History, IMAGE_LIMIT, ImageAt, ImageBytes, MERGED_LIST_CHANGED,
     MemberRequest, MergedBranch, OperationId, OperationState, REFLOG_PAGE, RangeMode,
     STASH_LIST_CHANGED, SUBMODULE_COMMIT_LIMIT, WorktreeEntry, WorktreeInspection,
@@ -40,7 +40,6 @@ use crate::worktree;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogEntry {
     pub id: OperationId,
-    pub actor: Actor,
     pub kind: CommandKind,
     pub state: OperationState,
 }
@@ -125,7 +124,6 @@ struct HistorySession {
 /// A page request that has not answered yet.
 struct ActiveHistory {
     id: OperationId,
-    actor: Actor,
     kind: CommandKind,
 }
 
@@ -770,34 +768,32 @@ impl Engine {
         id: OperationId,
         command: &Command,
     ) -> Option<Result<Vec<Event>, String>> {
-        let (actor, kind) = (&command.actor, &command.kind);
+        let kind = &command.kind;
         Some(match kind {
-            CommandKind::LoadHistory { .. } => self.start_history(id, actor, kind, None),
+            CommandKind::LoadHistory { .. } => self.start_history(id, kind, None),
             CommandKind::LoadHistoryPage { after } => {
-                self.start_history(id, actor, kind, Some(after.clone()))
+                self.start_history(id, kind, Some(after.clone()))
             }
-            CommandKind::LoadCommitStack { oid, files } => {
-                self.start_stack(id, actor, kind, oid, files)
-            }
+            CommandKind::LoadCommitStack { oid, files } => self.start_stack(id, kind, oid, files),
             CommandKind::LoadRevisionRange { from, to, mode } => {
-                self.start_range(id, actor, kind, from, to, *mode)
+                self.start_range(id, kind, from, to, *mode)
             }
             CommandKind::LoadRevisionStack { base, tip, files } => {
-                self.start_revision_stack(id, actor, kind, base, tip, files)
+                self.start_revision_stack(id, kind, base, tip, files)
             }
             CommandKind::LoadBranchChange { base } => {
-                self.start_branch_change(id, actor, kind, base.as_deref())
+                self.start_branch_change(id, kind, base.as_deref())
             }
-            CommandKind::ListTags => self.start_tags(id, actor, kind),
-            CommandKind::LoadCommitDetail { oid } => self.start_detail(id, actor, kind, oid),
-            CommandKind::SearchFiles { query } => self.start_files_search(id, actor, kind, query),
-            CommandKind::ReadFile { path } => self.start_file_read(id, actor, kind, path),
+            CommandKind::ListTags => self.start_tags(id, kind),
+            CommandKind::LoadCommitDetail { oid } => self.start_detail(id, kind, oid),
+            CommandKind::SearchFiles { query } => self.start_files_search(id, kind, query),
+            CommandKind::ReadFile { path } => self.start_file_read(id, kind, path),
             CommandKind::SearchText {
                 query,
                 options,
                 paths,
-            } => self.start_text_search(id, actor, kind, query, *options, paths),
-            CommandKind::LoadBlame { path } => self.start_blame(id, actor, kind, path),
+            } => self.start_text_search(id, kind, query, *options, paths),
+            CommandKind::LoadBlame { path } => self.start_blame(id, kind, path),
             _ => return None,
         })
     }
@@ -811,13 +807,11 @@ impl Engine {
             state: OperationState::Requested,
         };
         self.record(&op, None, &mut events);
-        // Every operation walks the same states in the log.
-        self.advance(&mut op, OperationState::Gating, &mut events);
         self.run_command(&mut op, &mut events);
         events
     }
 
-    /// Runs the command of `op`, which is `Gating`, to its end.
+    /// Runs the command of `op`, which is `Requested`, to its end.
     fn run_command(&mut self, op: &mut Op, events: &mut Vec<Event>) {
         let id = op.id;
         let command = op.command;
@@ -841,7 +835,7 @@ impl Engine {
                 | CommandKind::CloneRepository { .. }
                 | CommandKind::UpdateWorkspace { .. }
         ) {
-            match self.start_remote(op.id, &op.command.actor, &op.command.kind) {
+            match self.start_remote(op.id, &op.command.kind) {
                 Ok(()) => self.advance(op, OperationState::Executing, events),
                 Err(message) => {
                     self.advance_with(op, OperationState::Failed, Some(message), events);
@@ -850,7 +844,7 @@ impl Engine {
             return;
         }
         self.advance(op, OperationState::Executing, events);
-        match self.execute(op.id, &op.command.actor, &op.command.kind) {
+        match self.execute(op.id, &op.command.kind) {
             Ok(produced) => {
                 events.extend(produced);
                 self.advance(op, OperationState::Done, events);
@@ -861,12 +855,7 @@ impl Engine {
         }
     }
 
-    fn execute(
-        &mut self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn execute(&mut self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         match kind {
             CommandKind::OpenRepo { path } => self.open_repo(id, path),
             CommandKind::RefreshStatus => self.refresh_status(id),
@@ -888,7 +877,7 @@ impl Engine {
                 self.git.discard_hunk(&root, path, hunk).map_err(|e| e.0)?;
                 self.reload_status(id, &root)
             }
-            CommandKind::DiscardFile { .. } => self.discard_file(id, actor, kind),
+            CommandKind::DiscardFile { .. } => self.discard_file(id, kind),
             CommandKind::Commit { message } => {
                 if message.trim().is_empty() {
                     return Err("the commit message is empty".to_owned());
@@ -897,7 +886,7 @@ impl Engine {
                 let oid = self.git.commit(&root, message).map_err(|e| e.0)?;
                 self.committed(id, &root, oid)
             }
-            CommandKind::RecordCombination => self.record_combination(id, actor),
+            CommandKind::RecordCombination => self.record_combination(id),
             CommandKind::ListBranches => self.list_branches(id),
             CommandKind::ListRepoBranches { repo } => self.list_repo_branches(id, repo),
             CommandKind::IndexFiles => {
@@ -921,7 +910,7 @@ impl Engine {
             | CommandKind::UpdateWorkspace { .. } => {
                 Err("remote operations are started by handle".to_owned())
             }
-            CommandKind::CreateWorktree { .. } => self.add_worktree(id, actor, kind),
+            CommandKind::CreateWorktree { .. } => self.add_worktree(id, kind),
             CommandKind::ReadImage { path, at } => self.read_image(id, path, at),
             CommandKind::Checkout { branch } => {
                 let root = self.open_root()?;
@@ -929,11 +918,11 @@ impl Engine {
                 self.reload_status(id, &root)
             }
             CommandKind::StageAll => self.stage_all(id),
-            _ if is_conflict_command(kind) => self.conflict_command(id, actor, kind),
+            _ if is_conflict_command(kind) => self.conflict_command(id, kind),
             _ if is_description_command(kind) => self.description_command(id, kind),
-            _ if is_workspace_command(kind) => self.workspace_command(id, actor, kind),
+            _ if is_workspace_command(kind) => self.workspace_command(id, kind),
             // The worktree and branch commands that `execute` does not list above.
-            _ => self.manage_worktree(id, actor, kind),
+            _ => self.manage_worktree(id, kind),
         }
     }
 
@@ -945,7 +934,6 @@ impl Engine {
     fn start_history(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         after: Option<String>,
     ) -> Result<Vec<Event>, String> {
@@ -960,7 +948,6 @@ impl Engine {
         };
         let active = ActiveHistory {
             id,
-            actor: actor.clone(),
             kind: kind.clone(),
         };
         if continues {
@@ -999,17 +986,8 @@ impl Engine {
         Ok(superseded)
     }
 
-    /// Refuses a remote operation that cannot start now: only a person starts one, and one runs at
-    /// a time.
-    fn remote_free(&self, actor: &Actor, kind: &CommandKind) -> Result<(), String> {
-        let what = match kind {
-            CommandKind::Fetch => "fetch",
-            CommandKind::Pull => "pull",
-            CommandKind::CloneRepository { .. } => "clone a repository",
-            CommandKind::UpdateWorkspace { .. } => "update a workspace",
-            _ => "push with lease",
-        };
-        only_a_human(actor, what)?;
+    /// Refuses a remote operation that cannot start now: one runs at a time.
+    fn remote_free(&self) -> Result<(), String> {
         if self.remote.is_some() {
             return Err("a remote operation is already running".to_owned());
         }
@@ -1018,14 +996,9 @@ impl Engine {
 
     /// Checks a fetch, pull or push with lease and queues its run. The run starts
     /// on a thread after this returns, so the operation is `Executing` until its
-    /// report. Refused for an agent, and while another remote operation runs.
-    fn start_remote(
-        &mut self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<(), String> {
-        self.remote_free(actor, kind)?;
+    /// report. Refused while another remote operation runs.
+    fn start_remote(&mut self, id: OperationId, kind: &CommandKind) -> Result<(), String> {
+        self.remote_free()?;
         // A clone needs no open repository; the status read after it is for the open one, if any.
         let root = match kind {
             CommandKind::CloneRepository { .. } => {
@@ -1055,7 +1028,6 @@ impl Engine {
             self.remote = Some(ActiveRemote {
                 op: ActiveHistory {
                     id,
-                    actor: actor.clone(),
                     kind: kind.clone(),
                 },
                 root,
@@ -1082,7 +1054,6 @@ impl Engine {
         self.remote = Some(ActiveRemote {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             root,
@@ -1097,7 +1068,6 @@ impl Engine {
     fn start_detail(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         oid: &str,
     ) -> Result<Vec<Event>, String> {
@@ -1111,7 +1081,6 @@ impl Engine {
         self.detail = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1125,7 +1094,6 @@ impl Engine {
     fn start_stack(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         oid: &str,
         files: &[CommitFile],
@@ -1137,7 +1105,6 @@ impl Engine {
         self.stack = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1161,7 +1128,6 @@ impl Engine {
     fn start_range(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         from: &str,
         to: &str,
@@ -1172,7 +1138,7 @@ impl Engine {
             .git
             .revision_range(&root, from, to, mode)
             .map_err(|e| e.0)?;
-        Ok(self.queue_range(id, actor, kind, read))
+        Ok(self.queue_range(id, kind, read))
     }
 
     /// Starts the Branch tab's read (D231 (4b)): HEAD against the merge base with `base`,
@@ -1181,7 +1147,6 @@ impl Engine {
     fn start_branch_change(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         base: Option<&str>,
     ) -> Result<Vec<Event>, String> {
@@ -1237,24 +1202,17 @@ impl Engine {
                     }
                 })
         });
-        Ok(self.queue_range(id, actor, kind, read))
+        Ok(self.queue_range(id, kind, read))
     }
 
     /// Queues a range read: the one in flight is superseded and its events are returned.
-    fn queue_range(
-        &mut self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-        read: RangeRead,
-    ) -> Vec<Event> {
+    fn queue_range(&mut self, id: OperationId, kind: &CommandKind, read: RangeRead) -> Vec<Event> {
         // The read is built before the old one is stopped, so a refusal keeps the old one.
         let superseded = self.drop_range();
         let stop = Arc::new(AtomicBool::new(false));
         self.range = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1264,12 +1222,7 @@ impl Engine {
     }
 
     /// Starts the tag listing (D231 (4b)). A listing in flight is superseded.
-    fn start_tags(
-        &mut self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn start_tags(&mut self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let read = self.git.list_tags(&root).map_err(|e| e.0)?;
         let superseded = self.drop_tags();
@@ -1277,7 +1230,6 @@ impl Engine {
         self.tags_read = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1304,7 +1256,6 @@ impl Engine {
     fn start_revision_stack(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         base: &str,
         tip: &str,
@@ -1320,7 +1271,6 @@ impl Engine {
         self.revision_stack = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1421,7 +1371,6 @@ impl Engine {
     fn start_files_search(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         query: &str,
     ) -> Result<Vec<Event>, String> {
@@ -1435,7 +1384,6 @@ impl Engine {
         self.files_search = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1458,7 +1406,6 @@ impl Engine {
     fn start_file_read(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         path: &str,
     ) -> Result<Vec<Event>, String> {
@@ -1468,7 +1415,6 @@ impl Engine {
         self.files_read = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1488,7 +1434,6 @@ impl Engine {
     fn start_text_search(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         query: &str,
         options: GrepOptions,
@@ -1502,7 +1447,6 @@ impl Engine {
         self.text_search = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1516,7 +1460,6 @@ impl Engine {
     fn start_blame(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         path: &str,
     ) -> Result<Vec<Event>, String> {
@@ -1530,7 +1473,6 @@ impl Engine {
         self.blame = Some(ActiveDetail {
             op: ActiveHistory {
                 id,
-                actor: actor.clone(),
                 kind: kind.clone(),
             },
             stop: Arc::clone(&stop),
@@ -1673,7 +1615,6 @@ impl Engine {
     ) -> Event {
         self.log.push(LogEntry {
             id: active.id,
-            actor: active.actor.clone(),
             kind: active.kind.clone(),
             state,
         });
@@ -1689,19 +1630,17 @@ impl Engine {
     ) -> Event {
         Event::OperationChanged {
             id: active.id,
-            actor: active.actor.clone(),
             state,
             detail,
         }
     }
 
     /// The branch, HEAD and stash commands: create and delete a branch, check out a
-    /// commit, read the reflog (B3) and the stashes (B2). Human only where a command
+    /// commit, read the reflog (B3) and the stashes (B2). Where a command
     /// writes.
     fn branch_command(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
     ) -> Result<Vec<Event>, String> {
         match kind {
@@ -1709,15 +1648,11 @@ impl Engine {
                 name,
                 start_point,
                 checkout,
-            } => self.create_branch(id, actor, name, start_point.as_deref(), *checkout),
-            CommandKind::DeleteBranch { name, force } => {
-                self.delete_branch(id, actor, name, *force)
-            }
+            } => self.create_branch(id, name, start_point.as_deref(), *checkout),
+            CommandKind::DeleteBranch { name, force } => self.delete_branch(id, name, *force),
             CommandKind::ListMergedBranches => self.list_merged(id),
-            CommandKind::DeleteMergedBranches { branches } => {
-                self.delete_merged(id, actor, branches)
-            }
-            CommandKind::CheckoutCommit { oid } => self.checkout_commit(id, actor, oid),
+            CommandKind::DeleteMergedBranches { branches } => self.delete_merged(id, branches),
+            CommandKind::CheckoutCommit { oid } => self.checkout_commit(id, oid),
             CommandKind::LoadReflog { skip } => self.load_reflog(id, *skip),
             CommandKind::LoadSubmodule { path } => self.load_submodule(id, path),
             CommandKind::ListMembers => self.list_members(id),
@@ -1725,22 +1660,20 @@ impl Engine {
             CommandKind::CreateStash { .. }
             | CommandKind::ApplyStash { .. }
             | CommandKind::PopStash { .. }
-            | CommandKind::DropStash { .. } => self.stash_command(id, actor, kind),
+            | CommandKind::DropStash { .. } => self.stash_command(id, kind),
             _ => Err("not a worktree or branch command".to_owned()),
         }
     }
 
     /// A new local branch, checked out or not. The status, the worktrees and the
-    /// branch list follow, as after a checkout. Human only.
+    /// branch list follow, as after a checkout.
     fn create_branch(
         &self,
         id: OperationId,
-        actor: &Actor,
         name: &str,
         start_point: Option<&str>,
         checkout: bool,
     ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "create a branch")?;
         let root = self.open_root()?;
         if let Some(problem) = branch::name_problem(name) {
             return Err(problem.to_owned());
@@ -1755,15 +1688,13 @@ impl Engine {
     }
 
     /// Deletes a local branch, safely (`-d`) unless `force` (`-D`). A branch that a
-    /// worktree has checked out is refused here, naming the worktree. Human only.
+    /// worktree has checked out is refused here, naming the worktree.
     fn delete_branch(
         &self,
         id: OperationId,
-        actor: &Actor,
         name: &str,
         force: bool,
     ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "delete a branch")?;
         let root = self.open_root()?;
         if let Some(problem) = branch::name_problem(name) {
             return Err(problem.to_owned());
@@ -1806,14 +1737,8 @@ impl Engine {
 
     /// Deletes the branches the human confirmed, with `git branch -d`, if the
     /// merged list still holds exactly those. Each branch is tried on its own: a
-    /// refusal is reported and the others still go. Human only.
-    fn delete_merged(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        names: &[String],
-    ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "delete merged branches")?;
+    /// refusal is reported and the others still go.
+    fn delete_merged(&self, id: OperationId, names: &[String]) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let mut now: Vec<String> = self
             .merged_plan(&root)?
@@ -1970,14 +1895,8 @@ impl Engine {
 
     /// Detaches HEAD at a commit, as a reflog entry is checked out (B3, D95). The
     /// id is checked before Git runs. The status and the branch list follow, as
-    /// after a branch change. Human only.
-    fn checkout_commit(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        oid: &str,
-    ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "check out a commit")?;
+    /// after a branch change.
+    fn checkout_commit(&self, id: OperationId, oid: &str) -> Result<Vec<Event>, String> {
         if let Some(problem) = reflog::oid_problem(oid) {
             return Err(problem.to_owned());
         }
@@ -2012,19 +1931,10 @@ impl Engine {
     }
 
     /// A new linked worktree; the list and the status follow, as after a checkout.
-    fn add_worktree(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn add_worktree(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         let CommandKind::CreateWorktree { path, mode } = kind else {
             return Err("not a worktree command".to_owned());
         };
-        // Worktrees have no agent path yet (D31, Q12).
-        if !matches!(actor, Actor::Human) {
-            return Err("only a human can create a worktree".to_owned());
-        }
         let root = self.open_root()?;
         self.git
             .create_worktree(&root, path, mode)
@@ -2038,7 +1948,6 @@ impl Engine {
     fn manage_worktree(
         &mut self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
     ) -> Result<Vec<Event>, String> {
         match kind {
@@ -2057,7 +1966,6 @@ impl Engine {
                 target,
                 message,
             } => {
-                only_a_human(actor, "move changes")?;
                 let root = self.open_root()?;
                 let moved =
                     move_exec::run(self.git.as_ref(), &root, path, target, message.as_deref())?;
@@ -2065,11 +1973,8 @@ impl Engine {
                 events.push(Event::ChangesMoved { id, moved });
                 Ok(events)
             }
-            CommandKind::RemoveWorktree { path, force } => {
-                self.remove_worktree(id, actor, path, *force)
-            }
+            CommandKind::RemoveWorktree { path, force } => self.remove_worktree(id, path, *force),
             CommandKind::LockWorktree { path, reason } => {
-                only_a_human(actor, "lock a worktree")?;
                 let root = self.open_root()?;
                 self.listed(&root, path)?;
                 self.git
@@ -2078,7 +1983,6 @@ impl Engine {
                 self.reloaded(id, &root)
             }
             CommandKind::UnlockWorktree { path } => {
-                only_a_human(actor, "unlock a worktree")?;
                 let root = self.open_root()?;
                 self.listed(&root, path)?;
                 self.git.unlock_worktree(&root, path).map_err(|e| e.0)?;
@@ -2089,8 +1993,8 @@ impl Engine {
                 let candidates = self.git.prunable(&root).map_err(|e| e.0)?;
                 Ok(vec![Event::PrunableListed { id, candidates }])
             }
-            CommandKind::PruneWorktrees { names } => self.prune(id, actor, names),
-            _ => self.branch_command(id, actor, kind),
+            CommandKind::PruneWorktrees { names } => self.prune(id, names),
+            _ => self.branch_command(id, kind),
         }
     }
 
@@ -2155,11 +2059,9 @@ impl Engine {
     fn remove_worktree(
         &self,
         id: OperationId,
-        actor: &Actor,
         path: &str,
         force: bool,
     ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "remove a worktree")?;
         let root = self.open_root()?;
         let inspection = self.inspect(&root, path)?;
         inspection.check_removal(force)?;
@@ -2179,13 +2081,7 @@ impl Engine {
 
     /// Removes the admin records named in `names`, if the dry run still lists
     /// exactly those.
-    fn prune(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        names: &[String],
-    ) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "prune worktrees")?;
+    fn prune(&self, id: OperationId, names: &[String]) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let mut now: Vec<String> = self
             .git
@@ -2261,13 +2157,8 @@ impl Engine {
     }
 
     /// The conflict commands (D114). A read answers with the file's stages merged
-    /// into markers. The resolution is human only and changes the index.
-    fn conflict_command(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    /// into markers. The resolution changes the index.
+    fn conflict_command(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         match kind {
             CommandKind::ReadConflict { path } => {
                 let root = self.open_root()?;
@@ -2275,7 +2166,6 @@ impl Engine {
                 Ok(vec![Event::ConflictRead { id, read }])
             }
             CommandKind::ResolveConflict { path, text, .. } => {
-                only_a_human(actor, "resolve a conflict")?;
                 let root = self.open_root()?;
                 self.git
                     .resolve_conflict(&root, path, text)
@@ -2288,7 +2178,6 @@ impl Engine {
                 Ok(events)
             }
             CommandKind::ForgetRecordedResolution { path } => {
-                only_a_human(actor, "forget a recorded resolution")?;
                 let root = self.open_root()?;
                 self.git
                     .forget_recorded_resolution(&root, path)
@@ -2302,21 +2191,15 @@ impl Engine {
         }
     }
 
-    /// The stash writes (B2, D94). Human only. An apply, a pop or a drop first
+    /// The stash writes (B2, D94). An apply, a pop or a drop first
     /// checks that `stash@{index}` still is the stash the human listed, so a
     /// stale index never acts on another stash.
-    fn stash_command(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn stash_command(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         match kind {
             CommandKind::CreateStash {
                 message,
                 include_untracked,
             } => {
-                only_a_human(actor, "create a stash")?;
                 let root = self.open_root()?;
                 let message = message
                     .as_deref()
@@ -2328,21 +2211,18 @@ impl Engine {
                 self.stashes_changed(id, &root)
             }
             CommandKind::ApplyStash { index, oid } => {
-                only_a_human(actor, "apply a stash")?;
                 let root = self.open_root()?;
                 self.ensure_stash_listed(&root, *index, oid)?;
                 self.git.apply_stash(&root, *index).map_err(|e| e.0)?;
                 self.stashes_changed(id, &root)
             }
             CommandKind::PopStash { index, oid } => {
-                only_a_human(actor, "pop a stash")?;
                 let root = self.open_root()?;
                 self.ensure_stash_listed(&root, *index, oid)?;
                 self.git.pop_stash(&root, *index).map_err(|e| e.0)?;
                 self.stashes_changed(id, &root)
             }
             CommandKind::DropStash { index, oid } => {
-                only_a_human(actor, "drop a stash")?;
                 let root = self.open_root()?;
                 self.ensure_stash_listed(&root, *index, oid)?;
                 self.git.drop_stash(&root, *index).map_err(|e| e.0)?;
@@ -2368,14 +2248,9 @@ impl Engine {
         Ok(events)
     }
 
-    /// Discards every change of one file (B1, D93). Human only: the loss is
+    /// Discards every change of one file (B1, D93). The loss is
     /// permanent. The status follows, as after a stage.
-    fn discard_file(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn discard_file(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         let CommandKind::DiscardFile {
             path,
             include_staged,
@@ -2383,7 +2258,6 @@ impl Engine {
         else {
             return Err("not a discard command".to_owned());
         };
-        only_a_human(actor, "discard changes")?;
         let root = self.open_root()?;
         self.git
             .discard_file(&root, path, *include_staged)
@@ -2412,15 +2286,10 @@ impl Engine {
     }
 
     /// The workspace commands (D183). The reads answer with the listing, the plan and the removal
-    /// inspection, and write nothing. The writes are human only and refresh the open repository's
+    /// inspection, and write nothing. The writes refresh the open repository's
     /// status, which may be one of the members. The window's own workspace is the one that cannot
     /// be removed from it: the open repository stands for the directory the command runs in.
-    fn workspace_command(
-        &self,
-        id: OperationId,
-        actor: &Actor,
-        kind: &CommandKind,
-    ) -> Result<Vec<Event>, String> {
+    fn workspace_command(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         // Relative roots and the configured root are read from the open repository, if any.
         let here = self.root.clone().unwrap_or_else(|| PathBuf::from("."));
         let ws = Workspaces::new(self.git.as_ref(), self.workspace_config.clone());
@@ -2461,7 +2330,6 @@ impl Engine {
                 base,
                 root,
             } => {
-                only_a_human(actor, "create a workspace")?;
                 let request = self.workspace_request(
                     &ws,
                     &here,
@@ -2485,7 +2353,6 @@ impl Engine {
                 force,
                 closing,
             } => {
-                only_a_human(actor, "remove a workspace")?;
                 let root = self.open_root()?;
                 ws.remove(Path::new(path), &root, *force, *closing)
                     .map_err(|e| e.to_string())?;
@@ -2503,22 +2370,20 @@ impl Engine {
                 Ok(events)
             }
             CommandKind::CheckOutMemberBranch { path } => {
-                only_a_human(actor, "check out a member's branch")?;
                 let root = self.open_root()?;
                 ws.check_out_member_branch(&root, path)
                     .map_err(|e| e.to_string())?;
                 self.reload_status(id, &root)
             }
-            _ => self.workspace_member_command(id, actor, kind, &ws, &here),
+            _ => self.workspace_member_command(id, kind, &ws, &here),
         }
     }
 
     /// The commands that change the members of a workspace that exists, and the clone that brings
-    /// a repository for one (D256). The reads write nothing; the writes are human only.
+    /// a repository for one (D256). The reads write nothing.
     fn workspace_member_command(
         &self,
         id: OperationId,
-        actor: &Actor,
         kind: &CommandKind,
         ws: &Workspaces,
         here: &Path,
@@ -2536,7 +2401,6 @@ impl Engine {
                 }])
             }
             CommandKind::AddWorkspaceMembers { workspace, members } => {
-                only_a_human(actor, "add a repository to a workspace")?;
                 self.add_workspace_members(id, ws, Path::new(workspace), members)
             }
             CommandKind::PlanClone { url } => {
@@ -2570,7 +2434,6 @@ impl Engine {
                 member,
                 force,
             } => {
-                only_a_human(actor, "remove a repository from a workspace")?;
                 ws.remove_member(Path::new(workspace), member, here, *force)
                     .map_err(|e| e.to_string())?;
                 let mut events = self.refreshed(id)?;
@@ -2704,9 +2567,8 @@ impl Engine {
 
     /// Record Combination (D180(3)): the gitlinks of the members whose commit is new are
     /// committed alone, with the message the members list. Refusals leave nothing written.
-    /// Human only; the answer is the same as a commit's: the new id and the status.
-    fn record_combination(&self, id: OperationId, actor: &Actor) -> Result<Vec<Event>, String> {
-        only_a_human(actor, "record a combination")?;
+    /// The answer is the same as a commit's: the new id and the status.
+    fn record_combination(&self, id: OperationId) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let members = self.git.combination_members(&root).map_err(|e| e.0)?;
         let plan = combination::plan(&members)?;
@@ -2847,14 +2709,12 @@ impl Engine {
         ) {
             self.log.push(LogEntry {
                 id: op.id,
-                actor: op.command.actor.clone(),
                 kind: op.command.kind.clone(),
                 state: op.state,
             });
         }
         events.push(Event::OperationChanged {
             id: op.id,
-            actor: op.command.actor.clone(),
             state: op.state,
             detail,
         });
@@ -2892,14 +2752,6 @@ fn is_conflict_command(kind: &CommandKind) -> bool {
             | CommandKind::ResolveConflict { .. }
             | CommandKind::ForgetRecordedResolution { .. }
     )
-}
-
-fn only_a_human(actor: &Actor, what: &str) -> Result<(), String> {
-    if matches!(actor, Actor::Human) {
-        Ok(())
-    } else {
-        Err(format!("only a human can {what}"))
-    }
 }
 
 /// The bytes of a stored image, or its size when it is larger than `IMAGE_LIMIT` (D268).
@@ -2988,10 +2840,7 @@ mod tests {
     }
 
     fn command(kind: CommandKind) -> Command {
-        Command {
-            actor: Actor::Human,
-            kind,
-        }
+        Command { kind }
     }
 
     fn open() -> Command {
@@ -3015,7 +2864,6 @@ mod tests {
             states(&events),
             [
                 OperationState::Requested,
-                OperationState::Gating,
                 OperationState::Executing,
                 OperationState::Done
             ]
@@ -3114,11 +2962,7 @@ mod tests {
         );
         assert_eq!(
             states(&started),
-            [
-                OperationState::Requested,
-                OperationState::Gating,
-                OperationState::Executing
-            ]
+            [OperationState::Requested, OperationState::Executing]
         );
         assert!(
             !started
@@ -3139,7 +2983,6 @@ mod tests {
         assert!(!history.more);
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3163,7 +3006,6 @@ mod tests {
         );
         assert!(superseding.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3214,7 +3056,6 @@ mod tests {
         );
         assert!(next.contains(&Event::OperationChanged {
             id: OperationId(3),
-            actor: Actor::Human,
             state: OperationState::Executing,
             detail: None,
         }));
@@ -3276,11 +3117,7 @@ mod tests {
         let started = engine.handle(OperationId(2), &command(load_detail(&"a".repeat(40))));
         assert_eq!(
             states(&started),
-            [
-                OperationState::Requested,
-                OperationState::Gating,
-                OperationState::Executing
-            ]
+            [OperationState::Requested, OperationState::Executing]
         );
         assert!(
             !started
@@ -3296,7 +3133,6 @@ mod tests {
         )));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3362,7 +3198,6 @@ mod tests {
         )));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3382,7 +3217,6 @@ mod tests {
         );
         assert!(superseding.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3417,7 +3251,6 @@ mod tests {
         let events = engine.handle(OperationId(3), &command(load_detail(&"b".repeat(40))));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3454,7 +3287,6 @@ mod tests {
         let events = run_stack_jobs(&mut engine);
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("fatal: bad object".into()),
         }));
@@ -3556,7 +3388,6 @@ mod tests {
         )));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3570,7 +3401,6 @@ mod tests {
         let superseding = engine.handle(OperationId(3), &command(load_range("v1", "v2")));
         assert!(superseding.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3603,7 +3433,6 @@ mod tests {
         );
         assert!(!stack.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3641,7 +3470,6 @@ mod tests {
         )));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3656,7 +3484,6 @@ mod tests {
         let events = run_range_jobs(&mut engine);
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("unknown revision `v9`".into()),
         }));
@@ -3674,7 +3501,6 @@ mod tests {
         let events = engine.handle(OperationId(2), &command(load_range("--output=x", "main")));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("from: \"--output=x\" is not a revision".into()),
         }));
@@ -3859,7 +3685,6 @@ mod tests {
         let events = run_range_jobs(&mut engine);
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("feature and main have no common ancestor.".into()),
         }));
@@ -3884,7 +3709,6 @@ mod tests {
         let events = engine.handle(OperationId(3), &command(load_branch_change(Some("main"))));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3912,7 +3736,6 @@ mod tests {
         )));
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Done,
             detail: None,
         }));
@@ -3926,7 +3749,6 @@ mod tests {
         let superseding = engine.handle(OperationId(3), &command(CommandKind::ListTags));
         assert!(superseding.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -3960,7 +3782,6 @@ mod tests {
         let superseding = engine.handle(OperationId(3), &command(load_detail(&"b".repeat(40))));
         assert!(superseding.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -4007,7 +3828,6 @@ mod tests {
 
         assert!(events.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Failed,
             detail: Some("fatal: bad object".into()),
         }));
@@ -4022,7 +3842,6 @@ mod tests {
         let reopened = engine.handle(OperationId(3), &open());
         assert!(reopened.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -4043,7 +3862,6 @@ mod tests {
         let reopened = engine.handle(OperationId(3), &open());
         assert!(reopened.contains(&Event::OperationChanged {
             id: OperationId(2),
-            actor: Actor::Human,
             state: OperationState::Cancelled,
             detail: None,
         }));
@@ -4266,34 +4084,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_agent_cannot_create_a_worktree() {
-        let mut engine = engine();
-        engine.handle(OperationId(1), &open());
-        let command = Command {
-            actor: Actor::Agent {
-                name: "agent".into(),
-            },
-            kind: create(
-                "/r-agent",
-                WorktreeMode::Detached {
-                    commit: "HEAD".into(),
-                },
-            ),
-        };
-
-        let events = engine.handle(OperationId(2), &command);
-
-        let Some(Event::OperationChanged { state, detail, .. }) = events.last() else {
-            panic!("no events");
-        };
-        assert_eq!(*state, OperationState::Failed);
-        assert_eq!(
-            detail.as_deref(),
-            Some("only a human can create a worktree")
-        );
-    }
-
     fn failure(events: &[Event]) -> Option<String> {
         events.iter().find_map(|e| match e {
             Event::OperationChanged {
@@ -4303,40 +4093,6 @@ mod tests {
             } => detail.clone(),
             _ => None,
         })
-    }
-
-    #[test]
-    fn an_agent_cannot_create_or_delete_a_branch() {
-        let mut engine = engine();
-        engine.handle(OperationId(1), &open());
-        let agent = Actor::Agent {
-            name: "agent".into(),
-        };
-        let create = Command {
-            actor: agent.clone(),
-            kind: CommandKind::CreateBranch {
-                name: "topic".into(),
-                start_point: None,
-                checkout: false,
-            },
-        };
-        let events = engine.handle(OperationId(2), &create);
-        assert_eq!(
-            failure(&events).as_deref(),
-            Some("only a human can create a branch")
-        );
-        let delete = Command {
-            actor: agent,
-            kind: CommandKind::DeleteBranch {
-                name: "topic".into(),
-                force: true,
-            },
-        };
-        let events = engine.handle(OperationId(3), &delete);
-        assert_eq!(
-            failure(&events).as_deref(),
-            Some("only a human can delete a branch")
-        );
     }
 
     fn stash(index: u32, oid: &str, message: &str) -> gm_schema::StashEntry {
@@ -4360,68 +4116,6 @@ mod tests {
         let mut engine = Engine::new(Box::new(fake.clone()));
         engine.handle(OperationId(1), &open());
         (engine, fake)
-    }
-
-    #[test]
-    fn an_agent_cannot_change_a_stash_and_a_human_can() {
-        let (mut engine, fake) = stash_engine();
-        let agent = Actor::Agent {
-            name: "agent".into(),
-        };
-        let oid = "a".repeat(40);
-        let writes = [
-            (
-                CommandKind::CreateStash {
-                    message: None,
-                    include_untracked: true,
-                },
-                "only a human can create a stash",
-            ),
-            (
-                CommandKind::ApplyStash {
-                    index: 0,
-                    oid: oid.clone(),
-                },
-                "only a human can apply a stash",
-            ),
-            (
-                CommandKind::PopStash {
-                    index: 0,
-                    oid: oid.clone(),
-                },
-                "only a human can pop a stash",
-            ),
-            (
-                CommandKind::DropStash {
-                    index: 0,
-                    oid: oid.clone(),
-                },
-                "only a human can drop a stash",
-            ),
-        ];
-        for (n, (kind, refused)) in writes.iter().enumerate() {
-            let events = engine.handle(
-                OperationId(2 + n as u64),
-                &Command {
-                    actor: agent.clone(),
-                    kind: kind.clone(),
-                },
-            );
-            assert_eq!(failure(&events).as_deref(), Some(*refused));
-        }
-        assert!(fake.writes().is_empty());
-
-        let events = engine.handle(
-            OperationId(10),
-            &command(CommandKind::DropStash { index: 0, oid }),
-        );
-        assert_eq!(failure(&events), None);
-        assert_eq!(fake.writes(), ["drop_stash"]);
-        let listed = events.iter().find_map(|e| match e {
-            Event::StashesListed { stashes, .. } => Some(stashes.len()),
-            _ => None,
-        });
-        assert_eq!(listed, Some(1));
     }
 
     #[test]
@@ -4458,106 +4152,6 @@ mod tests {
             Event::ConflictRead { read: got, .. } if *got == read
         )));
         assert_eq!(engine.log().len(), logged);
-        assert!(fake.writes().is_empty());
-    }
-
-    #[test]
-    fn a_conflict_resolution_is_logged_and_only_a_human_may_make_it() {
-        let (mut engine, fake) = stash_engine();
-        let agent = Actor::Agent {
-            name: "agent".into(),
-        };
-        let events = engine.handle(
-            OperationId(2),
-            &Command {
-                actor: agent,
-                kind: CommandKind::ResolveConflict {
-                    path: "a.txt".into(),
-                    text: "ok\n".into(),
-                    origins: Vec::new(),
-                },
-            },
-        );
-        assert!(failure(&events).is_some());
-        assert!(fake.writes().is_empty());
-
-        let events = engine.handle(
-            OperationId(3),
-            &command(CommandKind::ResolveConflict {
-                path: "a.txt".into(),
-                text: "ok\n".into(),
-                origins: vec![HunkOrigin::Human, HunkOrigin::Rerere],
-            }),
-        );
-        assert_eq!(failure(&events), None);
-        assert!(events.iter().any(|e| matches!(
-            e,
-            Event::ConflictResolved { path, .. } if path == "a.txt"
-        )));
-        assert_eq!(fake.writes(), ["resolve_conflict"]);
-        // The operation log keeps the origins of each hunk with the command.
-        assert!(engine.log().iter().any(|entry| matches!(
-            &entry.kind,
-            CommandKind::ResolveConflict { origins, .. }
-                if *origins == [HunkOrigin::Human, HunkOrigin::Rerere]
-        )));
-    }
-
-    #[test]
-    fn a_recorded_resolution_is_forgotten_only_by_a_human_and_logged() {
-        let (mut engine, fake) = stash_engine();
-        let agent = Actor::Agent {
-            name: "agent".into(),
-        };
-        let events = engine.handle(
-            OperationId(2),
-            &Command {
-                actor: agent,
-                kind: CommandKind::ForgetRecordedResolution {
-                    path: "a.txt".into(),
-                },
-            },
-        );
-        assert!(failure(&events).is_some());
-        assert!(fake.writes().is_empty());
-
-        let events = engine.handle(
-            OperationId(3),
-            &command(CommandKind::ForgetRecordedResolution {
-                path: "a.txt".into(),
-            }),
-        );
-        assert_eq!(failure(&events), None);
-        assert!(events.iter().any(|e| matches!(
-            e,
-            Event::RecordedResolutionForgotten { path, .. } if path == "a.txt"
-        )));
-        assert_eq!(fake.writes(), ["forget_recorded_resolution"]);
-        assert!(
-            engine
-                .log()
-                .iter()
-                .any(|entry| matches!(entry.kind, CommandKind::ForgetRecordedResolution { .. }))
-        );
-    }
-
-    #[test]
-    fn an_agent_may_list_the_stashes() {
-        let (mut engine, fake) = stash_engine();
-        let events = engine.handle(
-            OperationId(2),
-            &Command {
-                actor: Actor::Agent {
-                    name: "agent".into(),
-                },
-                kind: CommandKind::ListStashes,
-            },
-        );
-        assert_eq!(failure(&events), None);
-        assert!(events.iter().any(|e| matches!(
-            e,
-            Event::StashesListed { stashes, .. } if stashes.len() == 1
-        )));
         assert!(fake.writes().is_empty());
     }
 
@@ -4610,39 +4204,6 @@ mod tests {
         assert!(engine.log().iter().any(|entry| {
             entry.id == OperationId(3) && matches!(entry.kind, CommandKind::CreateStash { .. })
         }));
-    }
-
-    #[test]
-    fn an_agent_cannot_discard_a_file_and_a_human_can() {
-        let status = RepoStatus {
-            root: "/r".into(),
-            ..RepoStatus::default()
-        };
-        let fake = FakeGit::new("/r", status);
-        let mut engine = Engine::new(Box::new(fake.clone()));
-        engine.handle(OperationId(1), &open());
-        let agent = Actor::Agent {
-            name: "agent".into(),
-        };
-        let discard = CommandKind::DiscardFile {
-            path: "f.txt".into(),
-            include_staged: true,
-        };
-        let events = engine.handle(
-            OperationId(2),
-            &Command {
-                actor: agent,
-                kind: discard.clone(),
-            },
-        );
-        assert_eq!(
-            failure(&events).as_deref(),
-            Some("only a human can discard changes")
-        );
-        assert!(fake.writes().is_empty());
-        let events = engine.handle(OperationId(3), &command(discard));
-        assert_eq!(failure(&events), None);
-        assert_eq!(fake.writes(), ["discard_file"]);
     }
 
     #[test]
@@ -4780,5 +4341,90 @@ mod tests {
                 prop_assert_eq!(own.iter().filter(|e| e.state.is_terminal()).count(), 1);
             }
         }
+    }
+
+    #[test]
+    fn dropping_a_stash_writes_and_lists_the_stashes_again() {
+        let (mut engine, fake) = stash_engine();
+        let oid = "a".repeat(40);
+        let events = engine.handle(
+            OperationId(10),
+            &command(CommandKind::DropStash { index: 0, oid }),
+        );
+        assert_eq!(failure(&events), None);
+        assert_eq!(fake.writes(), ["drop_stash"]);
+        let listed = events.iter().find_map(|e| match e {
+            Event::StashesListed { stashes, .. } => Some(stashes.len()),
+            _ => None,
+        });
+        assert_eq!(listed, Some(1));
+    }
+
+    #[test]
+    fn a_conflict_resolution_is_logged_with_its_origins() {
+        let (mut engine, fake) = stash_engine();
+        let events = engine.handle(
+            OperationId(3),
+            &command(CommandKind::ResolveConflict {
+                path: "a.txt".into(),
+                text: "ok\n".into(),
+                origins: vec![HunkOrigin::Human, HunkOrigin::Rerere],
+            }),
+        );
+        assert_eq!(failure(&events), None);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::ConflictResolved { path, .. } if path == "a.txt"
+        )));
+        assert_eq!(fake.writes(), ["resolve_conflict"]);
+        // The operation log keeps the origins of each hunk with the command.
+        assert!(engine.log().iter().any(|entry| matches!(
+            &entry.kind,
+            CommandKind::ResolveConflict { origins, .. }
+                if *origins == [HunkOrigin::Human, HunkOrigin::Rerere]
+        )));
+    }
+
+    #[test]
+    fn a_recorded_resolution_is_forgotten_and_logged() {
+        let (mut engine, fake) = stash_engine();
+        let events = engine.handle(
+            OperationId(3),
+            &command(CommandKind::ForgetRecordedResolution {
+                path: "a.txt".into(),
+            }),
+        );
+        assert_eq!(failure(&events), None);
+        assert!(events.iter().any(|e| matches!(
+            e,
+            Event::RecordedResolutionForgotten { path, .. } if path == "a.txt"
+        )));
+        assert_eq!(fake.writes(), ["forget_recorded_resolution"]);
+        assert!(
+            engine
+                .log()
+                .iter()
+                .any(|entry| matches!(entry.kind, CommandKind::ForgetRecordedResolution { .. }))
+        );
+    }
+
+    #[test]
+    fn discarding_a_file_writes() {
+        let status = RepoStatus {
+            root: "/r".into(),
+            ..RepoStatus::default()
+        };
+        let fake = FakeGit::new("/r", status);
+        let mut engine = Engine::new(Box::new(fake.clone()));
+        engine.handle(OperationId(1), &open());
+        let events = engine.handle(
+            OperationId(3),
+            &command(CommandKind::DiscardFile {
+                path: "f.txt".into(),
+                include_staged: true,
+            }),
+        );
+        assert_eq!(failure(&events), None);
+        assert_eq!(fake.writes(), ["discard_file"]);
     }
 }

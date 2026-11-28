@@ -11,8 +11,8 @@ use std::sync::atomic::AtomicBool;
 use gm_core::git::SubprocessGit;
 use gm_core::{Engine, GitError, GitPort};
 use gm_schema::{
-    Actor, Change, CommitFile, DETAIL_FILE_LIMIT, Event, FileDiff, OperationId, OperationState,
-    RangeMode, RevisionRange,
+    Change, CommitFile, DETAIL_FILE_LIMIT, Event, FileDiff, OperationId, OperationState, RangeMode,
+    RevisionRange,
 };
 
 fn git(dir: &Path, args: &[&str]) {
@@ -296,7 +296,6 @@ fn engine_on(dir: &Path) -> Engine {
     engine.handle(
         OperationId(1),
         &gm_schema::Command {
-            actor: Actor::Human,
             kind: gm_schema::CommandKind::OpenRepo {
                 path: dir.to_string_lossy().into_owned(),
             },
@@ -325,13 +324,7 @@ fn branch_change(dir: &Path, base: Option<&str>) -> Result<RevisionRange, String
     let kind = gm_schema::CommandKind::LoadBranchChange {
         base: base.map(str::to_owned),
     };
-    let events = engine.handle(
-        OperationId(2),
-        &gm_schema::Command {
-            actor: Actor::Human,
-            kind,
-        },
-    );
+    let events = engine.handle(OperationId(2), &gm_schema::Command { kind });
     if let Some(message) = failure_of(&events, OperationId(2)) {
         return Err(message);
     }
@@ -357,7 +350,6 @@ fn tags(dir: &Path) -> Vec<String> {
     engine.handle(
         OperationId(2),
         &gm_schema::Command {
-            actor: Actor::Human,
             kind: gm_schema::CommandKind::ListTags,
         },
     );

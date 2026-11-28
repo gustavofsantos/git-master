@@ -13,8 +13,8 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 use gm_core::{DiscardOutcome, Engine, FileMerge, GitError, GitPort, TreeMerge};
 use gm_schema::{
-    Actor, BranchEntry, Command, CommandKind, Event, MoveBlocker, MoveOutcome, MoveTarget,
-    OperationId, OperationState, RepoStatus, WorktreeEntry,
+    BranchEntry, Command, CommandKind, Event, MoveBlocker, MoveOutcome, MoveTarget, OperationId,
+    OperationState, RepoStatus, WorktreeEntry,
 };
 
 fn git_output(dir: &Path, args: &[&str]) -> std::process::Output {
@@ -153,10 +153,7 @@ fn engine_on(root: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn done(events: &[Event]) -> bool {
@@ -828,34 +825,6 @@ fn an_untracked_folder_is_refused_as_a_folder_and_nothing_moves() {
     assert_eq!(read(&fixture.main.join("deep/x.txt")), b"x\n");
     assert_eq!(status_lines(&fixture.main), source_before);
     assert!(!folder.join("deep").exists());
-    assert!(move_refs(&fixture.main).is_empty());
-}
-
-#[test]
-fn an_agent_cannot_move_changes() {
-    let fixture = fixture();
-    let folder = worktree(&fixture, "wt", "feat");
-    write(&fixture.main, "a.txt", b"changed\n");
-    let log = CommandLog::default();
-    let mut engine = engine_on(&fixture.main, &log);
-
-    let events = engine.handle(
-        OperationId(NEXT_ID.fetch_add(1, Ordering::Relaxed)),
-        &Command {
-            actor: Actor::Agent {
-                name: "bot".to_owned(),
-            },
-            kind: CommandKind::MoveChanges {
-                path: "a.txt".to_owned(),
-                target: worktree_target(&folder),
-                message: None,
-            },
-        },
-    );
-
-    assert_eq!(failure(&events), "only a human can move changes");
-    assert_eq!(read(&folder.join("a.txt")), b"one\n");
-    assert_eq!(read(&fixture.main.join("a.txt")), b"changed\n");
     assert!(move_refs(&fixture.main).is_empty());
 }
 

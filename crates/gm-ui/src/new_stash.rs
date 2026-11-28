@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use gm_schema::{Actor, CommandKind, OperationId, OperationState};
+use gm_schema::{CommandKind, OperationId, OperationState};
 use gpui::{
     Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription, Window,
     div, prelude::*, px,
@@ -180,7 +180,7 @@ impl StatusView {
         }
     }
 
-    /// Enter and the Stash button: sends the create with `Actor::Human`.
+    /// Enter and the Stash button: sends the create.
     pub(crate) fn submit_new_stash(&mut self, cx: &mut Context<Self>) {
         if !may_stash(self.model.stash_create.is_pending()) {
             return;
@@ -190,7 +190,7 @@ impl StatusView {
         };
         dialog.error = None;
         let kind = command(&dialog.text(cx), dialog.include_untracked);
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         self.model.stash_create.start(id);
         cx.notify();
     }
@@ -417,7 +417,7 @@ mod tests {
             Some(Err("No local changes to save".to_owned()))
         );
         create.start(OperationId(5));
-        create.settle(OperationState::Vetoed, None);
+        create.settle(OperationState::Failed, None);
         assert_eq!(
             create.take(),
             Some(Err("The changes were not stashed.".to_owned()))

@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind, StashEntry};
+use gm_schema::{CommandKind, StashEntry};
 use gpui::{
     ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful, Window, div,
     prelude::*, px, uniform_list,
@@ -179,7 +179,7 @@ impl StatusView {
         if self.model.status().is_none() || self.model.is_opening() {
             return;
         }
-        let id = self.engine.dispatch(Actor::Human, CommandKind::ListStashes);
+        let id = self.engine.dispatch(CommandKind::ListStashes);
         self.model.stashes.request(id);
     }
 
@@ -190,12 +190,9 @@ impl StatusView {
             return;
         }
         self.model.stash_stack.close();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::LoadCommitDetail {
-                oid: oid.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::LoadCommitDetail {
+            oid: oid.to_owned(),
+        });
         self.model.stash_commit.request(id);
         cx.notify();
     }

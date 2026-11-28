@@ -1,8 +1,7 @@
 //! `GitPort` over the `git` executable. Status uses porcelain v2 with `-z`:
 //! stable, machine-readable, and it honors fsmonitor and the untracked cache.
 
-use std::collections::{BTreeSet, HashSet};
-use std::fmt::Write as _;
+use std::collections::BTreeSet;
 use std::io::{BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Output, Stdio};
@@ -31,10 +30,10 @@ use crate::file_index::FileIndex;
 use crate::grep::{self, Collector, Flow, GrepRequest};
 use crate::history::{self as log_parse, Canceller, HistoryPage, HistoryStream};
 use crate::port::{
-    BlameRead, CommitPresence, CommitSnapshot, DetailRead, FileListRead, GrepRead, HistoryRevs,
-    RangeRead, RemoteRun, Rewrite, StackRead, TagsRead,
+    BlameRead, DetailRead, FileListRead, GrepRead, HistoryRevs, RangeRead, RemoteRun, StackRead,
+    TagsRead,
 };
-use crate::port::{ConfigValue, DiscardOutcome, FileMerge, RefMove, TreeMerge};
+use crate::port::{ConfigValue, DiscardOutcome, FileMerge, TreeMerge};
 use crate::reflog;
 use crate::remote;
 use crate::revision_range;
@@ -464,128 +463,19 @@ impl SubprocessGit {
         self.verify_rev(root, "HEAD")
     }
 
-    /// Starts the snapshot index `index` as a copy of the index of the worktree
-    /// at `root`, or as HEAD's tree when there is no index yet. The real index is
-    /// only read.
-    fn seed_index(&self, root: &Path, index: &Path, head: Option<&str>) -> Result<(), GitError> {
-        let mut command = self.git(root);
-        command.args(["rev-parse", "--path-format=absolute", "--git-path", "index"]);
-        let out = Self::run(command)?;
-        let real = PathBuf::from(String::from_utf8_lossy(&out).trim_end_matches('\n'));
-        if real.is_file() {
-            std::fs::copy(&real, index)
-                .map_err(|e| GitError(format!("cannot copy the index: {e}")))?;
-            // Git trusts an entry's stat data only when the entry is older than the index file
-            // (the racy-git rule). A copy stamped with the time of the copy would make a file
-            // rewritten in the same timestamp tick look unchanged, so the copy keeps the real
-            // index's modification time and takes the same decisions the real index would.
-            let modified = std::fs::metadata(&real)
-                .and_then(|meta| meta.modified())
-                .map_err(|e| GitError(format!("cannot read the index time: {e}")))?;
-            std::fs::OpenOptions::new()
-                .write(true)
-                .open(index)
-                .and_then(|file| file.set_modified(modified))
-                .map_err(|e| GitError(format!("cannot stamp the index copy: {e}")))?;
-        } else if let Some(head) = head {
-            self.read_tree(root, index, head, true)?;
-        }
-        Ok(())
-    }
-
     /// Fills the snapshot index `index` with the tree `tree` (`read-tree`).
-    /// `record` puts the run in the command log.
-    fn read_tree(
-        &self,
-        root: &Path,
-        index: &Path,
-        tree: &str,
-        record: bool,
-    ) -> Result<(), GitError> {
+    fn read_tree(&self, root: &Path, index: &Path, tree: &str) -> Result<(), GitError> {
         let mut command = self.git(root);
         command
             .env("GIT_INDEX_FILE", index)
             .args(["read-tree", tree]);
-        self.snapshot_step(command, record).map(drop)
+        Self::snapshot_step(command).map(drop)
     }
 
-    /// Runs one plumbing step of a snapshot. Recorded in the command log when
-    /// `record` is set; otherwise it only writes objects and is not.
-    fn snapshot_step(&self, command: Command, record: bool) -> Result<Vec<u8>, GitError> {
-        if record {
-            self.logged(command, None)
-        } else {
-            Self::run(command)
-        }
-    }
-
-    /// Like `snapshot_step`, with `input` on the command's standard input.
-    fn snapshot_input_step(
-        &self,
-        mut command: Command,
-        input: &[u8],
-        record: bool,
-    ) -> Result<Vec<u8>, GitError> {
-        if record {
-            return self.logged(command, Some(input));
-        }
-        let output = Self::execute(&mut command, Some(input))
-            .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-        Self::checked(output, &[0])
-    }
-
-    /// Puts the file `path` into the temporary index `index` of a snapshot when it is
-    /// in a checked-out member of the workspace at `root` (D182). `add -A` recorded
-    /// the member as a gitlink, so the gitlink goes from the temporary index; the
-    /// file's content goes into the workspace's object store as a blob, at its
-    /// workspace path. A file that is gone gets no entry, as a deleted file of the
-    /// workspace has none. Nothing outside the temporary index and the object store
-    /// changes. Without `.gitmodules`, or for a path in no member, nothing is done.
-    fn put_member_file(
-        &self,
-        root: &Path,
-        index: &Path,
-        path: &str,
-        record: bool,
-    ) -> Result<(), GitError> {
-        if !root.join(".gitmodules").exists() {
-            return Ok(());
-        }
-        let members = crate::members::checked_out(root);
-        let Some(member) = crate::members::member_of(path, &members) else {
-            return Ok(());
-        };
-        let mut remove = self.git(root);
-        remove
-            .env("GIT_INDEX_FILE", index)
-            .args(["update-index", "--force-remove", "--", member]);
-        self.snapshot_step(remove, record)?;
-        let full = root.join(path);
-        let Ok(meta) = full.symlink_metadata() else {
-            return Ok(());
-        };
-        let mode = worktree_mode(root, path)?;
-        let id = if meta.file_type().is_symlink() {
-            let target = std::fs::read_link(&full)
-                .map_err(|e| GitError(format!("cannot read {path}: {e}")))?;
-            let mut hash = self.git(root);
-            hash.args(["hash-object", "-w", "--stdin"]);
-            self.snapshot_input_step(hash, target.as_os_str().as_encoded_bytes(), record)?
-        } else {
-            let mut hash = self.git(root);
-            hash.args(["hash-object", "-w"])
-                .arg(format!("--path={path}"))
-                .arg("--")
-                .arg(&full);
-            self.snapshot_step(hash, record)?
-        };
-        let id = String::from_utf8_lossy(&id).trim().to_owned();
-        let mut add = self.git(root);
-        add.env("GIT_INDEX_FILE", index)
-            .args(["update-index", "--add", "--cacheinfo"])
-            .arg(format!("{mode:o}"))
-            .args([id.as_str(), path]);
-        self.snapshot_step(add, record).map(drop)
+    /// Runs one plumbing step of a snapshot. It only writes objects, so it is not
+    /// recorded in the command log.
+    fn snapshot_step(command: Command) -> Result<Vec<u8>, GitError> {
+        Self::run(command)
     }
 
     /// A folder under `<common_dir>/gitmaster/tmp` for scratch files. It and its
@@ -724,51 +614,29 @@ impl SubprocessGit {
             self.put_content(root, mode, path, &next)
         }
     }
-    /// Builds a commit of the working tree (`paths` of `None`) or of HEAD with
-    /// only `paths` taken from the working tree (`Some`), for `message`. The work
-    /// is done in a copy of the index, which is removed afterwards. `file` is the
-    /// path of a review comment: when it is in a member of a workspace, that file
-    /// is put in the commit too (D182).
-    fn snapshot(
-        &self,
-        root: &Path,
-        paths: Option<&[String]>,
-        message: &str,
-        file: Option<&str>,
-    ) -> Result<String, GitError> {
+    /// Builds a commit of HEAD with only `paths` taken from the working tree, for
+    /// `message`. The work is done in a copy of the index, which is removed afterwards.
+    /// It writes unreferenced objects only, so it is not recorded; the ref that later
+    /// points at it is (D109).
+    fn snapshot(&self, root: &Path, paths: &[String], message: &str) -> Result<String, GitError> {
         // The folder and the copy of the index in it go when `scratch` drops, on
         // every way out of this function.
         let scratch = self.scratch_dir(root)?;
         let index = scratch.path().join("index");
         let head = self.head_commit(root)?;
-        // A move snapshot writes unreferenced objects only, so it is not recorded;
-        // the ref that later points at it is (D109).
-        let record = paths.is_none();
-        match paths {
-            None => self.seed_index(root, &index, head.as_deref())?,
-            // A move snapshot holds HEAD everywhere except the chosen paths, so it
-            // starts from HEAD rather than from the real index.
-            Some(_) => {
-                if let Some(head) = head.as_deref() {
-                    self.read_tree(root, &index, head, record)?;
-                }
-            }
+        // The snapshot holds HEAD everywhere except the chosen paths, so it starts from
+        // HEAD rather than from the real index.
+        if let Some(head) = head.as_deref() {
+            self.read_tree(root, &index, head)?;
         }
         let mut add = self.git(root);
-        add.env("GIT_INDEX_FILE", &index);
-        match paths {
-            None => add.args(["add", "-A"]),
-            Some(paths) => add
-                .args(["--literal-pathspecs", "add", "-A", "--"])
-                .args(paths),
-        };
-        self.snapshot_step(add, record)?;
-        if let Some(file) = file {
-            self.put_member_file(root, &index, file, record)?;
-        }
+        add.env("GIT_INDEX_FILE", &index)
+            .args(["--literal-pathspecs", "add", "-A", "--"])
+            .args(paths);
+        Self::snapshot_step(add)?;
         let mut write = self.git(root);
         write.env("GIT_INDEX_FILE", &index).arg("write-tree");
-        let tree = String::from_utf8_lossy(&self.snapshot_step(write, record)?)
+        let tree = String::from_utf8_lossy(&Self::snapshot_step(write)?)
             .trim()
             .to_owned();
         let mut commit = self.git(root);
@@ -782,7 +650,7 @@ impl SubprocessGit {
             .env("GIT_AUTHOR_EMAIL", SNAPSHOT_EMAIL)
             .env("GIT_COMMITTER_NAME", SNAPSHOT_NAME)
             .env("GIT_COMMITTER_EMAIL", SNAPSHOT_EMAIL);
-        let out = self.snapshot_step(commit, record)?;
+        let out = Self::snapshot_step(commit)?;
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 }
@@ -1231,16 +1099,8 @@ impl GitPort for SubprocessGit {
         reflog::parse_list(&Self::run(command)?, skip)
     }
 
-    fn snapshot_worktree(&self, root: &Path) -> Result<String, GitError> {
-        self.snapshot(root, None, "gitmaster review snapshot", None)
-    }
-
-    fn snapshot_worktree_for(&self, root: &Path, path: &str) -> Result<String, GitError> {
-        self.snapshot(root, None, "gitmaster review snapshot", Some(path))
-    }
-
     fn snapshot_paths(&self, root: &Path, paths: &[String]) -> Result<String, GitError> {
-        self.snapshot(root, Some(paths), "gitmaster move snapshot", None)
+        self.snapshot(root, paths, "gitmaster move snapshot")
     }
 
     fn git_version(&self) -> Result<String, GitError> {
@@ -1406,122 +1266,8 @@ impl GitPort for SubprocessGit {
         Ok(DiscardOutcome::Discarded)
     }
 
-    fn diff_commits(
-        &self,
-        root: &Path,
-        from: &str,
-        to: &str,
-        path: &str,
-    ) -> Result<FileDiff, GitError> {
-        let from = self.commit_of(root, from)?;
-        let to = self.commit_of(root, to)?;
-        let mut command = self.git(root);
-        command.args([
-            "--literal-pathspecs",
-            "-c",
-            "core.quotepath=off",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-renames",
-            "--histogram",
-            "-U0",
-            &from,
-            &to,
-            "--",
-            path,
-        ]);
-        let raw = Self::run(command)?;
-        parse_unified(path, &raw)
-    }
-
     fn resolve_commit(&self, root: &Path, rev: &str) -> Result<String, GitError> {
         self.commit_of(root, rev)
-    }
-
-    fn commit_snapshot(&self, root: &Path, rev: &str) -> Result<CommitSnapshot, GitError> {
-        let id = self.commit_of(root, rev)?;
-        let mut log = self.git(root);
-        log.args([
-            "log",
-            "-1",
-            "--no-show-signature",
-            "--format=%s%x00%an%x00%ct",
-            id.as_str(),
-            "--",
-        ]);
-        let out = Self::run(log)?;
-        let text = String::from_utf8_lossy(&out);
-        let mut fields = text.trim_end_matches('\n').split('\0');
-        let (Some(subject), Some(author), Some(seconds)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            return Err(GitError(format!("no commit {id}")));
-        };
-        let seconds: i64 = seconds
-            .trim()
-            .parse()
-            .map_err(|_| GitError(format!("no commit date for {id}")))?;
-        Ok(CommitSnapshot {
-            id,
-            subject: subject.to_owned(),
-            author: author.to_owned(),
-            committed_at: seconds.saturating_mul(1000),
-        })
-    }
-
-    fn commit_snapshots(
-        &self,
-        root: &Path,
-        revs: &[String],
-    ) -> Result<Vec<(String, CommitSnapshot)>, GitError> {
-        // Names that could read as options, or hold a line break, never reach Git.
-        let asked: Vec<&String> = revs
-            .iter()
-            .filter(|rev| !rev.starts_with('-') && !rev.contains(char::is_whitespace))
-            .collect();
-        if asked.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut input = Vec::new();
-        for rev in &asked {
-            input.extend_from_slice(rev.as_bytes());
-            input.push(b'\n');
-        }
-        let mut cat = self.git(root);
-        cat.args(["cat-file", "--batch"]);
-        let output = Self::execute(&mut cat, Some(&input))
-            .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-        let out = Self::checked(output, &[0])?;
-        // One answer per name, in order: `<oid> <type> <size>` and the object, or `<name> missing`.
-        let mut found = Vec::new();
-        let mut at = 0;
-        for rev in asked {
-            let Some(end) = out[at..].iter().position(|byte| *byte == b'\n') else {
-                break;
-            };
-            let header = String::from_utf8_lossy(&out[at..at + end]).into_owned();
-            at += end + 1;
-            // A missing or ambiguous name has two fields and no object after it.
-            let mut fields = header.split(' ');
-            let (Some(oid), Some(kind), Some(size)) = (fields.next(), fields.next(), fields.next())
-            else {
-                continue;
-            };
-            let Ok(size) = size.parse::<usize>() else {
-                break;
-            };
-            let Some(body) = out.get(at..at + size) else {
-                break;
-            };
-            at += size + 1;
-            if kind == "commit"
-                && let Some(snapshot) = parse_commit_snapshot(oid, body)
-            {
-                found.push((rev.clone(), snapshot));
-            }
-        }
-        Ok(found)
     }
 
     fn file_in_index(&self, root: &Path, path: &str) -> Result<Option<Vec<u8>>, GitError> {
@@ -1578,219 +1324,17 @@ impl GitPort for SubprocessGit {
         Ok(Some(object.to_owned()))
     }
 
-    fn blame_lines(
-        &self,
-        root: &Path,
-        path: &str,
-        from: u32,
-        to: u32,
-    ) -> Result<BlameRead, GitError> {
-        if from == 0 || to < from {
-            return Err(GitError(format!("not a line range: {from} to {to}")));
-        }
-        let git = self.clone();
-        let root = root.to_path_buf();
-        let path = path.to_owned();
-        Ok(Box::new(move |stop: &AtomicBool| {
-            let range = format!("{from},{to}");
-            // `-M -C` finds lines moved or copied from other files (D144). The path comes
-            // last, after `--`, so no name is read as an option.
-            let args = [
-                "blame",
-                "--line-porcelain",
-                "-M",
-                "-C",
-                "-L",
-                range.as_str(),
-                "--",
-                path.as_str(),
-            ];
-            let raw = git.run_stoppable(&root, &args, stop)?;
-            blame::parse_line_porcelain(&raw).map_err(GitError)
-        }))
-    }
-
     fn blame_file(&self, root: &Path, path: &str) -> Result<BlameRead, GitError> {
         let git = self.clone();
         let root = root.to_path_buf();
         let path = path.to_owned();
         Ok(Box::new(move |stop: &AtomicBool| {
-            // `-M` follows lines moved within the file; `-C`, across files, is left to the
-            // provenance read of a few lines (D144), as it costs much more on a whole file.
+            // `-M` follows lines moved within the file; `-C`, across files, is left out, as it
+            // costs much more on a whole file.
             let args = ["blame", "--line-porcelain", "-M", "--", path.as_str()];
             let raw = git.run_stoppable(&root, &args, stop)?;
             blame::parse_line_porcelain_all(&raw).map_err(GitError)
         }))
-    }
-
-    fn commit_presence(&self, root: &Path, oid: &str) -> Result<CommitPresence, GitError> {
-        let id = object_id_arg(oid)?;
-        let mut exists = self.git(root);
-        exists.args(["cat-file", "-e", &format!("{id}^{{commit}}")]);
-        if !succeeds(exists) {
-            return Ok(CommitPresence::Missing);
-        }
-        let mut contains = self.git(root);
-        contains.args([
-            "for-each-ref",
-            "--count=1",
-            "--format=%(refname)",
-            "--contains",
-            id.as_str(),
-        ]);
-        if !Self::run(contains)?.is_empty() {
-            return Ok(CommitPresence::Reachable);
-        }
-        // HEAD is not a ref that `for-each-ref` lists, so a detached HEAD is checked on its own.
-        let mut head = self.git(root);
-        head.args(["merge-base", "--is-ancestor", id.as_str(), "HEAD"]);
-        Ok(if succeeds(head) {
-            CommitPresence::Reachable
-        } else {
-            CommitPresence::Unreachable
-        })
-    }
-
-    fn rewrite_candidates(
-        &self,
-        root: &Path,
-        branch: Option<&str>,
-    ) -> Result<Vec<String>, GitError> {
-        let mut found: Vec<String> = Vec::new();
-        let mut orig = self.git(root);
-        orig.args(["rev-parse", "--verify", "-q", "ORIG_HEAD^{commit}"]);
-        if let Ok(out) = Self::run_allowing(orig, &[0, 1]) {
-            let text = String::from_utf8_lossy(&out).trim().to_owned();
-            if !text.is_empty() {
-                found.push(text);
-            }
-        }
-        let reference = match branch {
-            Some(name) if name.starts_with('-') => {
-                return Err(GitError(format!("not a branch: {name:?}")));
-            }
-            Some(name) => format!("refs/heads/{name}"),
-            None => "HEAD".to_owned(),
-        };
-        let mut reflog = self.git(root);
-        reflog.args([
-            "log",
-            "-g",
-            "--format=%H",
-            "-n",
-            "20",
-            "--no-show-signature",
-            reference.as_str(),
-            "--",
-        ]);
-        // A branch with no reflog (or none yet) only adds nothing.
-        let entries = Self::run(reflog).unwrap_or_default();
-        for line in String::from_utf8_lossy(&entries).lines() {
-            let id = line.trim();
-            if !id.is_empty() && !found.iter().any(|known| known == id) {
-                found.push(id.to_owned());
-            }
-        }
-        Ok(found)
-    }
-
-    fn rewritten_to(
-        &self,
-        root: &Path,
-        commit: &str,
-        candidates: &[String],
-        new_tip: &str,
-    ) -> Result<Rewrite, GitError> {
-        let id = object_id_arg(commit)?;
-        let new_id = object_id_arg(new_tip)?;
-        // The old tip is the first candidate that has the commit in its history. A candidate Git
-        // no longer has (pruned) cannot hold it, so it is skipped.
-        let mut old = None;
-        for candidate in candidates {
-            let Ok(candidate) = object_id_arg(candidate) else {
-                continue;
-            };
-            let mut ancestor = self.git(root);
-            ancestor.args([
-                "merge-base",
-                "--is-ancestor",
-                id.as_str(),
-                candidate.as_str(),
-            ]);
-            if succeeds(ancestor) {
-                old = Some(candidate);
-                break;
-            }
-        }
-        let Some(old) = old else {
-            return Ok(Rewrite::NoMatch);
-        };
-        let mut shared = self.git(root);
-        shared.args(["merge-base", old.as_str(), new_id.as_str()]);
-        let Ok(base_out) = Self::run(shared) else {
-            // No shared history: nothing in the new tip can be the commit's patch.
-            return Ok(Rewrite::NoMatch);
-        };
-        let base = String::from_utf8_lossy(&base_out).trim().to_owned();
-        if base.is_empty() {
-            return Ok(Rewrite::NoMatch);
-        }
-        let old_patches = patch_ids(self, root, &base, &old)?;
-        let Some(patch) = old_patches
-            .iter()
-            .find(|(_, found)| *found == id)
-            .map(|(patch, _)| patch.clone())
-        else {
-            return Err(GitError(format!(
-                "{id} has no patch to compare (a merge commit?)"
-            )));
-        };
-        let new_patches = patch_ids(self, root, &base, &new_id)?;
-        let matches: Vec<&String> = new_patches
-            .iter()
-            .filter(|(found, _)| *found == patch)
-            .map(|(_, commit)| commit)
-            .collect();
-        Ok(match matches.as_slice() {
-            [] => Rewrite::NoMatch,
-            [only] => Rewrite::Unique((*only).clone()),
-            _ => Rewrite::Ambiguous,
-        })
-    }
-
-    fn renames_to_head(&self, root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        let mut log = self.git(root);
-        log.args([
-            "-c",
-            "core.quotePath=false",
-            "log",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-show-signature",
-            "-M",
-            "--diff-filter=R",
-            "--name-status",
-            "--format=",
-            "--reverse",
-            "--max-count=5000",
-            "HEAD",
-            "--",
-        ]);
-        let out = Self::run(log)?;
-        let mut renames = Vec::new();
-        for line in String::from_utf8_lossy(&out).lines() {
-            let mut fields = line.split('\t');
-            let (Some(status), Some(old), Some(new)) =
-                (fields.next(), fields.next(), fields.next())
-            else {
-                continue;
-            };
-            if status.starts_with('R') {
-                renames.push((old.to_owned(), new.to_owned()));
-            }
-        }
-        Ok(renames)
     }
 
     fn common_dir(&self, root: &Path) -> Result<PathBuf, GitError> {
@@ -2407,128 +1951,9 @@ impl GitPort for SubprocessGit {
         self.logged(command, None).map(drop)
     }
 
-    fn branch_landed(
-        &self,
-        root: &Path,
-        branch: &str,
-        own_base: Option<&str>,
-        into: &str,
-    ) -> Result<bool, GitError> {
-        let repo = open(root)?;
-        let (Some(tip), Some(into_tip)) = (local_tip(&repo, branch)?, local_tip(&repo, into)?)
-        else {
-            return Ok(false);
-        };
-        let Some(merge_base) = optional_merge_base(&repo, tip, into_tip)? else {
-            return Ok(false);
-        };
-        let own_base = own_base.and_then(|text| Oid::from_str(text).ok());
-        if merge_base == tip {
-            // Reachable from `into`: merged when the branch had commits of its own.
-            return Ok(match own_base {
-                Some(base) => base != tip && descends(&repo, tip, base)?,
-                None => false,
-            });
-        }
-        let own = commits_between(&repo, tip, merge_base, usize::MAX)?;
-        let landed: HashSet<Oid> = commits_between(&repo, into_tip, merge_base, LANDED_SCAN)?
-            .into_iter()
-            .filter_map(|oid| commit_patch_id(&repo, oid).transpose())
-            .collect::<Result<_, _>>()?;
-        if landed.is_empty() {
-            return Ok(false);
-        }
-        let mut every_commit = true;
-        for oid in own {
-            match commit_patch_id(&repo, oid)? {
-                Some(id) if landed.contains(&id) => {}
-                // A merge commit of the branch has no patch of its own to look for.
-                None => {}
-                Some(_) => {
-                    every_commit = false;
-                    break;
-                }
-            }
-        }
-        if every_commit {
-            return Ok(true);
-        }
-        let squash = tree_patch_id(&repo, merge_base, tip)?;
-        Ok(squash.is_some_and(|id| landed.contains(&id)))
-    }
-
     fn branch_tip(&self, root: &Path, name: &str) -> Result<Option<String>, GitError> {
         let repo = open(root)?;
         Ok(local_tip(&repo, name)?.map(|oid| oid.to_string()))
-    }
-
-    fn local_tips(&self, root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        let repo = open(root)?;
-        let mut tips = Vec::new();
-        for item in repo
-            .branches(Some(BranchType::Local))
-            .map_err(|e| git_err(&e))?
-        {
-            let (branch, _) = item.map_err(|e| git_err(&e))?;
-            let name = branch_name(&branch)?;
-            if let Some(oid) = branch.get().target() {
-                tips.push((name, oid.to_string()));
-            }
-        }
-        tips.sort();
-        Ok(tips)
-    }
-
-    fn branch_merge_base(
-        &self,
-        root: &Path,
-        one: &str,
-        two: &str,
-    ) -> Result<Option<String>, GitError> {
-        let repo = open(root)?;
-        let (Some(one), Some(two)) = (local_tip(&repo, one)?, local_tip(&repo, two)?) else {
-            return Ok(None);
-        };
-        Ok(optional_merge_base(&repo, one, two)?.map(|oid| oid.to_string()))
-    }
-
-    fn update_refs(&self, root: &Path, moves: &[RefMove]) -> Result<(), GitError> {
-        let mut input = String::from("start\n");
-        for item in moves {
-            if !item.name.starts_with("refs/") || item.name.contains(['\n', '\0', ' ']) {
-                return Err(GitError(format!("{} is not a ref under refs/", item.name)));
-            }
-            require_commit_id(&item.new)?;
-            require_commit_id(&item.old)?;
-            let _ = writeln!(input, "update {} {} {}", item.name, item.new, item.old);
-        }
-        input.push_str("prepare\ncommit\n");
-        let mut command = self.git(root);
-        command.args(["update-ref", "--stdin"]);
-        self.logged(command, Some(input.as_bytes())).map(drop)
-    }
-
-    fn refresh_checkout(&self, root: &Path, old: &str, new: &str) -> Result<(), GitError> {
-        require_commit_id(old)?;
-        require_commit_id(new)?;
-        let mut command = self.git(root);
-        command.args(["read-tree", "-m", "-u", old, new]);
-        self.logged(command, None).map(drop)
-    }
-
-    fn set_ref(&self, root: &Path, name: &str, oid: &str) -> Result<(), GitError> {
-        ref_under_refs(name)?;
-        require_commit_id(oid)?;
-        let mut command = self.git(root);
-        command.args(["update-ref", name, oid]);
-        self.logged(command, None).map(drop)
-    }
-
-    fn delete_ref(&self, root: &Path, name: &str) -> Result<(), GitError> {
-        ref_under_refs(name)?;
-        let mut command = self.git(root);
-        command.args(["update-ref", "-d", name]);
-        self.logged(command, None).map(drop)
     }
 
     fn changed_paths(
@@ -2538,15 +1963,6 @@ impl GitPort for SubprocessGit {
         to: &str,
     ) -> Result<Option<Vec<String>>, GitError> {
         self.changed_paths_within(root, from, to, MAX_CHANGED_PATHS)
-    }
-
-    fn is_ancestor(&self, root: &Path, ancestor: &str, descendant: &str) -> Result<bool, GitError> {
-        require_commit_id(ancestor)?;
-        require_commit_id(descendant)?;
-        let repo = open(root)?;
-        let ancestor = Oid::from_str(ancestor).map_err(|e| git_err(&e))?;
-        let descendant = Oid::from_str(descendant).map_err(|e| git_err(&e))?;
-        Ok(ancestor == descendant || descends(&repo, descendant, ancestor)?)
     }
 
     fn merge_base_of_commits(
@@ -2720,22 +2136,6 @@ impl GitPort for SubprocessGit {
         )
         .map_err(GitError)?;
         Ok(self.remote_run(root, args))
-    }
-
-    fn staged_diff(&self, root: &Path) -> Result<String, GitError> {
-        let mut command = self.git(root);
-        command.args([
-            "diff",
-            "--cached",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-        ]);
-        Ok(String::from_utf8_lossy(&Self::run(command)?).into_owned())
-    }
-
-    fn conflict_operation(&self, root: &Path) -> Result<ConflictOperation, GitError> {
-        self.operation_in_progress(root)
     }
 
     /// Merges the stages of `path` with `git merge-file`, so the text does not
@@ -3169,116 +2569,6 @@ impl SubprocessGit {
     }
 }
 
-/// The first seven characters of a commit id, or the whole of a shorter one.
-/// The snapshot of a commit object's text, as `cat-file` gives it: the author's name, the
-/// committer's date in milliseconds and the subject. `None` when a header is missing.
-/// The most commits a rewrite is compared over (D145). A longer range is refused, not cut.
-const PATCH_RANGE_LIMIT: usize = 1000;
-
-/// A commit id taken as a command argument: hex digits only, so no name reads as an option.
-fn object_id_arg(oid: &str) -> Result<String, GitError> {
-    if oid.len() < 4 || !oid.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(GitError(format!("not an object id: {oid:?}")));
-    }
-    Ok(oid.to_ascii_lowercase())
-}
-
-/// Whether the command exits 0. A check such as `merge-base --is-ancestor` exits 1 for "no", and
-/// a missing object or an unborn HEAD exits 128: each is an answer here, not an error.
-fn succeeds(mut command: Command) -> bool {
-    command.output().is_ok_and(|output| output.status.success())
-}
-
-/// The patch id (`git patch-id --stable`) of each non-merge commit of `base..tip`, as
-/// `(patch id, commit)` pairs (D145). The range is refused when it has more than
-/// `PATCH_RANGE_LIMIT` commits.
-fn patch_ids(
-    git: &SubprocessGit,
-    root: &Path,
-    base: &str,
-    tip: &str,
-) -> Result<Vec<(String, String)>, GitError> {
-    let range = format!("{base}..{tip}");
-    let mut count = git.git(root);
-    count.args(["rev-list", "--count", "--no-merges", range.as_str(), "--"]);
-    let text = String::from_utf8_lossy(&SubprocessGit::run(count)?)
-        .trim()
-        .to_owned();
-    let counted: usize = text
-        .parse()
-        .map_err(|_| GitError(format!("no commit count for {range}")))?;
-    if counted > PATCH_RANGE_LIMIT {
-        return Err(GitError(format!(
-            "the range has {counted} commits, more than {PATCH_RANGE_LIMIT}"
-        )));
-    }
-    let mut log = git.git(root);
-    log.args([
-        "log",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-show-signature",
-        "--no-merges",
-        "-p",
-        range.as_str(),
-        "--",
-    ]);
-    let input = SubprocessGit::run(log)?;
-    let mut patch = git.git(root);
-    patch
-        .args(["patch-id", "--stable"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = patch
-        .spawn()
-        .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-    let Some(mut stdin) = child.stdin.take() else {
-        return Err(GitError("git patch-id has no input".into()));
-    };
-    // The input is written on its own thread, so a full output pipe cannot stall the write.
-    let writer = std::thread::spawn(move || stdin.write_all(&input));
-    let output = child
-        .wait_with_output()
-        .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-    let written = writer
-        .join()
-        .map_err(|_| GitError("the patch-id input thread failed".into()))?;
-    let stdout = SubprocessGit::checked(output, &[0])?;
-    written.map_err(|e| GitError(format!("cannot write to git patch-id: {e}")))?;
-    let mut pairs = Vec::new();
-    for line in String::from_utf8_lossy(&stdout).lines() {
-        let mut fields = line.split_whitespace();
-        if let (Some(patch), Some(commit)) = (fields.next(), fields.next()) {
-            pairs.push((patch.to_owned(), commit.to_owned()));
-        }
-    }
-    Ok(pairs)
-}
-
-fn parse_commit_snapshot(oid: &str, body: &[u8]) -> Option<CommitSnapshot> {
-    let text = String::from_utf8_lossy(body);
-    let (headers, message) = text.split_once("\n\n").unwrap_or((text.as_ref(), ""));
-    let mut author = None;
-    let mut committed_at = None;
-    for line in headers.lines() {
-        if let Some(rest) = line.strip_prefix("author ") {
-            author = rest.rsplit_once(" <").map(|(name, _)| name.to_owned());
-        } else if let Some(rest) = line.strip_prefix("committer ") {
-            let tail = rest.rsplit_once('>').map(|(_, tail)| tail)?;
-            let seconds: i64 = tail.split_whitespace().next()?.parse().ok()?;
-            committed_at = Some(seconds.saturating_mul(1000));
-        }
-    }
-    Some(CommitSnapshot {
-        id: oid.to_owned(),
-        subject: message.lines().next().unwrap_or("").to_owned(),
-        author: author?,
-        committed_at: committed_at?,
-    })
-}
-
 fn short_id(oid: &str) -> String {
     oid.chars().take(7).collect()
 }
@@ -3479,9 +2769,6 @@ fn has_ref(repo: &Repository, name: &str) -> bool {
     repo.find_reference(name).is_ok()
 }
 
-/// How many commits of the root `branch_landed` reads for patch ids (D138).
-const LANDED_SCAN: usize = 2_000;
-
 /// The most changed paths a change may list (D214 (1)); more than this is `None`, which fails closed.
 const MAX_CHANGED_PATHS: usize = 10_000;
 
@@ -3505,67 +2792,6 @@ fn optional_merge_base(repo: &Repository, one: Oid, two: Oid) -> Result<Option<O
         Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
         Err(e) => Err(git_err(&e)),
     }
-}
-
-/// Whether `commit` strictly descends from `ancestor`.
-fn descends(repo: &Repository, commit: Oid, ancestor: Oid) -> Result<bool, GitError> {
-    repo.graph_descendant_of(commit, ancestor)
-        .map_err(|e| git_err(&e))
-}
-
-/// The commits reachable from `tip` and not from `stop`, newest first, at most `limit`.
-fn commits_between(
-    repo: &Repository,
-    tip: Oid,
-    stop: Oid,
-    limit: usize,
-) -> Result<Vec<Oid>, GitError> {
-    let mut walk = repo.revwalk().map_err(|e| git_err(&e))?;
-    walk.push(tip).map_err(|e| git_err(&e))?;
-    walk.hide(stop).map_err(|e| git_err(&e))?;
-    walk.take(limit)
-        .map(|oid| oid.map_err(|e| git_err(&e)))
-        .collect()
-}
-
-/// The patch id of what a commit changed against its parent, as
-/// `git patch-id --stable` computes it; `None` for a merge commit.
-fn commit_patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, GitError> {
-    let commit = repo.find_commit(oid).map_err(|e| git_err(&e))?;
-    match commit.parent_count() {
-        0 => {
-            let tree = commit.tree().map_err(|e| git_err(&e))?;
-            let diff = repo
-                .diff_tree_to_tree(None, Some(&tree), None)
-                .map_err(|e| git_err(&e))?;
-            diff.patchid(None).map(Some).map_err(|e| git_err(&e))
-        }
-        1 => {
-            let parent = commit.parent_id(0).map_err(|e| git_err(&e))?;
-            tree_patch_id(repo, parent, oid)
-        }
-        _ => Ok(None),
-    }
-}
-
-/// The patch id of the diff from commit `from` to commit `to`; `None` when they
-/// have the same tree.
-fn tree_patch_id(repo: &Repository, from: Oid, to: Oid) -> Result<Option<Oid>, GitError> {
-    let old = repo
-        .find_commit(from)
-        .and_then(|commit| commit.tree())
-        .map_err(|e| git_err(&e))?;
-    let new = repo
-        .find_commit(to)
-        .and_then(|commit| commit.tree())
-        .map_err(|e| git_err(&e))?;
-    if old.id() == new.id() {
-        return Ok(None);
-    }
-    let diff = repo
-        .diff_tree_to_tree(Some(&old), Some(&new), None)
-        .map_err(|e| git_err(&e))?;
-    diff.patchid(None).map(Some).map_err(|e| git_err(&e))
 }
 
 fn open(root: &Path) -> Result<Repository, GitError> {
@@ -3926,14 +3152,6 @@ fn parse_count(out: &[u8]) -> Result<u32, GitError> {
         .map_err(|_| GitError("unexpected rev-list output".into()))
 }
 
-/// A ref name under `refs/`, with no spaces or line breaks that would break `update-ref`.
-fn ref_under_refs(name: &str) -> Result<(), GitError> {
-    if !name.starts_with("refs/") || name.contains(['\n', '\0', ' ']) {
-        return Err(GitError(format!("{name} is not a ref under refs/")));
-    }
-    Ok(())
-}
-
 fn require_commit_id(oid: &str) -> Result<(), GitError> {
     if oid.is_empty() || !oid.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(GitError(format!("not a commit id: {oid:?}")));
@@ -4082,45 +3300,6 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0\
         assert_eq!(clean_email(" \n"), None);
         assert_eq!(clean_email("<>"), None);
         assert_eq!(clean_email("< >"), None);
-    }
-    /// The snapshot's copy of the index keeps the real index's time. Git decides from the index
-    /// file's own time whether an entry's stat data can be trusted (the racy rule), so a copy
-    /// stamped with the time of the copy would trust entries that it must check by content.
-    #[test]
-    fn the_snapshot_copy_of_the_index_keeps_the_time_of_the_real_index() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let root = dir.path();
-        let git = |args: &[&str]| {
-            assert!(
-                Command::new("git")
-                    .current_dir(root)
-                    .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-                    .args(args)
-                    .status()
-                    .expect("git")
-                    .success(),
-                "git {args:?}"
-            );
-        };
-        git(&["init", "-q", "-b", "main"]);
-        std::fs::write(root.join("f.txt"), "a\n").expect("write");
-        git(&["add", "f.txt"]);
-        let real = root.join(".git").join("index");
-        let past = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-        std::fs::File::options()
-            .write(true)
-            .open(&real)
-            .and_then(|file| file.set_modified(past))
-            .expect("stamp the real index");
-
-        let copy = root.join("snapshot-index");
-        SubprocessGit::default()
-            .seed_index(root, &copy, None)
-            .expect("seed");
-        let copied = std::fs::metadata(&copy)
-            .and_then(|meta| meta.modified())
-            .expect("copy time");
-        assert_eq!(copied, past);
     }
 }
 

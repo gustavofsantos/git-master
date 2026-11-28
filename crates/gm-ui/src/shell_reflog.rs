@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind, ReflogEntry};
+use gm_schema::{CommandKind, ReflogEntry};
 use gpui::{
     ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful, Window, div,
     prelude::*, px, uniform_list,
@@ -130,9 +130,7 @@ impl StatusView {
         if self.model.status().is_none() || self.model.is_opening() {
             return;
         }
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::LoadReflog { skip: 0 });
+        let id = self.engine.dispatch(CommandKind::LoadReflog { skip: 0 });
         self.model.reflog.request(id);
     }
 
@@ -142,9 +140,7 @@ impl StatusView {
             return;
         }
         let skip = self.model.reflog.next_skip();
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::LoadReflog { skip });
+        let id = self.engine.dispatch(CommandKind::LoadReflog { skip });
         self.model.reflog.request(id);
     }
 
@@ -155,12 +151,9 @@ impl StatusView {
             return;
         }
         self.model.reflog_stack.close();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::LoadCommitDetail {
-                oid: key.oid().to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::LoadCommitDetail {
+            oid: key.oid().to_owned(),
+        });
         self.model.reflog_commit.request(id);
         cx.notify();
     }

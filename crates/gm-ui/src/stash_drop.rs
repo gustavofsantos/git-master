@@ -4,7 +4,7 @@
 //! side is the `impl StatusView` at the bottom. A refusal (the list moved on) is
 //! shown in the dialog, with Git's or the engine's message.
 
-use gm_schema::{Actor, CommandKind, OperationId, OperationState, StashEntry};
+use gm_schema::{CommandKind, OperationId, OperationState, StashEntry};
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Window, div,
     prelude::*, px,
@@ -144,7 +144,7 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Enter and the drop button: sends the drop with `Actor::Human`.
+    /// Enter and the drop button: sends the drop.
     pub(crate) fn submit_drop_stash(&mut self, cx: &mut Context<Self>) {
         if self.model.stash_drop.is_pending() {
             return;
@@ -154,9 +154,7 @@ impl StatusView {
         };
         dialog.error = None;
         let (index, oid) = (dialog.entry.index, dialog.entry.oid.clone());
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::DropStash { index, oid });
+        let id = self.engine.dispatch(CommandKind::DropStash { index, oid });
         self.model.stash_drop.start(id, index);
         cx.notify();
     }
@@ -360,7 +358,7 @@ mod tests {
     fn a_failure_without_a_reason_says_the_stash_was_not_dropped() {
         let mut dropping = Dropping::default();
         dropping.start(OperationId(6), 0);
-        dropping.settle(OperationState::Vetoed, None);
+        dropping.settle(OperationState::Failed, None);
         assert_eq!(
             dropping.take(),
             Some(Outcome::Failed("The stash was not dropped.".to_owned()))

@@ -1,6 +1,6 @@
 //! Keeps the status fresh without a refresh button. A watcher thread turns file
 //! and git-dir changes of the open repository into `RefreshStatus` commands
-//! dispatched through the engine with `Actor::Human`. It never blocks the UI:
+//! dispatched through the engine. It never blocks the UI:
 //! the UI only receives `Notice`s and may send a focus `request`.
 //!
 //! Sources of change:
@@ -31,7 +31,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use async_channel::Receiver as AsyncReceiver;
-use gm_schema::{Actor, CommandKind, Event, OperationId, RepoStatus};
+use gm_schema::{CommandKind, Event, OperationId, RepoStatus};
 use notify::{Event as FsEvent, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use crate::EngineHandle;
@@ -214,9 +214,7 @@ impl Worker {
             let now = Instant::now();
             // Without an open repository there is nothing to refresh; the request waits.
             if self.root.is_some() && self.coalescer.should_start(now, self.engine.is_busy()) {
-                let id = self
-                    .engine
-                    .dispatch(Actor::Human, CommandKind::RefreshStatus);
+                let id = self.engine.dispatch(CommandKind::RefreshStatus);
                 self.coalescer.started(id);
                 let _ = self.notices.try_send(Notice::Refreshing(id));
             }

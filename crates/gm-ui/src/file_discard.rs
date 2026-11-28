@@ -3,7 +3,7 @@
 //! what is lost are pure and tested here; the window side is the
 //! `impl StatusView` at the bottom.
 
-use gm_schema::{Actor, Change, CommandKind, OperationId, OperationState, StatusEntry};
+use gm_schema::{Change, CommandKind, OperationId, OperationState, StatusEntry};
 use gpui::{
     Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Window, div,
     prelude::*, px,
@@ -197,7 +197,7 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Enter and the discard button: sends the discard with `Actor::Human`.
+    /// Enter and the discard button: sends the discard.
     pub(crate) fn submit_discard_file(&mut self, cx: &mut Context<Self>) {
         if self.model.discarding.is_pending() {
             return;
@@ -208,13 +208,10 @@ impl StatusView {
         dialog.error = None;
         let path = dialog.entry.path.clone();
         let include_staged = dialog.include_staged;
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::DiscardFile {
-                path: path.clone(),
-                include_staged,
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::DiscardFile {
+            path: path.clone(),
+            include_staged,
+        });
         self.model.discarding.start(id, path);
         cx.notify();
     }
@@ -614,7 +611,7 @@ mod tests {
     fn a_failure_without_a_reason_says_so() {
         let mut discarding = Discarding::default();
         discarding.start(OperationId(6), "a.txt".into());
-        discarding.settle(OperationState::Vetoed, None);
+        discarding.settle(OperationState::Failed, None);
         assert_eq!(
             discarding.take(),
             Some(Outcome::Failed(

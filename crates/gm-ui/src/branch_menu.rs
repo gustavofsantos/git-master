@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gm_schema::{Actor, BranchEntry, CommandKind};
+use gm_schema::{BranchEntry, CommandKind};
 use gpui::{
     AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Pixels, Stateful,
     UniformListScrollHandle, Window, canvas, div, prelude::*, px, uniform_list,
@@ -116,9 +116,7 @@ impl StatusView {
             .filter
             .update(cx, |area, cx| area.focus(window, cx));
         // Always a fresh listing: the picker never shows an old one.
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::ListBranches);
+        let id = self.engine.dispatch(CommandKind::ListBranches);
         self.model.branches.request(id);
         cx.notify();
     }

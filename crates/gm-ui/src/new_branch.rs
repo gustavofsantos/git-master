@@ -6,7 +6,7 @@
 //! shows while typing; Git stays the final judge (its message shows on failure).
 
 use gm_core::branch;
-use gm_schema::{Actor, CommandKind, OperationId, OperationState};
+use gm_schema::{CommandKind, OperationId, OperationState};
 use gpui::{
     App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription,
     Window, div, prelude::*, px,
@@ -270,7 +270,7 @@ impl StatusView {
             Ok(kind) => {
                 dialog.error = None;
                 let name = form.name.trim().to_owned();
-                let id = self.engine.dispatch(Actor::Human, kind);
+                let id = self.engine.dispatch(kind);
                 self.model.branch_create.start(id, name);
             }
         }
@@ -583,7 +583,7 @@ mod tests {
             Some(Err("fatal: a branch named 'main' already exists".to_owned()))
         );
         create.start(OperationId(5), "x".into());
-        create.settle(OperationState::Vetoed, None);
+        create.settle(OperationState::Failed, None);
         assert_eq!(
             create.take(),
             Some(Err("The branch was not created.".to_owned()))

@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gm_schema::{Actor, CommandKind, OperationId, OperationState};
+use gm_schema::{CommandKind, OperationId, OperationState};
 use gpui::{
     Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Window, div,
     prelude::*, px,
@@ -167,7 +167,7 @@ impl StatusView {
         if !self.model.members.wants(&root) {
             return;
         }
-        let id = self.engine.dispatch(Actor::Human, CommandKind::ListMembers);
+        let id = self.engine.dispatch(CommandKind::ListMembers);
         self.model.members.request(&root, id);
     }
 }
@@ -282,12 +282,9 @@ impl StatusView {
         if !current || url.is_empty() {
             return;
         }
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::PlanClone {
-                url: url.to_owned(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::PlanClone {
+            url: url.to_owned(),
+        });
         self.model.workspace_clone.suggest(id);
     }
 
@@ -337,10 +334,9 @@ impl StatusView {
             return;
         }
         form.error = None;
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::CloneRepository { url, path: folder },
-        );
+        let id = self
+            .engine
+            .dispatch(CommandKind::CloneRepository { url, path: folder });
         self.model.workspace_clone.start(id);
         cx.notify();
     }

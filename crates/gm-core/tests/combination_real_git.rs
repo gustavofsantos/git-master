@@ -12,7 +12,7 @@ use std::process::Command as Process;
 use gm_core::Engine;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
-use gm_schema::{Actor, Command, CommandKind, Event, OperationId, OperationState};
+use gm_schema::{Command, CommandKind, Event, OperationId, OperationState};
 
 fn git_output(dir: &Path, args: &[&str]) -> std::process::Output {
     Process::new("git")
@@ -114,10 +114,7 @@ fn engine_on(dir: &Path, log: &CommandLog) -> Engine {
 }
 
 fn human(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn done(events: &[Event]) -> bool {
@@ -281,25 +278,4 @@ fn a_repository_without_members_is_refused() {
         Some("This repository has no submodule to record.")
     );
     assert_eq!(oid_of(&plain, "HEAD"), before);
-}
-
-#[test]
-fn only_a_human_may_record_a_combination() {
-    let (_tmp, ws) = workspace();
-    commit(&ws.join("billing"), "a.txt", "second");
-    let before = oid_of(&ws, "HEAD");
-    let mut engine = engine_on(&ws, &CommandLog::default());
-
-    let events = engine.handle(
-        OperationId(2),
-        &Command {
-            actor: Actor::Agent {
-                name: "test".into(),
-            },
-            kind: CommandKind::RecordCombination,
-        },
-    );
-
-    assert!(refusal(&events).is_some(), "{events:?}");
-    assert_eq!(oid_of(&ws, "HEAD"), before);
 }

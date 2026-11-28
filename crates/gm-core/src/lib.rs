@@ -52,7 +52,7 @@ pub use files::{
 };
 pub use history::{HistoryJob, HistoryOutcome, HistoryPage, HistoryReport, HistoryStream};
 pub use port::{
-    BlameRead, CommitSnapshot, DetailRead, DiscardOutcome, FileListRead, FileMerge, GitError,
-    GitPort, GrepRead, HistoryRevs, RefMove, RemoteRun, TreeMerge,
+    BlameRead, DetailRead, DiscardOutcome, FileListRead, FileMerge, GitError, GitPort, GrepRead,
+    HistoryRevs, RemoteRun, TreeMerge,
 };
 pub use runner::{EngineHandle, spawn, spawn_configured};

@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use gm_core::branch;
 use gm_core::move_changes::{commit_message, describe};
 use gm_schema::{
-    Actor, CommandKind, MoveBlocker, MoveOutcome, MovePreview, MoveTarget, OperationId,
-    OperationState, WorktreeEntry,
+    CommandKind, MoveBlocker, MoveOutcome, MovePreview, MoveTarget, OperationId, OperationState,
+    WorktreeEntry,
 };
 use gpui::{
     App, Context, Div, DragMoveEvent, Entity, FontWeight, InteractiveElement, KeyDownEvent,
@@ -873,13 +873,10 @@ impl StatusView {
         let Some(move_target) = target.move_target() else {
             return;
         };
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::PreviewMoveChanges {
-                path,
-                target: move_target,
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::PreviewMoveChanges {
+            path,
+            target: move_target,
+        });
         self.model.move_file.hover.sent(id);
         cx.notify();
     }
@@ -1062,14 +1059,11 @@ impl StatusView {
             MoveTarget::Worktree { .. } => None,
         };
         let file = request.path.clone();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::MoveChanges {
-                path: request.path,
-                target: request.target,
-                message,
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::MoveChanges {
+            path: request.path,
+            target: request.target,
+            message,
+        });
         self.model.move_file.sent_move(Moving {
             id,
             file,

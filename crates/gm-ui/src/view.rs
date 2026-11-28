@@ -10,9 +10,7 @@ use std::time::Duration;
 use gm_core::EngineHandle;
 use gm_core::command_log::CommandLog;
 use gm_core::watch::{Notice, Notices, WatchHandle};
-use gm_schema::{
-    Actor, CommandKind, DiffSide, Event, FeatureSet, FileDiff, HistoryScope, OperationId,
-};
+use gm_schema::{CommandKind, DiffSide, Event, FeatureSet, FileDiff, HistoryScope, OperationId};
 use gpui::{
     ClipboardItem, Context, Div, Entity, FocusHandle, KeyDownEvent, Render, ScrollHandle,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
@@ -253,7 +251,7 @@ impl StatusView {
         // The preferences are read where the window starts, so a repository's own `gitmaster.*`
         // keys override the global ones for it.
         let start_dir = std::path::PathBuf::from(&start.path);
-        let open = engine.dispatch(Actor::Human, CommandKind::OpenRepo { path: start.path });
+        let open = engine.dispatch(CommandKind::OpenRepo { path: start.path });
         theme::follow(window.appearance());
         let list_focus = cx.focus_handle();
         list_focus.focus(window);
@@ -387,7 +385,7 @@ impl StatusView {
         let mut model = Model::default();
         model.request_open(open);
         // The workspaces under the root are listed when the window starts (D183 (2)).
-        let listing = engine.dispatch(Actor::Human, CommandKind::ListWorkspaces { root: None });
+        let listing = engine.dispatch(CommandKind::ListWorkspaces { root: None });
         model.workspaces.request(listing);
         Self {
             engine,
@@ -476,7 +474,7 @@ impl StatusView {
         if !due || self.busy_reason().is_some() {
             return;
         }
-        let id = self.engine.dispatch(Actor::Human, CommandKind::Fetch);
+        let id = self.engine.dispatch(CommandKind::Fetch);
         self.model.remote.begin_quiet(id);
         cx.notify();
     }
@@ -631,14 +629,11 @@ impl StatusView {
     /// the diffs that arrived are shown in the compare pane (D231 (4)).
     fn show_fresh_compare_stack(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(request) = self.model.compare.take_stack_request() {
-            let id = self.engine.dispatch(
-                Actor::Human,
-                CommandKind::LoadRevisionStack {
-                    base: request.base,
-                    tip: request.tip,
-                    files: request.files.clone(),
-                },
-            );
+            let id = self.engine.dispatch(CommandKind::LoadRevisionStack {
+                base: request.base,
+                tip: request.tip,
+                files: request.files.clone(),
+            });
             self.model
                 .compare_stack
                 .request(id, 0, request.files, request.more);
@@ -784,9 +779,7 @@ impl StatusView {
         if self.branch_menu.open {
             return;
         }
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::ListBranches);
+        let id = self.engine.dispatch(CommandKind::ListBranches);
         self.model.branches.request(id);
     }
 
@@ -907,7 +900,7 @@ impl StatusView {
             self.prepare_compare_fields(cx);
             if previous != ChangesTab::Compare {
                 // The tags are listed once per opening of the tab, for the suggestions.
-                let id = self.engine.dispatch(Actor::Human, CommandKind::ListTags);
+                let id = self.engine.dispatch(CommandKind::ListTags);
                 self.model.request_tags(id);
             }
         }
@@ -922,7 +915,7 @@ impl StatusView {
         let Some(kind) = self.model.compare.active_command() else {
             return;
         };
-        let id = self.engine.dispatch(Actor::Human, kind);
+        let id = self.engine.dispatch(kind);
         match self.model.compare.tab {
             ChangesTab::Branch => self.model.request_branch_view(id),
             ChangesTab::Compare => self.model.request_compare_view(id),
@@ -935,9 +928,7 @@ impl StatusView {
     /// shown stays until the answer comes.
     pub(crate) fn refresh_history(&mut self) {
         let scope = self.model.history_scope.effective();
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::LoadHistory { scope });
+        let id = self.engine.dispatch(CommandKind::LoadHistory { scope });
         self.model.history.request_top(id);
     }
 
@@ -965,9 +956,7 @@ impl StatusView {
         let Some(after) = self.model.history.last_oid().map(str::to_owned) else {
             return;
         };
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::LoadHistoryPage { after });
+        let id = self.engine.dispatch(CommandKind::LoadHistoryPage { after });
         self.model.history.request_page(id);
     }
 
@@ -1068,7 +1057,7 @@ impl StatusView {
             self.notify_user(reason, cx);
             return;
         }
-        self.engine.dispatch(Actor::Human, kind);
+        self.engine.dispatch(kind);
         cx.notify();
     }
 
@@ -1091,8 +1080,8 @@ impl StatusView {
             path: path.clone(),
             side,
         };
-        let unstaged = self.engine.dispatch(Actor::Human, load(DiffSide::Unstaged));
-        let staged = self.engine.dispatch(Actor::Human, load(DiffSide::Staged));
+        let unstaged = self.engine.dispatch(load(DiffSide::Unstaged));
+        let staged = self.engine.dispatch(load(DiffSide::Staged));
         self.model.expect_diffs(path, unstaged, staged);
     }
 
@@ -1151,7 +1140,7 @@ impl StatusView {
     }
 
     /// The one path from a run to the engine: checks the action's rule, then
-    /// does what it says, with `Actor::Human`. A refused run says why.
+    /// does what it says,. A refused run says why.
     pub(crate) fn run_action(
         &mut self,
         action: Action,
@@ -1232,7 +1221,7 @@ impl StatusView {
                 kind,
                 CommandKind::Fetch | CommandKind::Pull | CommandKind::PushWithLease
             );
-            let id = self.engine.dispatch(Actor::Human, kind);
+            let id = self.engine.dispatch(kind);
             if let Some((apply, index)) = applying {
                 self.model.stash_apply.start(id, apply, index);
             }

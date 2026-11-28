@@ -6,15 +6,12 @@ use std::sync::atomic::Ordering;
 use gm_core::fake::FakeGit;
 use gm_core::{Engine, GitError};
 use gm_schema::{
-    Actor, Command, CommandKind, Event, GrepFile, GrepLine, GrepOptions, GrepResult, GrepScope,
+    Command, CommandKind, Event, GrepFile, GrepLine, GrepOptions, GrepResult, GrepScope,
     OperationId, OperationState, RepoStatus,
 };
 
 fn command(kind: CommandKind) -> Command {
-    Command {
-        actor: Actor::Human,
-        kind,
-    }
+    Command { kind }
 }
 
 fn search(query: &str) -> Command {
@@ -63,7 +60,6 @@ fn result(query: &str) -> GrepResult {
 fn state(id: u64, state: OperationState, detail: Option<&str>) -> Event {
     Event::OperationChanged {
         id: OperationId(id),
-        actor: Actor::Human,
         state,
         detail: detail.map(str::to_owned),
     }

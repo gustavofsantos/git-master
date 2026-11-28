@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use gm_schema::{Actor, CommandKind, CommitFile, RangeMode};
+use gm_schema::{CommandKind, CommitFile, RangeMode};
 use gpui::{
     Context, Div, Entity, Focusable, FontWeight, MouseButton, MouseDownEvent, Stateful,
     Subscription, Window, div, prelude::*, px, uniform_list,
@@ -479,14 +479,11 @@ impl StatusView {
         }
         let (base, tip) = (range.base.clone(), range.tip.clone());
         let (files, more) = (range.files.clone(), range.more_files);
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::LoadRevisionStack {
-                base,
-                tip,
-                files: files.clone(),
-            },
-        );
+        let id = self.engine.dispatch(CommandKind::LoadRevisionStack {
+            base,
+            tip,
+            files: files.clone(),
+        });
         self.model.compare_stack.request(id, index, files, more);
         cx.notify();
     }

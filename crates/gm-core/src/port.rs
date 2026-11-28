@@ -3,10 +3,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use gm_schema::{
-    BranchEntry, ChangeStats, CommitDetail, CommitFile, ConflictFileRead, ConflictOperation,
-    DiffSide, FileDiff, GrepResult, HunkId, MergedBranch, PruneCandidate, RangeMode, ReflogEntry,
-    RepoStatus, RevisionRange, StageTarget, StashEntry, SubmoduleDetail, WorktreeEntry,
-    WorktreeMode,
+    BranchEntry, ChangeStats, CommitDetail, CommitFile, ConflictFileRead, DiffSide, FileDiff,
+    GrepResult, HunkId, MergedBranch, PruneCandidate, RangeMode, ReflogEntry, RepoStatus,
+    RevisionRange, StageTarget, StashEntry, SubmoduleDetail, WorktreeEntry, WorktreeMode,
 };
 
 use crate::blame::BlameLine;
@@ -39,44 +38,6 @@ impl std::error::Error for GitError {}
 /// runs on a thread of its own. Once `stop` is set the read is superseded:
 /// it ends early and its answer is not wanted.
 pub type DetailRead = Box<dyn FnOnce(&AtomicBool) -> Result<CommitDetail, GitError> + Send>;
-
-/// A commit as Git describes it now: what a commit attachment keeps as its snapshot (D145).
-/// `committed_at` is the committer date in milliseconds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommitSnapshot {
-    pub id: String,
-    pub subject: String,
-    pub author: String,
-    pub committed_at: i64,
-}
-
-/// Whether a commit is reachable from a ref or from HEAD (D145). `Missing` is a commit
-/// object the repository does not have.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CommitPresence {
-    Reachable,
-    Unreachable,
-    Missing,
-}
-
-/// What `GitPort::rewritten_to` found for an unreachable commit (D145).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Rewrite {
-    /// Exactly one commit of the new range has the commit's patch id.
-    Unique(String),
-    /// More than one commit of the new range has the patch id; none is picked.
-    Ambiguous,
-    /// No commit of the new range has the patch id, or no old tip holds the commit.
-    NoMatch,
-}
-
-/// One ref of `GitPort::update_refs`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RefMove {
-    pub name: String,
-    pub new: String,
-    pub old: String,
-}
 
 /// The read of every file's diff in a commit, started by `GitPort::commit_stack`.
 /// It stops the same way a `DetailRead` does (H4c).
@@ -294,14 +255,6 @@ pub trait GitPort: Send {
         Err(GitError("branches is not supported by this adapter".into()))
     }
 
-    /// The full id of the tip of every local branch, as `(name, id)` in name order. Never records
-    /// anything. Reads the branch tips for `refs.changed` (`WF3a`).
-    fn local_tips(&self, _root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        Err(GitError(
-            "local tips is not supported by this adapter".into(),
-        ))
-    }
-
     /// The configured `user.email` without angle brackets; `None` when unset.
     /// Never records anything.
     fn user_email(&self, _root: &Path) -> Result<Option<String>, GitError> {
@@ -509,24 +462,6 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Builds a commit of the whole working tree for a review comment (B4, D97):
-    /// untracked files are in it, ignored ones are not. It works on a copy of
-    /// the index, so the real index, HEAD, the working tree and every public ref
-    /// stay as they are. Returns the commit id; nothing points at it yet.
-    fn snapshot_worktree(&self, _root: &Path) -> Result<String, GitError> {
-        Err(GitError(
-            "snapshots are not supported by this adapter".into(),
-        ))
-    }
-
-    /// The review snapshot of `root` (as `snapshot_worktree`) for a comment on `path`
-    /// (D182). In a workspace a file of a checked-out member is also put in the
-    /// snapshot under its workspace path, so `file_at_commit` finds it. The default is
-    /// the whole-worktree snapshot.
-    fn snapshot_worktree_for(&self, root: &Path, _path: &str) -> Result<String, GitError> {
-        self.snapshot_worktree(root)
-    }
-
     /// Builds a commit that is HEAD with only `paths` taken from the working
     /// tree (`add -A` on those paths alone). It is the move snapshot of D109:
     /// the other paths are HEAD's, whatever the index holds. The real index,
@@ -639,26 +574,6 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// The snapshot of the commit `rev` names (D145): full id, subject, author and committer
-    /// date. An error when `rev` names no commit. Never records anything.
-    fn commit_snapshot(&self, _root: &Path, _rev: &str) -> Result<CommitSnapshot, GitError> {
-        Err(GitError(
-            "commit snapshots are not supported by this adapter".into(),
-        ))
-    }
-
-    /// The snapshots of the commits the names in `revs` name, read in one Git process. Each
-    /// answer carries the name it was asked by; a name that names no commit is left out.
-    fn commit_snapshots(
-        &self,
-        _root: &Path,
-        _revs: &[String],
-    ) -> Result<Vec<(String, CommitSnapshot)>, GitError> {
-        Err(GitError(
-            "commit snapshots are not supported by this adapter".into(),
-        ))
-    }
-
     /// The content of `path` in commit `oid`, or `None` when the commit has no
     /// such file. Never records anything (D28).
     fn file_at_commit(
@@ -670,19 +585,6 @@ pub trait GitPort: Send {
         Err(GitError(
             "snapshots are not supported by this adapter".into(),
         ))
-    }
-
-    /// Starts the blame of lines `from` to `to` (1-based, inclusive) of `path`:
-    /// `git blame --line-porcelain -M -C`, so a line moved from another file keeps its
-    /// origin. Starts nothing but the returned read. Never records anything (D28).
-    fn blame_lines(
-        &self,
-        _root: &Path,
-        _path: &str,
-        _from: u32,
-        _to: u32,
-    ) -> Result<BlameRead, GitError> {
-        Err(GitError("blame is not supported by this adapter".into()))
     }
 
     /// Starts the blame of the whole of `path` as the working tree holds it: `git blame
@@ -702,22 +604,6 @@ pub trait GitPort: Send {
     ) -> Result<Option<String>, GitError> {
         Err(GitError(
             "blob lookup is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The zero-context diff of `path` from commit `from` to commit `to`
-    /// (D140): every hunk with no context lines, so its header says exactly
-    /// which lines changed. A path in neither commit, or the same in both, has
-    /// no hunks. Never records anything (D28).
-    fn diff_commits(
-        &self,
-        _root: &Path,
-        _from: &str,
-        _to: &str,
-        _path: &str,
-    ) -> Result<FileDiff, GitError> {
-        Err(GitError(
-            "snapshots are not supported by this adapter".into(),
         ))
     }
 
@@ -743,112 +629,10 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Whether the changes of local branch `branch`, whose own commits start at
-    /// `own_base`, are already in local branch `into`: its tip is reachable from
-    /// `into` and it has commits of its own, or its own commits or its whole diff
-    /// match commits of `into` by patch id (D138). Never records anything.
-    fn branch_landed(
-        &self,
-        _root: &Path,
-        _branch: &str,
-        _own_base: Option<&str>,
-        _into: &str,
-    ) -> Result<bool, GitError> {
-        Err(GitError("stacks are not supported by this adapter".into()))
-    }
-
     /// The full id of the tip of local branch `name`; `None` when there is no such
     /// branch. Never records anything.
     fn branch_tip(&self, _root: &Path, _name: &str) -> Result<Option<String>, GitError> {
         Err(GitError("stacks are not supported by this adapter".into()))
-    }
-
-    /// The merge base of local branches `one` and `two`; `None` when they share
-    /// no history. Never records anything.
-    fn branch_merge_base(
-        &self,
-        _root: &Path,
-        _one: &str,
-        _two: &str,
-    ) -> Result<Option<String>, GitError> {
-        Err(GitError("stacks are not supported by this adapter".into()))
-    }
-
-    /// Moves several branches at once, in one transaction: each `(ref, new, old)`
-    /// is applied only when every ref is at its `old` value, else none is.
-    /// Recorded in the command log.
-    fn update_refs(&self, _root: &Path, _moves: &[RefMove]) -> Result<(), GitError> {
-        Err(GitError(
-            "update refs is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Brings the index and working tree of the open checkout from `old` to
-    /// `new`, the commit HEAD's branch was just moved away from and to
-    /// (`git read-tree -m -u`). Fails rather than overwrite local changes.
-    /// Recorded in the command log.
-    fn refresh_checkout(&self, _root: &Path, _old: &str, _new: &str) -> Result<(), GitError> {
-        Err(GitError(
-            "refresh checkout is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Points the ref `name` (under `refs/`) at `oid`, creating it when needed. Recorded in the
-    /// command log.
-    fn set_ref(&self, _root: &Path, _name: &str, _oid: &str) -> Result<(), GitError> {
-        Err(GitError("set ref is not supported by this adapter".into()))
-    }
-
-    /// Deletes the ref `name`; deleting a ref that is gone is not an error. Recorded in the
-    /// command log.
-    fn delete_ref(&self, _root: &Path, _name: &str) -> Result<(), GitError> {
-        Err(GitError(
-            "delete ref is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Whether `oid` is reachable from a ref or from HEAD, or is missing (D145). Never records
-    /// anything (D28).
-    fn commit_presence(&self, _root: &Path, _oid: &str) -> Result<CommitPresence, GitError> {
-        Err(GitError(
-            "commit presence is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The old tips a rewrite of `branch` (HEAD when `None`) may have left: `ORIG_HEAD` first, then
-    /// the newest entries of the branch's reflog, at most 20, each id once (D145). Never records
-    /// anything (D28).
-    fn rewrite_candidates(
-        &self,
-        _root: &Path,
-        _branch: Option<&str>,
-    ) -> Result<Vec<String>, GitError> {
-        Err(GitError(
-            "rewrite candidates are not supported by this adapter".into(),
-        ))
-    }
-
-    /// Looks for the rewrite of `commit` (D145): the first of `candidates` that has `commit` in its
-    /// history is the old tip, the range from the merge base of the old tip and `new_tip` is
-    /// compared by `git patch-id --stable`, and a commit of the new range with the same patch id
-    /// is the match when it is the only one. An error when a range is too long to compare, or
-    /// the commit has no patch (a merge). Never records anything (D28).
-    fn rewritten_to(
-        &self,
-        _root: &Path,
-        _commit: &str,
-        _candidates: &[String],
-        _new_tip: &str,
-    ) -> Result<Rewrite, GitError> {
-        Err(GitError(
-            "rewrite matching is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The renames of the history that reaches HEAD, oldest first, as `(old, new)` paths, from at
-    /// most 5000 commits (D145). Never records anything (D28).
-    fn renames_to_head(&self, _root: &Path) -> Result<Vec<(String, String)>, GitError> {
-        Err(GitError("renames are not supported by this adapter".into()))
     }
 
     /// The paths that differ between commits `from` and `to`, sorted and without duplicates, a
@@ -863,17 +647,6 @@ pub trait GitPort: Send {
         Err(GitError(
             "changed paths is not supported by this adapter".into(),
         ))
-    }
-
-    /// Whether commit `ancestor` is `descendant` or one of its ancestors (R2h, the findings of a
-    /// renamed branch). Both are full ids. Never records anything.
-    fn is_ancestor(
-        &self,
-        _root: &Path,
-        _ancestor: &str,
-        _descendant: &str,
-    ) -> Result<bool, GitError> {
-        Err(GitError("ancestry is not supported by this adapter".into()))
     }
 
     /// The merge base of commits `one` and `two`, both full ids; `None` when they share no
@@ -932,7 +705,7 @@ pub trait GitPort: Send {
     }
 
     /// Checks a `git fetch --all --prune` of the repository at `root` and returns
-    /// the run that does it. Starts no process itself. Human only (the engine checks).
+    /// the run that does it. Starts no process itself.
     fn fetch(&self, _root: &Path) -> Result<RemoteRun, GitError> {
         Err(GitError("fetch is not supported by this adapter".into()))
     }
@@ -955,22 +728,6 @@ pub trait GitPort: Send {
     fn push_with_lease(&self, _root: &Path) -> Result<RemoteRun, GitError> {
         Err(GitError(
             "push with lease is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The staged diff, as `git diff --cached` prints it. Never records anything.
-    fn staged_diff(&self, _root: &Path) -> Result<String, GitError> {
-        Err(GitError(
-            "staged diff is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The operation that stopped on conflicts (D114), from the state files Git
-    /// keeps in the git directory of the worktree at `root`. `Unknown` when none
-    /// is there. Never records anything.
-    fn conflict_operation(&self, _root: &Path) -> Result<ConflictOperation, GitError> {
-        Err(GitError(
-            "conflict resolution is not supported by this adapter".into(),
         ))
     }
 
