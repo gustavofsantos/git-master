@@ -44,18 +44,13 @@ The window has four areas: the top bar across the top, the sidebar on the left, 
 
 ### Sidebar
 
-The sidebar lists the pages of the repository, then its stacks, branches, worktrees and workspaces. Its footer holds the stashes, the reflog, the workflows and the settings.
+The sidebar lists the pages of the repository, then its branches, worktrees and workspaces. Its footer holds the stashes, the reflog and the settings.
 
 | Entry | What it opens | Status |
 |---|---|---|
-| **Inbox** | What needs you: conflicts, approvals and the work that agents return. The badge counts what needs you and what came back. See [Inbox](../guide/inbox.md). | Implemented |
 | **Changes** | Changed files, the diff of a file, and the commit composer. The badge shows the number of changed files. The page also hosts the conflict resolver. See [Working Copy](../guide/working-copy.md). | Implemented |
-| **Review** | Review comments on your local changes, for an agent to handle. The badge shows the number of open comments, and it is hidden when there are none. See [Local review](../agents/local-review.md). | Implemented |
 | **History** | The commit history of the current branch. See [History](../guide/history.md). | Implemented |
 | **Code** | The Code page, with two tabs: **Files**, a folder tree and a read-only file viewer, and **Search**, the text search. See [Code navigation](../guide/code-navigation.md). | Implemented |
-| **Agents** | Your agent threads, memories and the labels of the repository, in the **Threads**, **Memories** and **Labels** tabs. The badge shows the number of threads. See [Threads](../guide/threads.md) and [Memories](../guide/memories.md). | Implemented |
-
-The **STACK** section lists the stacks of the repository as trees of parents, with their marks. It is open by default, and a click on its header folds it. It appears only while the stacks preview feature is on. Drag a branch onto another branch to set its parent, and drop a file on a branch row to move it. See [Stacks and restack](../guide/stacks.md).
 
 The **BRANCHES · <repo name>** section lists local branches, then remote branches, grouped by prefix such as `feature/`. A filter box above the list shows `N of M`. The current branch carries a **HEAD** badge, and the **+** button creates a branch. The section is folded by default. See [Branches](../guide/branches.md).
 
@@ -63,7 +58,7 @@ The **WORKTREES** section lists the worktrees of the repository, with the main c
 
 The **WORKSPACES** section lists your workspaces. It is folded by default. See [Workspaces](../guide/workspaces.md).
 
-The footer holds **Stashes**, with the number of stashed changes, **Reflog**, **Workflows** and **Settings**. Stashes and reflog are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
+The footer holds **Stashes**, with the number of stashed changes, **Reflog** and **Settings**. Stashes and reflog are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
 
 > **Planned.** **Settings** is not available yet: its entry is disabled and shows **Not available yet**.
 
@@ -79,7 +74,7 @@ The top bar has three zones.
 
 On the left, the repository name is over **on <branch> ▾**. Click the repository name to open the repository menu. Click the branch to open the branch picker. The path is not shown in the top bar.
 
-In the middle, when you select something, the top bar shows **Selected**, the kind and the name of the selection, and up to three actions for it. The selection can be a file on Changes or Code, a commit on History, a thread or a label on Agents, a comment on Review, a stash or a reflog entry. The primary action comes first and is highlighted. The actions are the ones of the item's context menu, in the same order, without the actions that are disabled right now, the destructive ones and the ones that ask first. The **⋯** button opens the command palette with only the actions of the selection. See [Command palette](../guide/command-palette.md#actions-for-the-selection).
+In the middle, when you select something, the top bar shows **Selected**, the kind and the name of the selection, and up to three actions for it. The selection can be a file on Changes or Code, a commit on History, a stash or a reflog entry. The primary action comes first and is highlighted. The actions are the ones of the item's context menu, in the same order, without the actions that are disabled right now, the destructive ones and the ones that ask first. The **⋯** button opens the command palette with only the actions of the selection. See [Command palette](../guide/command-palette.md#actions-for-the-selection).
 
 On the right, one sync button shows the state of the current branch. Its ▾ opens a menu with **Fetch**, **Pull** and **Push with lease**.
 
@@ -96,13 +91,9 @@ The commands are described on the [Branches](../guide/branches.md#fetch-pull-and
 
 GitMaster also fetches in the background every 10 minutes, while the current branch has an upstream and no remote command runs. A background fetch shows no notice. If it fails, the error appears only in the Git commands panel.
 
-When branches of the current branch's stack are behind their parent, the top bar shows **Restack N behind** in amber. It opens the restack dialog. It is part of the stacks preview feature; see [Stacks and restack](../guide/stacks.md).
-
 ### Status bar
 
 The status bar sits at the bottom of the window. It shows notices and, while you drag a file to move it, what a drop will do. It also holds the **Git commands** button.
-
-When the last restack can be undone, the status bar offers **Undo restack**. Press `Ctrl+Z` (`⌘Z` on macOS) to run **Undo Last Operation**. The shortcut works while the file list has focus, not while you type in a text field.
 
 GitMaster refreshes the view by itself when you change files, commit, or switch branches outside the app. You do not need to refresh by hand. If the system does not let GitMaster watch the files, the status bar says **Watching is limited; refreshing when the window gains focus.** once. The view then refreshes when the window gets focus.
 

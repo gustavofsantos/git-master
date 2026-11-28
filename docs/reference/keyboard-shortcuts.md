@@ -21,9 +21,8 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 | Quit | `Ctrl+Q` | `⌘Q` | Implemented |
 | Open the context menu of the selected file | `Shift+F10` | `Shift+F10` | Implemented |
 | Refresh | `R` | `R` | Implemented |
-| Undo Last Operation, which undoes the last restack | `Ctrl+Z` | `⌘Z` | Implemented |
 
-`R` does not work while you type in the message box or in a diff. `Ctrl+Z` works while the file list has focus, not while you type in a text field.
+`R` does not work while you type in the message box or in a diff.
 
 ## Working Copy list
 
@@ -73,12 +72,10 @@ Next file and previous file wrap around at the first and the last file.
 | Copy Branch Name, for the checked-out branch | `Alt+Ctrl+C` | `⌥⌘C` | Implemented |
 | Create Worktree | `Alt+Ctrl+W` | `⌥⌘W` | Planned |
 | Push With Lease | `Ctrl+Shift+P` | `⇧⌘P` | Planned |
-| New Child Branch | `Ctrl+B` | `⌘B` | Planned |
-| Restack This Stack | `Ctrl+Shift+R` | `⇧⌘R` | Planned |
 | Rename Branch | `F2` | `F2` | Planned |
 | Delete Branch | `Backspace` | `⌫` | Planned |
 
-**Restack This Stack** and the other stack actions belong to stacks, a preview feature. In the stacked commit diff, `Ctrl+Shift+P` moves to the previous file. The branch menu in the sidebar cannot be opened from the keyboard yet, so its **Checkout Branch** item has no key there.
+In the stacked commit diff, `Ctrl+Shift+P` moves to the previous file. The branch menu in the sidebar cannot be opened from the keyboard yet, so its **Checkout Branch** item has no key there.
 
 ## Search and Quick Open
 
@@ -86,22 +83,3 @@ Next file and previous file wrap around at the first and the last file.
 |---|---|---|---|
 | Quick Open, find a file in the worktree | `Ctrl+P` | `⌘P` | Implemented |
 | Search Text, search the repository | `Ctrl+Shift+F` | `⇧⌘F` | Implemented |
-
-## Code health
-
-These keys work in the hotspot list of the **Health** tab, while the list has focus. Click the list or a row to focus it.
-
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Select the next or the previous file | `Down`, `Up` | `Down`, `Up` | Implemented |
-| Select the first or the last file | `Home`, `End` | `Home`, `End` | Implemented |
-| Select the file a page down or up | `PageDown`, `PageUp` | `PageDown`, `PageUp` | Implemented |
-| Open the selected file on the Files tab | `Enter` | `Enter` | Implemented |
-
-## Workflows
-
-A manual workflow can declare its own shortcut with `key` in the `trigger` table of `M.meta`. See [Writing workflows](../workflows/writing-workflows.md).
-
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Open Workflow in Editor | `Ctrl+E` | `⌘E` | Implemented |

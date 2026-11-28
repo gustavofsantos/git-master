@@ -23,7 +23,7 @@ The **Branch** tab shows what the branch you are on brings to its base: the chan
 
 The header names the two sides, for example **feature/billing against main**, with the number of files and the lines added and removed, such as `12 files · +340 −96`.
 
-The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists. Choose another base in the **Base** picker, which lists the local and the remote branches. When the branch is in a [stack](stacks.md), its parent is listed first and marked **parent**.
+The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists. Choose another base in the **Base** picker, which lists the local and the remote branches.
 
 The tab compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this tab: they are on **Uncommitted**.
 

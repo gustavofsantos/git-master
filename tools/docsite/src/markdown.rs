@@ -499,10 +499,10 @@ mod tests {
 
     #[test]
     fn markdown_links_become_html_links() {
-        assert_eq!(rewrite_href("stacks.md"), "stacks.html");
+        assert_eq!(rewrite_href("branches.md"), "branches.html");
         assert_eq!(
-            rewrite_href("../guide/stacks.md#restack"),
-            "../guide/stacks.html#restack"
+            rewrite_href("../guide/branches.md#delete"),
+            "../guide/branches.html#delete"
         );
         assert_eq!(rewrite_href("#local"), "#local");
         assert_eq!(

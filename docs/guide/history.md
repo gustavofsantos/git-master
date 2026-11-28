@@ -1,11 +1,11 @@
 ---
 title: History
-description: The commit list and its scope, the commit details, the diff of a commit, copying a hash or message, and the commit graph with its stacks.
+description: The commit list and its scope, the commit details, the diff of a commit, copying a hash or message, and the commit graph.
 status: partial
 order: 30
 ---
 
-The History page shows the commits of the current branch, its stack or every reference, with a graph that draws how they connect. Select a commit to see what it changed, then open one of its files to read the diff. The page follows the repository: a commit made outside GitMaster appears at the top of the list while the page is open.
+The History page shows the commits of the current branch or of every reference, with a graph that draws how they connect. Select a commit to see what it changed, then open one of its files to read the diff. The page follows the repository: a commit made outside GitMaster appears at the top of the list while the page is open.
 
 ## Open the history
 
@@ -134,31 +134,10 @@ The scope pill in the history header chooses which commits the list shows. Click
 | Scope | The list shows |
 |---|---|
 | **Current branch** | The commits of HEAD. |
-| **Current stack** | The commits of every branch in the stack of HEAD, plus the default branch. Preview, see the note below. |
 | **All refs** | The commits of every local branch, remote branch and tag, plus HEAD. |
 | **One ref** | The commits of one branch. On the History page, click a branch in the sidebar to show only that branch. |
 
-> **Note.** **Current stack**, its chip and the stack marks in the graph are part of the Stacks preview feature. They are hidden in the release build. Start GitMaster with `GITMASTER_ENABLE_STACKS=1` to turn them on. See [Stacks and restack](stacks.md).
-
-When the checked-out branch is in a stack, the list opens on **Current stack**, shown by the chip **Scope: current stack**. Otherwise it opens on **Current branch**, and **Current stack** is disabled with the reason. The choice lasts while the window is open. A left click on a branch in the sidebar shows that branch's commits, and does not check it out. To check the branch out, use its menu and choose **Checkout Branch**. See [Branches](branches.md#switch-to-another-branch).
-
-The default branch is the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists.
-
-## Stacks in the graph
-
-> **Note.** Stacks in the graph are part of the Stacks preview feature. Start GitMaster with `GITMASTER_ENABLE_STACKS=1` to see them. See [Stacks and restack](stacks.md).
-
-The graph reads the stack metadata, never the branch names, to draw stacks:
-
-- Each commit belongs to the branch whose recorded range contains it: from the commit the branch was based on to the branch tip. The node of a commit takes the color of the branch that owns it. A commit that no stack branch owns keeps the color of its lane.
-- When a branch is behind its parent, because the parent has commits the branch does not have, the edge from the branch's first commit is dashed and amber down to the commit it was based on, or down to where it meets the line of its parent, which is drawn solid from there. The tip of the branch shows the badge **N commits behind parent**. A branch with no commits of its own shows only the badge.
-- The dashed edge and the badge carry the state, so color is never the only signal.
-
-## Commits and Stacks modes
-
-> **Planned.** The **Commits | Stacks** switch is not available yet.
-
-The **Commits | Stacks** switch changes the graph: **Commits** shows the commits, and **Stacks** shows one node per branch, with its commits folded under it.
+The list opens on **Current branch**. The choice lasts while the window is open. A left click on a branch in the sidebar shows that branch's commits, and does not check it out. To check the branch out, use its menu and choose **Checkout Branch**. See [Branches](branches.md#switch-to-another-branch).
 
 ## Search by content
 

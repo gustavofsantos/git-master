@@ -157,9 +157,9 @@ mod tests {
 
     #[test]
     fn reads_the_preview_feature() {
-        let page = PAGE.replace("order: 40\n", "order: 40\npreview: stacks\n");
+        let page = PAGE.replace("order: 40\n", "order: 40\npreview: conflict-resolver\n");
         let (front, _, _) = split(&page).unwrap();
-        assert_eq!(front.preview.as_deref(), Some("stacks"));
+        assert_eq!(front.preview.as_deref(), Some("conflict-resolver"));
         let (plain, _, _) = split(PAGE).unwrap();
         assert_eq!(plain.preview, None);
     }
@@ -169,7 +169,7 @@ mod tests {
         let page = PAGE.replace("order: 40\n", "order: 40\npreview: bogus\n");
         let message = split(&page).unwrap_err().message;
         assert!(message.contains("`preview` is `bogus`"), "{message}");
-        assert!(message.contains("stacks, conflict-resolver"), "{message}");
+        assert!(message.contains("conflict-resolver"), "{message}");
     }
 
     #[test]

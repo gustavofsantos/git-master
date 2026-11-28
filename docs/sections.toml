@@ -16,16 +16,6 @@ title = "User guide"
 order = 30
 
 [[section]]
-dir = "workflows"
-title = "Workflows"
-order = 40
-
-[[section]]
-dir = "agents"
-title = "AI agents"
-order = 50
-
-[[section]]
 dir = "reference"
 title = "Reference"
 order = 60

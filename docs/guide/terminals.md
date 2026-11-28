@@ -1,13 +1,13 @@
 ---
 title: Terminals
-description: Run a shell, a command or a coding agent in a terminal inside the app, started at the repository root or in any worktree.
+description: Run a shell or a command in a terminal inside the app, started at the repository root or in any worktree.
 status: planned
 order: 110
 ---
 
 > **Planned.** Terminals are not available in the app yet.
 
-A terminal is a shell that runs inside GitMaster, next to the diff and the history. Use it to run a command quickly, to run the tests, or to start a coding agent such as Claude Code without leaving the window. The **Terminal** section of the sidebar lists your terminals.
+A terminal is a shell that runs inside GitMaster, next to the diff and the history. Use it to run a command quickly or to run the tests without leaving the window. The **Terminal** section of the sidebar lists your terminals.
 
 GitMaster runs a terminal the way any terminal emulator does. It starts your shell and shows what the shell prints. It never types into a terminal, and it never presses Enter for you.
 
@@ -40,12 +40,6 @@ The terminal behaves like a regular terminal emulator:
 
 While a terminal has focus it receives every key, except the few shortcuts that belong to the app. The palette lists them.
 
-## Run a coding agent
-
-Start a terminal and type the command of your agent, for example `claude`. The agent is a normal program in the terminal. GitMaster does not read its output and does not show an "agent state" on the row.
-
-> **Note.** An agent that you run in a terminal is not recorded as a thread unless it is set up as described in [Agent integration](../agents/agent-integration.md). A terminal is a place to run a program, not a way for the app to observe it.
-
 ## Close a terminal
 
 Click **×** on a row, or run **Close Terminal** from the palette. GitMaster ends the terminal's process group: first it asks the programs to stop, then, after a short grace period, it kills the ones that remain.
@@ -57,6 +51,6 @@ Terminals live as long as the app. When you quit with terminals that still run a
 ## Safety and limits
 
 - A terminal does not write anything into the repository. Its state is not saved to the repository, to `.git/` or to the configuration.
-- A terminal has the same permissions as you. The app does not sandbox it, and [approvals](../concepts/trust-and-safety.md) do not apply to what you or your agent run there.
+- A terminal has the same permissions as you. The app does not sandbox it.
 - A terminal's output stays in memory, up to a fixed number of scrollback lines.
 - Terminals run on Linux and macOS.

@@ -611,7 +611,6 @@ mod tests {
 
     #[test]
     fn preview_variable_is_the_feature_id_in_capitals() {
-        assert_eq!(preview_variable("stacks"), "GITMASTER_ENABLE_STACKS");
         assert_eq!(
             preview_variable("conflict-resolver"),
             "GITMASTER_ENABLE_CONFLICT_RESOLVER"

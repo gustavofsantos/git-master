@@ -82,7 +82,6 @@ You can also right-click the file, or select it and press `Shift+F10`, and choos
 | **Discard All Changes** | Throws away the staged and the unstaged changes of the file. |
 | **View File** | Opens the file in the read-only viewer of the [Code navigation](code-navigation.md) page. |
 | **Move File to Branch…** and **Move File to Worktree…** | Move the file's changes to another branch or worktree. See [Move a file to a branch or a worktree](#move-a-file-to-a-branch-or-a-worktree). |
-| **Show Threads for File** | Lists the agent threads that edited the file. |
 | **Copy File Path** | Copies the path of the file. |
 | **Reveal in File Manager** | Shows the file in your file manager. |
 
@@ -103,12 +102,6 @@ The first line of the message is the subject. A character counter shows the leng
 3. Click **Commit on <branch>**, for example **Commit on main**, or press `Ctrl+Enter` (`⌘↵` on macOS) in the message box.
 
 Git's own hooks run during the commit, such as `pre-commit`. If a hook stops the commit, its output appears as the error of the commit. The same output is recorded in the Git commands panel, described below.
-
-### Commit message suggestions
-
-If a workflow on the `transform.commit_message` phase is loaded, the composer shows a **Suggest message** button. The workflow runs when you click it. It also runs by itself when the message box is empty, has focus, and something is staged. Staging a change alone does not start it, because a workflow may call a paid tool.
-
-A suggestion never overwrites the text you typed. It appears above the message box, with **Replace** to take it and **Discard** to keep your text. See the [workflows overview](../workflows/overview.md).
 
 ## Automatic refresh
 
@@ -211,14 +204,6 @@ The move is recorded in the [Git commands panel](#git-commands-panel).
 ### Requirements
 
 Moving a file needs Git 2.38 or newer. With an older Git, the drop is refused and the reason reads **Requires Git 2.38 or newer**. The rest of the app does not need 2.38.
-
-## Reviewed marker
-
-A reviewed mark is a reminder that you read a file's changes. It is independent of staging: marking a file as reviewed does not stage it, and staging does not mark it. The mark clears by itself when the change in the file changes. It is a reminder, never an approval.
-
-Set it with the **Viewed** box of the file on the **Review** page. A viewed file folds to its header in the page's diff. The **Changes** card of the page counts the files viewed.
-
-> **Planned.** The marks are kept while the window is open; they are not kept after you close it, and the Changes list does not show them yet.
 
 ## Generated files and lockfiles
 

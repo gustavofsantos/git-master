@@ -1,11 +1,11 @@
 ---
 title: Workspaces
-description: Group branches of several repositories into one workspace, a Git repository whose submodules are worktrees of your own clones, to change and test them together with an agent.
+description: Group branches of several repositories into one workspace, a Git repository whose submodules are worktrees of your own clones, to change and test them together.
 status: partial
 order: 55
 ---
 
-A workspace brings branches of several repositories together in one folder, so you can change them and test them as one system. Use one when a change touches more than one service: each service has its branch, and the workspace holds them side by side, for you and for your agent.
+A workspace brings branches of several repositories together in one folder, so you can change them and test them as one system. Use one when a change touches more than one service: each service has its branch, and the workspace holds them side by side.
 
 A workspace is a Git repository of its own. Each repository in it is a submodule, and each submodule is a [worktree](worktrees.md) of the clone you already have. Nothing is cloned again: a workspace shares the `.git` folder of each of your clones, so it costs little more disk than the files it checks out, and a commit made in a workspace is on the branch in your clone at once.
 
@@ -26,12 +26,6 @@ A workspace is a Git repository of its own. Each repository in it is a submodule
 | A member | One repository of the workspace. Its folder is a linked worktree of your clone, registered in the workspace repository as a submodule. A member is either **on a branch**, which you change in the workspace, or **following** a branch of a remote, such as `origin/main`, which it keeps up with and does not change. |
 
 The workspace repository is yours to write in. Your service repositories are not touched: GitMaster writes nothing into their working trees, and adds nothing to them but the worktree records Git keeps in their `.git` folder.
-
-## Memories and contexts in a workspace
-
-A workspace keeps the knowledge you already have. When you open a workspace, an agent and you see the [memories](memories.md) of every [context](contexts.md) a member is bound to, of every context the workspace itself is bound to, and of every context above them. Nothing is copied: a memory you add to one of those contexts later appears in the workspace, and removing the workspace removes none of them. Each memory shows its context, and a context a member is bound to names that member.
-
-The workspace keeps its own [threads](threads.md). A new memory you write or an agent proposes in the workspace goes to the context you name. When the workspace and its members are bound to one context in all, that context is the default; when they are bound to none, the memory goes to the context of the workspace, which GitMaster creates for it as for a repository. Binding a context from a workspace window binds the workspace repository, not its members.
 
 ## The Workspaces section
 
@@ -134,7 +128,7 @@ When you need to change the repository a member follows, start a branch in it. T
 
 > **Planned.** The app has no **Start Branch Here** command yet. Use `gitmaster workspace start-branch` (see [Command line](../reference/cli.md#change-what-a-member-follows)).
 
-- Files you or an agent changed in the member stay changed, on the new branch.
+- Files you changed in the member stay changed, on the new branch.
 - The branch name must be free in that repository: a branch that exists already is refused, and so is a branch checked out in another worktree.
 - The other workspaces that follow the same remote branch are not affected.
 - The workspace repository commits the change of `.gitmodules`.
@@ -168,19 +162,9 @@ Nothing else happens: no merge commit, no rebase, no stash, no push, and no comb
 | **skipped: missing** | The member's folder is gone. |
 | **failed** | Git failed, for example when a remote cannot be reached. Git's message is shown. |
 
-Running it again right away answers **up to date** for every member that moved, and the same skip for every member that did not, so it is safe to run as often as you like, before you start an agent or after you come back to a workspace.
+Running it again right away answers **up to date** for every member that moved, and the same skip for every member that did not, so it is safe to run as often as you like, before you start work or after you come back to a workspace.
 
 > **Planned.** The app has no **Update Workspace** command yet. Use `gitmaster workspace update` (see [Command line](../reference/cli.md#update-a-workspace)) or the [terminal companion](terminal-companion.md#the-command-list).
-
-## Run an agent in a workspace
-
-Start the agent in the folder of the workspace, for example in a [terminal](terminals.md) of the workspace window. The agent sees every member and can change them all.
-
-With the [agent integration](../agents/agent-integration.md) installed, the session is recorded as a [thread](threads.md) of the workspace. The thread is stored once, in the workspace repository, and each edit and each commit in it names the member it was made in. See [Threads in a workspace](threads.md#threads-in-a-workspace). The [MCP tools](../reference/mcp-tools.md#tools-in-a-workspace) take the member a call is about by its path, such as `billing/src/main.rs`.
-
-The [local review](../agents/local-review.md) loop covers the members too: comment on a line of a member's file in the **Code** page, and GitMaster measures the agent's change to it as for any file.
-
-The local environment the agent sets up, such as containers that run the services, is the agent's and yours: GitMaster does not start or stop it. Its files belong in the workspace repository, so they are versioned with the combination they run.
 
 ## Remove a workspace
 

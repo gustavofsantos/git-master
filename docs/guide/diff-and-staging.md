@@ -14,7 +14,7 @@ The **Staged | Unstaged** selector in the diff header chooses the side you look 
 - **Staged** shows the changes already staged for the next commit.
 - **Unstaged** shows the changes you have not staged yet.
 
-The header is one row. It shows the file path, then the totals, such as `+5 −1 · 2 chunks`. On the right it has the comment button, the **Staged | Unstaged** selector and the **Unified | Split** selector.
+The header is one row. It shows the file path, then the totals, such as `+5 −1 · 2 chunks`. On the right it has the **Staged | Unstaged** selector and the **Unified | Split** selector.
 
 ## Stage and unstage chunks
 

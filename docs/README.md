@@ -21,9 +21,7 @@ The docs therefore never contain history, dates, slice names (`WF3`, `N4`), deci
 | `getting-started/` | Install, first run |
 | `concepts/` | Principles, trust model |
 | `guide/` | One page per area of the app |
-| `workflows/` | Automating GitMaster with scripts |
-| `agents/` | MCP server and the local review loop |
-| `reference/` | Keyboard shortcuts, configuration, CLI, workflow API, MCP tools |
+| `reference/` | Keyboard shortcuts, configuration, command line |
 
 `index.md` is the landing page. `sections.toml` gives the title and order of each directory.
 
@@ -46,7 +44,7 @@ order: 10
 | `description` | One sentence, used for search and link previews. |
 | `status` | `implemented`, `partial` or `planned` (see below). |
 | `order` | Integer. Pages in a directory sort by `order`, then by title. |
-| `preview` | Optional. The id of the preview feature the page describes (`stacks`, `conflict-resolver`). The site marks the page Preview and names the variable that turns the feature on, `GITMASTER_ENABLE_<ID>`. |
+| `preview` | Optional. The id of the preview feature the page describes (`conflict-resolver`). The site marks the page Preview and names the variable that turns the feature on, `GITMASTER_ENABLE_<ID>`. |
 
 Body rules:
 
@@ -54,7 +52,7 @@ Body rules:
 - Address the reader as "you". Short sentences, imperative for steps ("Open the palette").
 - Write UI labels exactly as the app shows them, in **bold**: **Stage Chunk**.
 - Keyboard shortcuts in code style: `Ctrl+K`. When the macOS key differs, add it once in parentheses: `Ctrl+K` (`⌘K` on macOS). The reference page [`reference/keyboard-shortcuts.md`](reference/keyboard-shortcuts.md) is the full table.
-- Links to other pages are relative and keep the `.md` extension: `[Stacks](stacks.md)`, `[Workflow API](../reference/workflow-api.md)`.
+- Links to other pages are relative and keep the `.md` extension: `[Worktrees](worktrees.md)`, `[CLI](../reference/cli.md)`.
 - Every code block has a language tag (`lua`, `sh`, `ini`, `json`, `text`).
 - Callouts are blockquotes that start with a bold label: `> **Note.**`, `> **Warning.**`. Do not use other markup.
 - American English. No emoji. No marketing language.
@@ -63,7 +61,7 @@ Body rules:
 
 ## Preview features
 
-Some areas are still being finished. The release build hides them. Each preview area has its own variable, `GITMASTER_ENABLE_<ID>`: the id in capitals, with `-` as `_`. `1` turns the area on and `0` turns it off when the app starts. Unset keeps the default of the build: the `make` targets build the areas in and turn them on, and a release build leaves them off. A preview area is marked on its pages with `preview: <id>` in the front matter. The site adds a **Preview** badge and a note under the title that names the variable that turns the feature on, such as `GITMASTER_ENABLE_STACKS=1`, and the Availability page lists the preview pages in their own section. The status of the page still says what works, as for any other page. The ids are the ones the app lists; `docsite check` rejects any other value.
+Some areas are still being finished. The release build hides them. Each preview area has its own variable, `GITMASTER_ENABLE_<ID>`: the id in capitals, with `-` as `_`. `1` turns the area on and `0` turns it off when the app starts. Unset keeps the default of the build: the `make` targets build the areas in and turn them on, and a release build leaves them off. A preview area is marked on its pages with `preview: <id>` in the front matter. The site adds a **Preview** badge and a note under the title that names the variable that turns the feature on, such as `GITMASTER_ENABLE_CONFLICT_RESOLVER=1`, and the Availability page lists the preview pages in their own section. The status of the page still says what works, as for any other page. The ids are the ones the app lists; `docsite check` rejects any other value.
 
 ## Status markers
 
@@ -78,9 +76,9 @@ Some areas are still being finished. The release build hides them. Each preview 
 The `Planned` marker is a blockquote that starts with exactly `> **Planned.**` followed by one sentence saying what is missing. Put it directly under the heading it applies to. For a whole page, put it immediately after the front matter:
 
 ```markdown
-## Restack
+## Blame
 
-> **Planned.** Restack is not available in the app yet.
+> **Planned.** Blame is not available in the app yet.
 ```
 
 In a table, mark a row with `Planned` in a status column instead of a blockquote.

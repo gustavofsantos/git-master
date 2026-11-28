@@ -1,11 +1,11 @@
 ---
 title: Command line
-description: The gitmaster command, the arguments it accepts, the terminal companion, the subcommands that list and create worktrees and workspaces, and the ones that check and test workflow scripts.
-status: partial
+description: The gitmaster command, the arguments it accepts, the terminal companion, and the subcommands that list and create worktrees and workspaces.
+status: implemented
 order: 30
 ---
 
-The `gitmaster` command opens the app. The worktree, workspace, workflow, thread and agent subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, and `gitmaster workspace create`, `add`, `remove-member` and `remove`, change a repository. The section Open a repository covers the arguments the app accepts. `gitmaster mcp` is the MCP server your agent starts. `gitmaster tui` runs GitMaster in the terminal until you quit it.
+The `gitmaster` command opens the app. The worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, and `gitmaster workspace create`, `add`, `remove-member` and `remove`, change a repository. The section Open a repository covers the arguments the app accepts. `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ## Open a repository
 
@@ -20,7 +20,7 @@ gitmaster --version       # print the version and exit
 - With no argument, the app opens the repository that contains the current directory. Outside a repository, it opens the most recent repository that still exists.
 - With a path, the app opens the repository at that path. A relative path is resolved from the current directory.
 - `--version` prints `gitmaster` followed by the version number, then exits. When a preview feature is on, it also prints a `preview features:` line. See [Preview features](configuration.md#preview-features).
-- Any other single argument is taken as a path, so `--help` is not a help option. The words `worktree`, `workspace`, `workflow` and `tui` are the subcommands below; to open a folder with one of those names, write `./worktree`, `./workspace`, `./workflow` or `./tui`.
+- Any other single argument is taken as a path, so `--help` is not a help option. The words `worktree`, `workspace` and `tui` are the subcommands below; to open a folder with one of those names, write `./worktree`, `./workspace` or `./tui`.
 - Two or more arguments print `usage: gitmaster [PATH]` to the standard error and exit with status `2`.
 
 The theme is chosen with the `GITMASTER_THEME` environment variable, as described in [Configuration](configuration.md). Installation puts the command on your `PATH`, as described in [Installation](../getting-started/installation.md).
@@ -292,131 +292,6 @@ A member whose folder is gone prints `(missing)` as its branch, and the command 
 gitmaster tui [PATH]
 ```
 
-Runs GitMaster in the terminal, for reading, staging, committing and commenting on the changes next to a coding agent, and for fetching, pulling and pushing the branch. With no path it works on the repository that contains the current directory; a path is resolved as for the app. It opens no window and needs no display. It runs until you press `q`, then restores the terminal. See [Terminal companion](../guide/terminal-companion.md).
+Runs GitMaster in the terminal, for reading, staging and committing changes, and for fetching, pulling and pushing the branch. With no path it works on the repository that contains the current directory; a path is resolved as for the app. It opens no window and needs no display. It runs until you press `q`, then restores the terminal. See [Terminal companion](../guide/terminal-companion.md).
 
 The exit status is `0` after you quit, `1` when the repository cannot be opened or the terminal cannot be used (standard input or output is not a terminal), and `2` for a wrong command line.
-
-## MCP server
-
-```sh
-gitmaster mcp [--repo <path>]
-```
-
-Runs an MCP server on the standard input and output, for an MCP client to start. It works on the repository that contains the current directory, or on the one at `--repo`. When the current directory is not in a repository and `CLAUDE_PROJECT_DIR` is set, as Claude Code sets it, it uses that directory instead. It exits when the client closes the input. It does not need the app to be open, opens no socket and keeps no state outside the repository's `.git/gitmaster/` directory. See [MCP server](../agents/mcp-server.md).
-
-The exit status is `0` after a normal end, `1` when the repository cannot be opened, and `2` for a wrong command line.
-
-## Check a workflow
-
-```sh
-gitmaster workflow check <file> [--json]
-```
-
-Compiles the script in the same sandbox the app uses, and checks that it is a module with `execute`, that `M.meta` is valid, and that the trigger and the inputs are. Each problem is printed on its own line as `file:line: message`, and a file with no problem prints `file: ok`. The messages name the valid choices, such as the valid triggers, so you can correct the file from them. A problem with no single line prints as `file: message`.
-
-`--json` prints one object instead: `{"file": "...", "ok": false, "problems": [{"line": 4, "message": "..."}]}`.
-
-The exit status is `0` when the file has no problem, `1` when it has one, and `2` for a wrong command line.
-
-## Check and render an extension
-
-```sh
-gitmaster extension check <file> [--json]
-gitmaster extension render <file> --slot <slot> [--commit <rev>] [--repo <path>] [--json] [--allow-exec]
-```
-
-`check` compiles the extension in the same sandbox the app uses and checks `M.meta` and `M.slots`, with the same output and exit status as [Check a workflow](#check-a-workflow).
-
-`render` runs one slot function for real and prints the document it returns, drawn as the terminal companion draws it, or as JSON with `--json`. It is read-only, like every extension.
-
-- `--slot` names the slot, such as `commit`.
-- `--commit <rev>` is the commit given to the `commit` slot; the default is `HEAD`.
-- `--repo <path>` names the repository. Without it, the repository that contains the current directory is used.
-- `ctx.exec` and `ctx.http.get` run only when the current text of the file is reviewed in the app, or with `--allow-exec`, which you type yourself. Without either, they fail with a message that says so.
-
-The exit status is `0` when the function returned a document or `nil`, `1` when it failed or the file has a problem, and `2` for a wrong command line.
-
-## Dry run a workflow
-
-> **Planned.** In a dry run, `ctx.stack.tree` and `ctx.stack.stale` return an empty list instead of the real stacks.
-
-```sh
-gitmaster workflow dry-run <file> [--input k=v] [--repo <path>]
-```
-
-Runs the script and prints the list of calls it makes, one numbered line each, with its resolved arguments and what kind of call it is: `read`, `propose`, `applies`, `asks` or `waits`.
-
-- `--input k=v` sets the value of an input, by name. Give every input the script declares, and no other.
-- `--repo <path>` names the repository that the run reads. Without it, the repository that contains the current directory is read, and outside a repository `input.repo` is empty.
-- Calls that propose or apply a change are recorded, and each returns a result of the same shape, so the script continues. Nothing is applied.
-- `ctx.exec` never runs a program in a dry run.
-- `ctx.approve` is answered as if you approved.
-- Anything that follows a simulated result is an estimate, and the line says so.
-
-The last line says how the run ended: `returned: <value>`, `ended: blocked: <reason>`, `ended: failed: <reason>` or `ended: cancelled`. The exit status is `0` when the run returned or was blocked, `1` when it failed or the file has a problem, and `2` for a wrong command line.
-
-## Test a workflow
-
-```sh
-gitmaster workflow test <file> [fixture]
-```
-
-Runs the script against a fake `ctx`. The fixture gives the answer to each call, in Lua. The command checks the sequence of calls the script makes and the value it returns, and reports every difference. See [Writing workflows with an AI agent](../workflows/ai-agents.md) for a suggested way to write a fixture.
-
-Without a `fixture` argument, the command reads `.tests/<file name without .lua>.lua` in the folder of the script. A folder whose name starts with a dot is not read as a workflow source, so fixtures never load as workflows.
-
-A fixture is a Lua file that returns a table:
-
-```lua
-return {
-  input = { inputs = { ticket = "ABC-1" } },
-  calls = {
-    { fn = "exec", reply = { text = "feat/abc-1", exit_code = 0 } },
-    { fn = "approve", reply = true },
-    { fn = "branch.create", args = { name = "ABC-1", checkout = true } },
-  },
-}
-```
-
-| Field | Meaning |
-|---|---|
-| `input` | The `input` the script receives: `inputs`, `trigger` and `repo`. Each defaults to an empty table. |
-| `calls` | Every call the script must make, in order, including `now` and `random`. Each entry has `fn`, the name without `ctx.`. It may have `args`, which the call's arguments must equal; `reply`, the value the call returns; and `outcome` with an optional `message`, which makes the call end with that outcome. |
-| `returns` | The value `M.execute` must return. It is checked only when the field is present. |
-| `returns_nothing` | `true` when `M.execute` must return nothing. |
-| `ends` | How the run ends: `done` (the default), `blocked`, `failed` or `cancelled`. With `reason` for the text of a block or a failure. |
-
-A passing test prints `file: ok (3 calls)` and exits `0`. Each difference prints on its own line, such as `call 2: expected ctx.approve, got ctx.branch.create` or `missing calls: the script stopped after 2 of 3`, and the exit status is `1`. A missing or malformed fixture exits `2`.
-
-For the calls the script can make, see [Workflow API](workflow-api.md).
-
-## Capture a thread event
-
-```sh
-gitmaster thread hook --harness claude-code
-```
-
-`--harness` names the agent that sent the event. The plugin's hooks set it; an id this version does not know is logged and the event is dropped.
-
-The [agent integration](../agents/agent-integration.md) runs this command from the agent's hooks. You do not run it yourself. It reads one JSON event from the standard input, redacts it, stores it in the thread database of the repository named in the event, and exits. It starts no resident process and opens no window.
-
-The command always exits with status `0`, even when it cannot store the event, so a failure never reaches the agent. It prints nothing, except for `--harness cursor`: Cursor reads a hook's output as JSON, so the command prints `{}`, an answer that allows the action and asks for nothing. A problem is written to `.git/gitmaster/threads.log`. An event that cannot be written at once is kept redacted in `.git/gitmaster/threads-spool/` and stored later.
-
-## Test a redaction pattern
-
-```sh
-gitmaster thread redact-test [--text <text>]
-```
-
-Reads a sample from the standard input, or from `--text`, applies the `gitmaster-redact` patterns and the other `gitmaster.threads.*` keys that apply in the current directory and prints the result, with a line per match naming the pattern. Nothing is stored. The exit status is `0` when the patterns are valid, `1` when a pattern is not valid (the problem is printed as `pattern <name>: message`), and `2` for a wrong command line.
-
-## List the agents
-
-```sh
-gitmaster harness list
-```
-
-Prints the id and the name of each agent this version knows, one per line. The agent integration is installed with the agent's own plugin commands, not with GitMaster. See [Agent integration](../agents/agent-integration.md).
-
-`harness` takes no other subcommand. Any other word exits with status `2`.
-

@@ -56,7 +56,7 @@ The same rule applies to the keyboard shortcut and to the menu item for the acti
 
 ## Actions for the selection
 
-When you select a file, a commit, a thread or another item, the top bar shows up to three of its actions. See [Top bar](../getting-started/first-steps.md#top-bar). The **⋯** button opens the command palette with only the actions of that selection, under the title **Actions for** followed by the name of the item. The button shows the palette shortcut, `Ctrl+K` (`⌘K` on macOS). The actions are the ones of the item's context menu, in the same order. The palette lists only these actions, without a section header, and its input reads **Filter actions**.
+When you select a file, a commit or another item, the top bar shows up to three of its actions. See [Top bar](../getting-started/first-steps.md#top-bar). The **⋯** button opens the command palette with only the actions of that selection, under the title **Actions for** followed by the name of the item. The button shows the palette shortcut, `Ctrl+K` (`⌘K` on macOS). The actions are the ones of the item's context menu, in the same order. The palette lists only these actions, without a section header, and its input reads **Filter actions**.
 
 ## Context menus
 
@@ -78,11 +78,9 @@ The rules are the same for every menu:
 
 > **Planned.** The branch menu cannot be opened from the keyboard yet, and **Rename Branch** is not available yet.
 
-The branch menu lists, in groups: **Checkout Branch**; **New Branch…** and **New Child Branch**, then **Create Worktree**; **Set Parent…**, **Remove From Stack** and **Reparent to Grandparent**; **Restack This Stack**; **Push With Lease**; **Copy Branch Name**; then **Rename Branch** and **Delete Branch**. **Delete Branch** is in red.
+The branch menu lists, in groups: **Checkout Branch**; **New Branch…**, then **Create Worktree**; **Push With Lease**; **Copy Branch Name**; then **Rename Branch** and **Delete Branch**. **Delete Branch** is in red.
 
-> **Note.** The stack items, **Set Parent…**, **Remove From Stack**, **Reparent to Grandparent** and **Restack This Stack**, are a preview feature. See [Stacks](stacks.md).
-
-For a branch that is checked out in a linked worktree, the menu shows the worktree actions instead: **Switch to Worktree**, **Open in New Window**, **Reveal Worktree in File Manager**, **Copy Worktree Path**, the branch actions for stacks, and **Remove Worktree** in red. See [Worktrees](worktrees.md).
+For a branch that is checked out in a linked worktree, the menu shows the worktree actions instead: **Switch to Worktree**, **Open in New Window**, **Reveal Worktree in File Manager**, **Copy Worktree Path** and **Remove Worktree** in red. See [Worktrees](worktrees.md).
 
 ### File menu
 
@@ -90,7 +88,7 @@ The file menu lists, in groups:
 
 1. **Stage File** or **Unstage File**, whichever applies.
 2. **Discard Changes** and **Discard All Changes**, both in red. Each asks first. See [Discard changes](working-copy.md#discard-changes).
-3. **View File**, **Move File to Branch…**, **Move File to Worktree…** and **Show Threads for File**.
+3. **View File**, **Move File to Branch…** and **Move File to Worktree…**.
 4. **Copy File Path** and **Reveal in File Manager**.
 
 For a conflicted file, **Resolve Conflict** comes first.

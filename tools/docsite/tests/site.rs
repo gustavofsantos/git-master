@@ -126,10 +126,10 @@ fn a_preview_page_shows_the_badge_and_how_to_turn_it_on() {
     let output = docsite(&args);
     assert!(output.status.success(), "{}", text(&output.stderr));
 
-    let page = std::fs::read_to_string(site.join("guide/stacks.html")).unwrap();
+    let page = std::fs::read_to_string(site.join("guide/conflicts.html")).unwrap();
     assert!(page.contains("badge preview"), "Preview badge missing");
     assert!(
-        page.contains("GITMASTER_ENABLE_STACKS=1"),
+        page.contains("GITMASTER_ENABLE_CONFLICT_RESOLVER=1"),
         "turn-on note missing"
     );
     let plain = std::fs::read_to_string(site.join("guide/history.html")).unwrap();
@@ -143,7 +143,7 @@ fn a_preview_page_shows_the_badge_and_how_to_turn_it_on() {
     assert!(availability.contains("GITMASTER_ENABLE_CONFLICT_RESOLVER=1"));
 
     let status = docsite(&["status", "--docs", docs.to_str().unwrap()]);
-    assert!(text(&status.stdout).contains("preview: stacks"));
+    assert!(text(&status.stdout).contains("preview: conflict-resolver"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 ---
 title: Resolving conflicts
-description: The three-pane conflict resolver, role-labeled sides, per-hunk actions, recorded resolutions, script suggestions and the record of who resolved each hunk.
+description: The three-pane conflict resolver, role-labeled sides, per-hunk actions, recorded resolutions and the record of who resolved each hunk.
 status: partial
 order: 90
 preview: conflict-resolver
@@ -55,10 +55,6 @@ In the Working Copy, right-click a conflicted file and choose **Resolve Conflict
 
 Each conflict has its own choices. You can mix them, and you can edit the Result pane directly for any conflict that needs different text.
 
-## Resolve in a restack
-
-When a restack holds a branch back on a conflict, choose **Resolve conflict** in the restack dialog. Restack is part of the Stacks preview feature, which you turn on with `GITMASTER_ENABLE_STACKS=1`. The resolver opens on the commit being replayed, in a private worktree, so your working copy is not touched. The sides are labeled **new parent**, the branch the commit is replayed onto, and **commit being replayed**. The header names the branch and the commit, and lists each conflicted file: resolve and **Apply** each one. Then choose **Continue restack** to go back to the plan, where the commit shows as **Resolved**. **Cancel** goes back to the plan without the resolution. See [Stacks and restack](stacks.md).
-
 ## Recorded resolutions
 
 Git's rerere records how you resolved a conflict, and reapplies that resolution when the same conflict appears again. GitMaster uses rerere on each Git command it runs for the resolver. It does not change the repository's rerere setting.
@@ -67,18 +63,6 @@ When Git has a recorded resolution for the file, the resolver shows the banner *
 
 - **Review** loads the recorded text into the Result pane, in place of the text it held. You can then edit it, and Apply writes it as usual.
 - **Forget** removes the recorded resolution and restores the conflict markers, so the conflict is open again. The resolver reads the file once more.
-
-## Script suggestions
-
-A workflow using the `transform.conflict_hunk` trigger can suggest a resolution for a hunk. The suggestion appears as a third option, labeled **Script suggestion**, next to **Left**, **Right** and **Both**. GitMaster never applies a script suggestion by itself. You choose it, or you choose another option.
-
-- The workflows run when the resolver opens a file, once for each conflict, in the background. A suggestion appears on its hunk card when it is ready, so you can start resolving at once.
-- The card names the workflow that made the suggestion. The text came from a script, which may have asked a program such as an LLM, so read it before you choose it.
-- When several workflows apply, they run in sequence by file name, and each one sees the suggestion of the one before, as other transforms do.
-- A workflow you have not reviewed does not run. A notice asks you to review it, then reopen the file.
-- Editing the result pane does not discard a suggestion: it stays on the card until you choose another option or close the file.
-
-An agent can propose a resolution in the same way, through MCP. See the [MCP server](../agents/mcp-server.md) page. For how workflows run their triggers, see [Triggers and phases](../workflows/triggers-and-phases.md).
 
 ## Who resolved each hunk
 

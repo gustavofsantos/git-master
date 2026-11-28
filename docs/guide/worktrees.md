@@ -124,7 +124,6 @@ When a branch is checked out in a linked worktree, its branch menu offers worktr
 - **Reveal Worktree in File Manager**
 - **Copy Worktree Path**
 - **New Branch…**
-- **New Child Branch**, **Set Parent…**, **Remove From Stack**, **Reparent to Grandparent** and **Restack This Stack**, in the Stacks preview feature (see [Stacks and restack](stacks.md))
 - **Remove Worktree**, in red
 
 **Checkout Branch**, **Rename Branch**, **Delete Branch**, **Push With Lease** and **Create Worktree** are not in this menu, because the branch already has a worktree. The main checkout keeps the normal branch menu.
@@ -136,10 +135,6 @@ When a branch is checked out in a linked worktree, its branch menu offers worktr
 ## Open in a terminal
 
 > **Planned.** **Open in Terminal** is not available yet.
-
-## Worktrees and agents
-
-> **Planned.** A tag in the Worktrees section that marks the worktrees an agent uses is not available yet.
 
 ## Worktree actions in the command palette
 

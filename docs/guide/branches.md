@@ -24,9 +24,9 @@ The sidebar starts at 240 px. Its width is not kept between runs.
 
 ## Fold the sections
 
-The sidebar has four sections: **STACK**, **BRANCHES · <repo name>**, **WORKTREES** and **WORKSPACES**. Click a section's header to fold it, and click it again to open it. A caret before the title shows the state: it points down when the section is open and to the right when it is folded. A folded section shows its header only, so the sections you do not need leave room for the others. The **+** at the end of the BRANCHES and WORKTREES headers still works while the section is folded.
+The sidebar has three sections: **BRANCHES · <repo name>**, **WORKTREES** and **WORKSPACES**. Click a section's header to fold it, and click it again to open it. A caret before the title shows the state: it points down when the section is open and to the right when it is folded. A folded section shows its header only, so the sections you do not need leave room for the others. The **+** at the end of the BRANCHES and WORKTREES headers still works while the section is folded.
 
-The **STACK** section is open when the window starts, and it appears only with the stacks preview feature. **BRANCHES**, **WORKTREES** and **WORKSPACES** are folded when the window starts. Which sections are folded is not kept between runs.
+**BRANCHES**, **WORKTREES** and **WORKSPACES** are folded when the window starts. Which sections are folded is not kept between runs.
 
 ## Search the branches
 
@@ -137,7 +137,6 @@ Right-click a branch in the sidebar to open its menu. The items appear in this o
 | **Checkout Branch** | Checks out the branch. |
 | **New Branch…** | Opens the New Branch dialog, with this branch as the start point. |
 | **Create Worktree** | Opens the Create Worktree dialog with this branch. See [Worktrees](worktrees.md). |
-| **New Child Branch**, **Set Parent…**, **Remove From Stack**, **Reparent to Grandparent**, **Restack This Stack** | Stack actions, described in [Stack actions](#stack-actions). |
 | **Push With Lease** | Pushes the branch with lease. It works for the checked-out branch only. |
 | **Copy Branch Name** | Copies the name of the branch. |
 | **Rename Branch** | Listed, disabled. See [Rename a branch](#rename-a-branch). |
@@ -147,37 +146,13 @@ A disabled item shows its reason in place of its shortcut. Items that delete wor
 
 A branch that is checked out in a linked worktree has a different menu, for working with that worktree. See [Worktrees](worktrees.md#branch-menu-for-a-worktree-branch).
 
-## Stack actions
-
-Stacks are a preview feature. They are hidden in the release build. Start GitMaster with `GITMASTER_ENABLE_STACKS=1` to turn them on. See [Stacks and restack](stacks.md).
-
-The branch menu has these stack actions:
-
-- **New Child Branch** creates a branch whose parent is this branch.
-- **Set Parent…** picks another local branch as the parent.
-- **Remove From Stack** removes the parent of this branch.
-- **Reparent to Grandparent** is enabled when the parent is gone or merged.
-- **Restack This Stack** brings the branches of the stack up to date with their parents.
-
 ## Rename a branch
 
 > **Planned.** Rename Branch is not available yet. Its item is listed in the branch menu, disabled.
 
 ## The description of a branch
 
-A branch can have a description: what the branch is for. Git keeps it in the repository's `.git/config`, and `git branch --edit-description` writes it. Review workflows read it as the intent of the change; see [Review workflows and scorecards](../agents/reviewers.md).
-
-## The STACK section
-
-> **Note.** The **STACK** section is part of the Stacks preview feature. Without it, the sidebar shows only the **BRANCHES** section.
-
-The **STACK** section shows the stacks of the repository as trees of parents, each with its root branch at the top. A branch whose parent has moved shows an amber dot. A branch with commits beyond its parent shows their number, such as `↑3`. A parent that has branches to restack shows the number of branches, such as `restack 3`. A branch whose parent is gone or merged, or whose base has diverged, shows a tag. Remote branches are listed in the **BRANCHES** section only. For stacks, see [Stacks and restack](stacks.md).
-
-## Set a parent by dragging
-
-> **Note.** Dragging to set a parent is part of the Stacks preview feature.
-
-In the **STACK** section, drag a branch onto another branch row. The branch you drop it on becomes the parent of the dragged branch. A row that cannot be the parent is dimmed while you drag, and the status bar says why. For how a parent is set and what it changes, see [Stacks and restack](stacks.md).
+A branch can have a description: what the branch is for. Git keeps it in the repository's `.git/config`, and `git branch --edit-description` writes it.
 
 ## Move a file to a branch
 

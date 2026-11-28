@@ -42,7 +42,7 @@ impl Status {
 
 /// The ids a page may name in `preview:`. This mirrors `gm_schema::features::Feature::id`:
 /// docsite cannot depend on the app crates, so a new preview feature is added to both lists.
-pub const PREVIEW_FEATURES: &[&str] = &["stacks", "conflict-resolver"];
+pub const PREVIEW_FEATURES: &[&str] = &["conflict-resolver"];
 
 /// One directory of `docs/`, as listed in `sections.toml`.
 #[derive(Clone, Debug)]

@@ -73,7 +73,7 @@ The list is read again each time you open Quick Open or the **Code** page. New f
 
 ## The Code page
 
-Open the **Code** page from the sidebar, or choose **Show Code** in the command palette. The page has three tabs, **Files**, **Search** and **Health**. **Show Code** opens the **Files** tab, **Search Text…** opens the **Search** tab and **Show Code Health** opens the **Health** tab, described in [Code health](code-health.md).
+Open the **Code** page from the sidebar, or choose **Show Code** in the command palette. The page has two tabs, **Files** and **Search**. **Show Code** opens the **Files** tab and **Search Text…** opens the **Search** tab.
 
 ### Files tab
 
@@ -85,10 +85,6 @@ The **Files** tab has two panes: the folder tree on the left and the viewer on t
 - Folders are listed first, then files. Each group is sorted by name.
 - A folder whose only content is one other folder is shown as one row, such as `a/b/c`.
 - Click a file to show it in the viewer.
-
-### Heat dots
-
-A file among the hottest tenth of the repository has a heat dot after its name, and a folder shows the dot of the hottest file inside it. See [Code health](code-health.md#heat-in-the-folder-tree).
 
 ### File viewer
 
@@ -161,10 +157,6 @@ A file with a syntax error is still coloured as far as the parser can read it.
 > **Planned.** Keyboard navigation of the file tree is not available in the app yet.
 
 The file tree is navigated with the keyboard, not only with the mouse.
-
-### Health tab
-
-The **Health** tab ranks the files of the repository by how much they changed recently and shows the details of the selected file. See [Code health](code-health.md).
 
 ## View File
 
@@ -262,7 +254,3 @@ From the diff or the detail of a commit, choose **View file** to see that file a
 - It does not index symbols: there is no symbol search, file outline, go to definition or find usages. Use the **Search** page, with the **ab** switch (whole word) for a name.
 - It does not provide language-server features, such as semantic references or renaming.
 - It does not search Git LFS content, or the submodules of a submodule.
-
-## Comment on a range of lines
-
-Select lines in the viewer by clicking a line number, then Shift-clicking another line number. Then press **Ctrl+Shift+M**. The comment goes to the local review loop, anchored to that text; see [Local review](../agents/local-review.md#comment-on-code).
