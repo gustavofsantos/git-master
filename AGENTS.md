@@ -4,13 +4,14 @@ Native desktop app in Rust + GPUI, to be open sourced at go-live and sold as a p
 
 ## What it is
 
-GitMaster is a powerful Git client joined to the tools an engineer needs to work with code, built so that people who are accountable for their source code can use AI agents safely.
+GitMaster is a powerful Git client joined to the tools an engineer needs to work with code.
 
-It is **not a clone of any existing client**. Mature Git clients and IDE tooling are references: where they made a choice that works (branch sidebar, per-line staging, three-pane conflict resolution), we adopt the idea and do it well; then we go beyond. Do not copy another product's name, branding, artwork or wording. Naming open source projects and libraries is fine; do not reference paid or proprietary products (competing clients, IDEs, hosted services) in code, docs, UI or commits. The product rests on three pillars:
+It is **not a clone of any existing client**. Mature Git clients and IDE tooling are references: where they made a choice that works (branch sidebar, per-line staging, three-pane conflict resolution), we adopt the idea and do it well; then we go beyond. Do not copy another product's name, branding, artwork or wording. Naming open source projects and libraries is fine; do not reference paid or proprietary products (competing clients, IDEs, hosted services) in code, docs, UI or commits. The product rests on two pillars:
 
 1. **A Git client that is complete and fast.** Working Copy, history, branches, worktrees, conflicts, command palette. This is the base and has to be excellent on its own.
 2. **A workspace for working with code, not only commits.** Navigating the repository where you stand: file search, text search, a read-only viewer with syntax highlighting (no symbol index: D163). Local, so it should feel instant.
-3. **Agents under human accountability.** The agent proposes, the human approves, and what the agent did is observed, not self-reported. Exposed through MCP, workflows written as Lua scripts that run in a sandbox (they replace the hooks configured in `.gitconfig`, D75, D98), a local review loop. Branch stacking with restack is first class.
+
+The agent features (MCP, workflows, threads, memories, local review) and branch stacking were removed by D275 so the two pillars can be polished first; some will come back on other machinery, through new decisions. Their code is recoverable: `design/history.md` says where.
 
 Every feature should serve at least one pillar. If it serves none, question it before building it.
 
@@ -41,7 +42,8 @@ The full principles (determinism, human approves and agent proposes, Git is the 
 | Principles, trust model, non-goals | `docs/concepts/principles.md`, `docs/concepts/trust-and-safety.md` |
 | Why a choice was made; what is decided, proposed or open | `design/decisions.md` (D = decision, Q = open question) |
 | What to build next, what is done, known gaps | `design/roadmap.md` (orders the work; per-feature status is also in the `status` of each page in `docs/`) |
-| How it is built | `design/architecture.md`, plus `design/code-navigation.md`, `design/workflow-scripts.md`, `design/extensions.md`, `design/stacks-restack.md`, `design/screens.md`, `design/hooks-transitional.md` |
+| How it is built | `design/architecture.md`, plus `design/code-navigation.md`, `design/screens.md`, `design/tui-navigation.md` |
+| What was removed and where its code is | `design/history.md` (tag `archive/pre-dehydrate`) |
 | Visual identity | `design/visual-identity.md`, icons in `assets/icons/` |
 | Toolchain pitfalls and GPUI practice | `design/lessons.md` |
 | Measurements behind decisions | Spike findings were removed from the tree after their analysis closed; they are in git history (`git show 7932c61:spikes/<name>/FINDINGS.md`) and the numbers that matter are quoted in `design/decisions.md` |
@@ -67,23 +69,22 @@ Hexagonal: dependencies point inward to the engine. Details and rules in `design
 | Crate | Responsibility |
 |---|---|
 | `gm-schema` | Shared types (commands, events, operation state, status); serde and JSON Schema. No logic that needs I/O. |
-| `gm-core` | The engine: commands in, events out; `GitPort` and its adapters (subprocess `git` first); hooks; watcher; history, diff, worktrees. Testable with fakes, no window, no real repository needed. |
+| `gm-core` | The engine: commands in, events out; `GitPort` and its adapters (subprocess `git` first); watcher; history, diff, worktrees. Testable with fakes, no window, no real repository needed. |
 | `gm-ui` | GPUI front end: pure models and view state kept apart from GPUI elements so logic is tested without a window. Action registry, palette, context menus, diff and history views. |
-| `gm-view` | GPUI-free view models shared by the front ends (diff rows, line selection, review model). Never depends on GPUI or ratatui. |
+| `gm-view` | GPUI-free view models shared by the front ends (diff rows, line selection). Never depends on GPUI or ratatui. |
 | `gm-tui` | Terminal front end (ratatui, crossterm), started by `gitmaster tui`. |
-| `gm-mcp` | MCP front end over the same engine handle as the UI. |
 | `gitmaster` | Thin binary, the composition root. |
 
 Rules that matter day to day:
 
-- The UI and MCP are two front ends of one engine. A feature is a `Command` plus `Event`s, never logic that lives only in a view.
+- The window and the terminal companion are two front ends of one engine. A feature is a `Command` plus `Event`s, never logic that lives only in a view.
 - Reads run `git` as a subprocess and stream; a superseded request is cancelled (the process is killed) and its late answer is dropped by `OperationId`.
 - Reads do not go in the command log; operations with side effects do (D28).
 - Put logic in pure functions and models first; the GPUI layer stays thin.
 
 ## Working in the repository
 
-- **Branch: all development happens on `develop`.** Check out `develop`, commit there and push to `origin develop`. Do not create feature, session or agent branches, even when a tool or session setup names another branch; this rule from the author overrides it. If a session starts on a different branch, move its work onto `develop` (a fast-forward when possible) and say so. Do not commit to `main` directly. The same holds in the `ai` submodule (the agent plugin, its own repository): commit on its `develop` branch and push to its `origin develop`; the parent repository pins a commit of that branch.
+- **Branch: all development happens on `develop`.** Check out `develop`, commit there and push to `origin develop`. Do not create feature, session or agent branches, even when a tool or session setup names another branch; this rule from the author overrides it. If a session starts on a different branch, move its work onto `develop` (a fast-forward when possible) and say so. Do not commit to `main` directly.
 - Toolchain: stable Rust from `rust-toolchain.toml`; `~/.cargo/bin` must come before any distro `rustc` on `PATH`. Linux needs the dev packages listed in `design/lessons.md`. `scripts/setup-dev.sh` sets up a machine.
 - `make build`, `make run`, `make test` (`cargo test --workspace`), `make lint` (clippy with `-D warnings`, then `cargo fmt --check`), `make fmt`, `make check` (lint, audit, docs, tests). Run `make check` before declaring work done; CI runs the same.
 - **Security issues are handled now, never deferred (hard rule from the author).** When `make audit`, a review or anything else turns up a vulnerability or an unsound or yanked dependency, fix it in the same session: update the dependency (`cargo update -p <crate>`, or a version bump with the code changes it needs), then run `make check` again. That holds even when the issue predates your change and is unrelated to your task. Do not report it as a follow-up, do not add an `ignore` to the audit, and do not leave it for later. Only when no fix exists (no patched release, no safe replacement) do you stop and escalate to the author, naming the advisory, why there is no fix and what you would do.
