@@ -12,7 +12,7 @@ use gm_schema::{BranchEntry, WorkspaceRow, WorktreeEntry};
 
 use crate::action_registry::{
     Action, ArgKind, Args, Category, Context as ActionContext, NOT_AVAILABLE, OPEN_STASHES, Reason,
-    label_args, memory_args, stash_args, thread_args,
+    stash_args,
 };
 use crate::fuzzy;
 use crate::stashes;
@@ -21,15 +21,10 @@ use crate::worktree_list;
 const NO_BRANCH: Reason = "No branch to choose from.";
 const NO_FILE: Reason = "No file in the working copy.";
 const NEEDS_CHUNK: Reason = "Pick a chunk in the diff first.";
-const NEEDS_COMMENT: Reason = "Pick the comment on its card in the diff.";
 const NEEDS_COMMIT: Reason = "Pick a commit in the history first.";
 const NEEDS_REFLOG_COMMIT: Reason = "Pick a commit on the Reflog page first.";
-const NEEDS_LOCAL_REVIEW_COMMENT: Reason = "Pick a comment on the Local review page first.";
 const NO_WORKTREE: Reason = "No worktree to choose from.";
 const NO_WORKSPACE: Reason = "No workspace to choose from.";
-const NO_WORKFLOW: Reason = "No workflow to choose from.";
-const NOT_LISTED: Reason = "Workflows are still being read.";
-const NO_TEMPLATE: Reason = "No templates listed yet";
 const NO_STASH: Reason = "No stash to choose from.";
 
 /// The groups the palette shows, in the order they appear.
@@ -40,7 +35,6 @@ pub(crate) enum Section {
     Workspaces,
     Branches,
     Stashes,
-    Workflows,
     Files,
 }
 
@@ -52,7 +46,6 @@ impl Section {
             Self::Workspaces => "Workspaces",
             Self::Branches => "Branches",
             Self::Stashes => "Stashes",
-            Self::Workflows => "Workflows",
             Self::Files => "Files",
         }
     }
@@ -543,54 +536,15 @@ fn action_row(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry])
             )
         }
         ArgKind::Workspace => workspace_pick(action, ctx),
-        ArgKind::Workflow => {
-            let targets = workflow_targets(ctx);
-            let nothing = if ctx.workflows.listed.is_none() {
-                NOT_LISTED
-            } else {
-                NO_WORKFLOW
-            };
-            (
-                Choice::Pick(action),
-                pick_state(action, &targets, ctx, nothing),
-            )
-        }
-        ArgKind::Template => {
-            let targets = template_targets(ctx);
-            (
-                Choice::Pick(action),
-                pick_state(action, &targets, ctx, NO_TEMPLATE),
-            )
-        }
         ArgKind::Stash => (
             Choice::Pick(action),
             pick_state(action, &stash_targets(ctx), ctx, no_stash(ctx)),
         ),
         // A chunk exists only in the diff pane, so the palette lists it disabled.
         ArgKind::Chunk => disabled_run(action, NEEDS_CHUNK),
-        // A review comment is named by its card in the diff, so the palette lists it disabled.
-        ArgKind::ReviewComment => disabled_run(action, review_reason(action)),
         // A commit is named by the panel it is shown in (the history's or the Reflog's), so
         // the palette lists it disabled. The palette has no picker of commits to offer.
         ArgKind::Commit => disabled_run(action, commit_reason(action)),
-        // A thread is the one the Threads page has selected; with none, the action says so.
-        ArgKind::Thread => {
-            let args = ctx.selected_thread.map_or(Args::None, thread_args);
-            let state = action.enabled(&args, ctx);
-            (Choice::Run { action, args }, state)
-        }
-        // A label is the one the Labels page has selected; with none, the action says so.
-        ArgKind::Label => {
-            let args = ctx.selected_label.map_or(Args::None, label_args);
-            let state = action.enabled(&args, ctx);
-            (Choice::Run { action, args }, state)
-        }
-        // A memory is the one the Memories tab has selected; with none, the action says so (D190).
-        ArgKind::Memory => {
-            let args = ctx.selected_memory.map_or(Args::None, memory_args);
-            let state = action.enabled(&args, ctx);
-            (Choice::Run { action, args }, state)
-        }
     };
     // A placeholder says it is not available, whatever its target would be.
     let state = if action.available() {
@@ -609,15 +563,6 @@ fn action_row(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry])
 
 /// Why a commit action is listed disabled in the palette: the Reflog's two
 /// actions name an entry of the Reflog page, the copies name one of the history.
-/// Why a comment action is not run from the palette: Open Comment in Diff is
-/// named by the Local review page, the others by their card in the diff.
-fn review_reason(action: Action) -> Reason {
-    match action {
-        Action::OpenReviewComment => NEEDS_LOCAL_REVIEW_COMMENT,
-        _ => NEEDS_COMMENT,
-    }
-}
-
 fn commit_reason(action: Action) -> Reason {
     match action {
         Action::CheckoutCommit | Action::NewBranchFromCommit => NEEDS_REFLOG_COMMIT,
@@ -653,25 +598,6 @@ fn file_targets(action: Action, ctx: &ActionContext<'_>) -> Vec<String> {
     } else {
         ctx.entries.iter().map(|entry| entry.path.clone()).collect()
     }
-}
-
-/// The listed workflows the palette can pick, in the order the engine gave them.
-fn workflow_targets(ctx: &ActionContext<'_>) -> Vec<Args> {
-    ctx.workflows
-        .listed
-        .unwrap_or_default()
-        .iter()
-        .map(|workflow| Args::Workflow(workflow.name.clone()))
-        .collect()
-}
-
-/// The built-in templates the palette can pick, in the order the engine gave them.
-fn template_targets(ctx: &ActionContext<'_>) -> Vec<Args> {
-    ctx.workflows
-        .templates
-        .iter()
-        .map(|template| Args::Template(template.clone()))
-        .collect()
 }
 
 /// The listed stashes the palette can pick, newest first.
@@ -766,25 +692,6 @@ fn pick(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry]) -> Ve
                 target_row(action, Section::Workspaces, name, args, ctx)
             })
             .collect(),
-        ArgKind::Workflow => ctx
-            .workflows
-            .listed
-            .unwrap_or_default()
-            .iter()
-            .map(|workflow| {
-                let args = Args::Workflow(workflow.name.clone());
-                target_row(action, Section::Workflows, workflow.name.clone(), args, ctx)
-            })
-            .collect(),
-        ArgKind::Template => ctx
-            .workflows
-            .templates
-            .iter()
-            .map(|template| {
-                let args = Args::Template(template.clone());
-                target_row(action, Section::Workflows, template.clone(), args, ctx)
-            })
-            .collect(),
         ArgKind::Stash => ctx
             .stashes
             .unwrap_or_default()
@@ -794,14 +701,7 @@ fn pick(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry]) -> Ve
                 target_row(action, Section::Stashes, label, stash_args(entry), ctx)
             })
             .collect(),
-        ArgKind::None
-        | ArgKind::OptionalBranch
-        | ArgKind::Chunk
-        | ArgKind::Commit
-        | ArgKind::Thread
-        | ArgKind::Label
-        | ArgKind::Memory
-        | ArgKind::ReviewComment => Vec::new(),
+        ArgKind::None | ArgKind::OptionalBranch | ArgKind::Chunk | ArgKind::Commit => Vec::new(),
     }
 }
 
@@ -865,25 +765,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn tab_is_offered_only_for_a_row_that_picks_its_argument() {
-        let pick = Choice::Pick(Action::CheckoutBranch);
-        // An action with no argument, and one whose argument the palette fills in or
-        // lists disabled, are runs: Tab does nothing on them.
-        let plain = Choice::Run {
-            action: Action::Commit,
-            args: Args::None,
-        };
-        let disabled = Choice::Run {
-            action: Action::OpenReviewComment,
-            args: Args::None,
-        };
-        assert!(tab_picks_argument(Some(&pick)));
-        assert!(!tab_picks_argument(Some(&plain)));
-        assert!(!tab_picks_argument(Some(&disabled)));
-        assert!(!tab_picks_argument(None));
-    }
-
     fn entry(path: &str, staged: Option<Change>, unstaged: Option<Change>) -> StatusEntry {
         StatusEntry {
             path: path.into(),
@@ -910,28 +791,19 @@ mod tests {
         ActionContext {
             repo_open: true,
             selected_file: None,
-            selected_thread: None,
-            code: crate::action_registry::CodeCtx::default(),
             submodules: None,
-            selected_label: None,
-            selected_memory: None,
             features: gm_schema::FeatureSet::all(),
-            stack: crate::action_registry::StackCtx::default(),
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
             message,
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: crate::action_registry::MessageCtx::default(),
-            workflows: crate::action_registry::WorkflowCtx::default(),
             worktrees: &[],
             workspaces: &[],
             author_pictures: crate::action_registry::AuthorPictures::Hidden,
             remote_running: false,
             stashes: None,
-            review: crate::action_registry::ReviewCtx::default(),
-            undoable: None,
             members: &[],
         }
     }
@@ -989,18 +861,16 @@ mod tests {
             .iter()
             .filter(|action| action.spec().category == Category::Workspaces)
             .count();
-        // Choose Parent is only the second step of Set Parent…; the folder actions run from a
-        // folder's box in the Changes list.
+        // The folder actions run from a folder's box in the Changes list.
         let unlisted = Action::ALL
             .iter()
             .filter(|action| !action.listed_in_palette())
             .count();
-        assert_eq!(unlisted, 3);
+        assert_eq!(unlisted, 2);
         assert_eq!(
             actions,
             Action::ALL.len() - worktree_actions - workspace_actions - unlisted
         );
-        assert!(candidates.iter().all(|c| c.label != "Choose Parent"));
         let worktree = find(&candidates, "Create Worktree");
         assert_eq!(worktree.section, Section::Worktrees);
         assert_eq!(worktree.state, Err(NO_BRANCH));
@@ -1011,16 +881,6 @@ mod tests {
             &[branch("main", true)],
         );
         assert_eq!(find(&with_branch, "Create Worktree").state, Ok(()));
-        let restack = build(
-            Stage::Actions,
-            "",
-            &ctx_with(&entries, ""),
-            &[branch("main", true)],
-        );
-        assert_eq!(
-            find(&restack, "Restack This Stack").state,
-            Err("The stacks are still being read.")
-        );
     }
 
     #[test]
@@ -1152,21 +1012,6 @@ mod tests {
                 "{title}"
             );
         }
-    }
-
-    #[test]
-    fn local_review_is_offered_and_open_comment_says_to_pick_it_on_its_page() {
-        let entries: [StatusEntry; 0] = [];
-        let top = build(Stage::Actions, "", &ctx_with(&entries, ""), &[]);
-        assert_eq!(find(&top, "Show Local Review").state, Ok(()));
-        assert_eq!(
-            find(&top, "Open Comment in Diff").state,
-            Err("Pick a comment on the Local review page first.")
-        );
-        assert_eq!(
-            find(&top, "Resolve Comment").state,
-            Err("Pick the comment on its card in the diff.")
-        );
     }
 
     #[test]
@@ -1373,7 +1218,6 @@ mod tests {
         let stashes = [stash(0, "a"), stash(1, "b")];
         let ctx = ActionContext {
             stashes: Some(&stashes[..]),
-            review: crate::action_registry::ReviewCtx::default(),
             ..ctx_with(&entries, "")
         };
         let top = build(Stage::Actions, "", &ctx, &[]);
@@ -1419,7 +1263,6 @@ mod tests {
         let entries: [StatusEntry; 0] = [];
         let listed = ActionContext {
             stashes: Some(&[]),
-            review: crate::action_registry::ReviewCtx::default(),
             ..ctx_with(&entries, "")
         };
         let top = build(Stage::Actions, "", &listed, &[]);
@@ -1525,134 +1368,6 @@ mod tests {
         );
     }
 
-    fn workflow(name: &str, trigger: &str, error: Option<&str>) -> gm_schema::WorkflowInfo {
-        gm_schema::WorkflowInfo {
-            name: name.into(),
-            path: format!("/w/{name}.yml"),
-            trigger: trigger.into(),
-            key: None,
-            inputs: Vec::new(),
-            hash: "h".into(),
-            error: error.map(str::to_owned),
-            warnings: Vec::new(),
-            source: String::new(),
-            reviewed: false,
-            auto_approve: false,
-            enabled: false,
-            title: None,
-            location: gm_schema::WorkflowLocation::User,
-            role: gm_schema::WorkflowRole::Workflow,
-            description: None,
-        }
-    }
-
-    #[test]
-    fn run_workflow_is_a_pick_of_the_listed_workflows_with_their_reasons() {
-        let listed = [
-            workflow("suggest-commit-message", "manual", None),
-            workflow("broken", "manual", Some("line 2: bad")),
-        ];
-        let ctx = ActionContext {
-            workflows: crate::action_registry::WorkflowCtx {
-                listed: Some(&listed),
-                ..Default::default()
-            },
-            ..ctx_with(&[], "")
-        };
-        let top = build(Stage::Actions, "", &ctx, &[]);
-        let run = find(&top, "Run Workflow…");
-        assert_eq!(run.choice, Choice::Pick(Action::RunWorkflow));
-        assert_eq!(run.state, Ok(()));
-
-        let picks = build(Stage::Pick(Action::RunWorkflow), "", &ctx, &[]);
-        assert_eq!(picks.len(), 2);
-        assert!(picks.iter().all(|c| c.section == Section::Workflows));
-        let ready = find(&picks, "suggest-commit-message");
-        assert_eq!(
-            ready.choice,
-            Choice::Run {
-                action: Action::RunWorkflow,
-                args: Args::Workflow("suggest-commit-message".into()),
-            }
-        );
-        assert_eq!(ready.state, Ok(()));
-        assert_eq!(
-            find(&picks, "broken").state,
-            Err("This workflow does not load: fix its file first.")
-        );
-    }
-
-    #[test]
-    fn run_workflow_with_nothing_listed_says_so() {
-        let ctx = ctx_with(&[], "");
-        let top = build(Stage::Actions, "", &ctx, &[]);
-        assert_eq!(
-            find(&top, "Run Workflow…").state,
-            Err("Workflows are still being read.")
-        );
-        let listed_none = ActionContext {
-            workflows: crate::action_registry::WorkflowCtx {
-                listed: Some(&[]),
-                ..Default::default()
-            },
-            ..ctx_with(&[], "")
-        };
-        let top = build(Stage::Actions, "", &listed_none, &[]);
-        assert_eq!(
-            find(&top, "Run Workflow…").state,
-            Err("No workflow to choose from.")
-        );
-    }
-
-    #[test]
-    fn new_from_template_is_a_pick_of_the_listed_templates() {
-        let templates = ["commit-message".to_owned(), "branch-from-ticket".to_owned()];
-        let ctx = ActionContext {
-            workflows: crate::action_registry::WorkflowCtx {
-                templates: &templates,
-                ..Default::default()
-            },
-            ..ctx_with(&[], "")
-        };
-        let top = build(Stage::Actions, "", &ctx, &[]);
-        let new = find(&top, "New Workflow from Template…");
-        assert_eq!(new.choice, Choice::Pick(Action::NewWorkflowFromTemplate));
-        assert_eq!(new.state, Ok(()));
-        let picks = build(Stage::Pick(Action::NewWorkflowFromTemplate), "", &ctx, &[]);
-        assert_eq!(picks.len(), 2);
-        assert_eq!(
-            find(&picks, "commit-message").choice,
-            Choice::Run {
-                action: Action::NewWorkflowFromTemplate,
-                args: Args::Template("commit-message".into()),
-            }
-        );
-    }
-
-    #[test]
-    fn new_from_template_with_no_listing_says_so() {
-        let ctx = ctx_with(&[], "");
-        let top = build(Stage::Actions, "", &ctx, &[]);
-        assert_eq!(
-            find(&top, "New Workflow from Template…").state,
-            Err("No templates listed yet")
-        );
-    }
-
-    #[test]
-    fn approve_reject_and_cancel_are_listed_with_their_reasons() {
-        let ctx = ctx_with(&[], "");
-        let top = build(Stage::Actions, "", &ctx, &[]);
-        assert_eq!(
-            find(&top, "Approve Workflow Step").state,
-            Err("No workflow run waits for approval.")
-        );
-        assert_eq!(
-            find(&top, "Cancel Workflow Run").state,
-            Err("No workflow run is active.")
-        );
-    }
-
     #[test]
     fn move_file_to_branch_is_a_pick_of_the_branches_for_the_selected_file() {
         let entries = [entry("a.txt", None, Some(Change::Modified))];
@@ -1703,59 +1418,6 @@ mod tests {
         let picks = build(Stage::Pick(Action::MoveFileToWorktree), "", &ctx, &[]);
         assert_eq!(find(&picks, "ui").state, Ok(()));
         assert_eq!(find(&picks, "main").state, Err(SAME_WORKTREE));
-    }
-    #[test]
-    fn a_label_action_runs_on_the_selected_label_or_says_none_is_selected() {
-        let open = ctx_with(&[], "");
-        let none = action_row(Action::LabelRename, &open, &[]);
-        assert_eq!(none.state, Err("Select a label first."));
-        let selected = ActionContext {
-            selected_label: Some(crate::action_registry::LabelRef {
-                id: 5,
-                name: "flaky",
-                attachments: 2,
-            }),
-            ..open
-        };
-        let candidate = action_row(Action::LabelRename, &selected, &[]);
-        assert_eq!(candidate.state, Ok(()));
-        assert_eq!(
-            candidate.choice,
-            Choice::Run {
-                action: Action::LabelRename,
-                args: Args::Label {
-                    id: 5,
-                    name: "flaky".into(),
-                    attachments: 2,
-                },
-            }
-        );
-    }
-
-    #[test]
-    fn a_thread_action_runs_on_the_selected_thread_or_says_none_is_selected() {
-        let open = ctx_with(&[], "");
-        let none = action_row(Action::ThreadStar, &open, &[]);
-        assert_eq!(none.state, Err("Select a thread first."));
-        let selected = ActionContext {
-            selected_thread: Some(crate::action_registry::ThreadRef {
-                uid: "u1",
-                starred: true,
-            }),
-            ..open
-        };
-        let candidate = action_row(Action::ThreadStar, &selected, &[]);
-        assert_eq!(candidate.state, Ok(()));
-        assert_eq!(
-            candidate.choice,
-            Choice::Run {
-                action: Action::ThreadStar,
-                args: Args::Thread {
-                    uid: "u1".into(),
-                    starred: true,
-                },
-            }
-        );
     }
 
     #[test]
@@ -2097,5 +1759,24 @@ mod tests {
             "Filter actions"
         );
         assert_eq!(filter_placeholder(None), "Type a command, branch or file");
+    }
+
+    #[test]
+    fn tab_is_offered_only_for_a_row_that_picks_its_argument() {
+        let pick = Choice::Pick(Action::CheckoutBranch);
+        // An action with no argument, and one whose argument the palette fills in or
+        // lists disabled, are runs: Tab does nothing on them.
+        let plain = Choice::Run {
+            action: Action::Commit,
+            args: Args::None,
+        };
+        let disabled = Choice::Run {
+            action: Action::DiscardFile,
+            args: Args::None,
+        };
+        assert!(tab_picks_argument(Some(&pick)));
+        assert!(!tab_picks_argument(Some(&plain)));
+        assert!(!tab_picks_argument(Some(&disabled)));
+        assert!(!tab_picks_argument(None));
     }
 }

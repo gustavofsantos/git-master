@@ -127,8 +127,7 @@ impl StatusView {
     pub(crate) fn refresh_palette(&mut self, cx: &mut Context<Self>) {
         let message = self.composer.read(cx).text(cx);
         let candidates = {
-            let spot = self.comment_spot(cx);
-            let ctx = self.action_context_with(&message, spot);
+            let ctx = self.action_context(&message);
             match (self.palette.stage(), self.palette.scope()) {
                 (Stage::Actions, Some(items)) => palette::build_scoped(items, &ctx),
                 (stage, _) => palette::build(
@@ -355,16 +354,10 @@ impl StatusView {
                 let what = match action.spec().args {
                     ArgKind::File => "a file",
                     ArgKind::Worktree => "a worktree",
-                    ArgKind::Workflow => "a workflow",
-                    ArgKind::Template => "a template",
                     ArgKind::Stash => "a stash",
                     _ => "a branch",
                 };
-                // Choose Parent is Set Parent…'s second step: it names the branch.
-                let title = match (action, self.stack_subject.as_deref()) {
-                    (Action::ChooseStackParent, Some(branch)) => format!("Parent of {branch}"),
-                    _ => action.spec().title.to_owned(),
-                };
+                let title = action.spec().title;
                 (
                     Some(format!("{title}: choose {what}")),
                     &["↑↓ Navigate", "Enter Run", "Esc Back"],

@@ -9,15 +9,6 @@
 //! - the worktree registry, `worktrees/` in the common dir, non-recursively:
 //!   a worktree added or removed from any shell changes its direct entries
 //!   (not the files inside them, which belong to the other worktrees);
-//! - the thread folder, `gitmaster/` in the common dir, non-recursively: only
-//!   `threads.db` and `threads.db-wal` count, and they raise `ThreadsChanged`
-//!   through the engine after a quiet period (design/threads.md);
-//! - the refs, `refs/` and `packed-refs` in the git dir or the common dir: after
-//!   a quiet period the engine compares the branch tips and fires `refs.changed`
-//!   (`WF3a`);
-//! - the workflow folders the last listing named (`WorkflowsListed.directories`), each
-//!   non-recursively: a `.lua` file written, renamed or removed there by another program, such as
-//!   the person's editor, lists the workflows again after a quiet period (D233);
 //! - the worktree: the root and each directory holding tracked files
 //!   (`set::watch_dirs`); changes whose paths `check-ignore` reports as ignored
 //!   are dropped, so `target/` and `node_modules/` cost nothing;
@@ -49,8 +40,6 @@ pub use set::MAX_WATCHED_DIRS;
 
 /// The quiet period a change waits for.
 pub const DEBOUNCE: Duration = Duration::from_millis(150);
-/// The quiet period a ref change waits for, before the engine checks the branch tips (`WF3a`).
-pub const REFS_QUIET: Duration = Duration::from_millis(500);
 /// The longest a change waits, however long the stream of changes.
 pub const MAX_WAIT: Duration = Duration::from_secs(1);
 /// How often a due refresh is re-checked while the engine is busy.
@@ -172,15 +161,6 @@ pub fn spawn_with(
         os: None,
         degraded: false,
         registry: false,
-        threads_dir: false,
-        threads_first: None,
-        threads_last: None,
-        refs_first: None,
-        refs_last: None,
-        workflow_wanted: Vec::new(),
-        workflow_dirs: BTreeSet::new(),
-        workflows_first: None,
-        workflows_last: None,
     };
     std::thread::Builder::new()
         .name("gm-watch".into())
@@ -209,39 +189,13 @@ struct Worker {
     /// Whether the worktree registry is watched. It is created by the first
     /// linked worktree, so it may be watched only after it appears.
     registry: bool,
-    /// Whether the thread folder `gitmaster/` is watched. A capture creates it,
-    /// so it may be watched only after it appears.
-    threads_dir: bool,
-    /// When the first thread database change of the pending burst came.
-    threads_first: Option<Instant>,
-    /// When the last thread database change of the pending burst came.
-    threads_last: Option<Instant>,
-    /// When the first ref change of the pending burst came.
-    refs_first: Option<Instant>,
-    /// When the last ref change of the pending burst came.
-    refs_last: Option<Instant>,
-    /// The folders workflows are read from, as the last listing named them, existing or not.
-    workflow_wanted: Vec<PathBuf>,
-    /// Those of `workflow_wanted` that `os` watches.
-    workflow_dirs: BTreeSet<PathBuf>,
-    /// When the first workflow file change of the pending burst came.
-    workflows_first: Option<Instant>,
-    /// When the last workflow file change of the pending burst came.
-    workflows_last: Option<Instant>,
 }
 
 impl Worker {
     fn run(mut self, rx: &mpsc::Receiver<Input>) {
         loop {
             let now = Instant::now();
-            let due = self
-                .coalescer
-                .due()
-                .into_iter()
-                .chain(self.threads_due())
-                .chain(self.refs_due())
-                .chain(self.workflows_due())
-                .min();
+            let due = self.coalescer.due().into_iter().min();
             let timeout = due.map(|due| if due <= now { BUSY_POLL } else { due - now });
             let first = match timeout {
                 Some(timeout) => rx.recv_timeout(timeout),
@@ -258,25 +212,6 @@ impl Worker {
                 return;
             }
             let now = Instant::now();
-            if self.threads_due().is_some_and(|due| due <= now) {
-                self.threads_first = None;
-                self.threads_last = None;
-                self.engine.threads_changed();
-            }
-            if self.refs_due().is_some_and(|due| due <= now) {
-                self.refs_first = None;
-                self.refs_last = None;
-                self.engine.refs_changed();
-            }
-            if self.workflows_due().is_some_and(|due| due <= now) {
-                self.workflows_first = None;
-                self.workflows_last = None;
-                // The listing reads the files again; the window shows the new text (D233).
-                if self.root.is_some() {
-                    self.engine
-                        .dispatch(Actor::Human, CommandKind::ListWorkflows);
-                }
-            }
             // Without an open repository there is nothing to refresh; the request waits.
             if self.root.is_some() && self.coalescer.should_start(now, self.engine.is_busy()) {
                 let id = self
@@ -329,10 +264,6 @@ impl Worker {
             Event::OperationChanged { id, state, .. } if state.is_terminal() => {
                 self.coalescer.finished(id, now);
             }
-            Event::WorkflowsListed { directories, .. } => {
-                self.workflow_wanted = directories.into_iter().map(PathBuf::from).collect();
-                self.sync_workflow_dirs();
-            }
             _ => {}
         }
     }
@@ -353,14 +284,6 @@ impl Worker {
         self.git = None;
         self.degraded = false;
         self.registry = false;
-        self.threads_dir = false;
-        self.threads_first = None;
-        self.threads_last = None;
-        self.refs_first = None;
-        self.refs_last = None;
-        self.workflow_dirs.clear();
-        self.workflows_first = None;
-        self.workflows_last = None;
         self.root = Some(root.to_path_buf());
         match self.install(root) {
             Ok(dirs) => {
@@ -391,12 +314,6 @@ impl Worker {
             watch(&registry, RecursiveMode::NonRecursive)?;
         }
         self.registry = registered;
-        let threads = git.common_dir.join("gitmaster");
-        let threads_dir = threads.is_dir();
-        if threads_dir {
-            watch(&threads, RecursiveMode::NonRecursive)?;
-        }
-        self.threads_dir = threads_dir;
         self.git = Some(git);
         self.os = Some(os);
         self.sync_worktree(root)
@@ -414,82 +331,6 @@ impl Worker {
         {
             self.registry = true;
         }
-    }
-
-    /// Watches the thread folder once a capture has created it. A failure is not
-    /// fatal: the next capture is seen when the window is focused.
-    fn watch_threads(&mut self, common_dir: &Path) {
-        let Some(os) = self.os.as_mut() else {
-            return;
-        };
-        if os
-            .watch(&common_dir.join("gitmaster"), RecursiveMode::NonRecursive)
-            .is_ok()
-        {
-            self.threads_dir = true;
-        }
-    }
-
-    /// Brings the workflow watches in line with the folders of the last listing that exist. A
-    /// folder that cannot be watched is left out: its files are read at the next listing.
-    fn sync_workflow_dirs(&mut self) {
-        let Some(os) = self.os.as_mut() else {
-            self.workflow_dirs.clear();
-            return;
-        };
-        let wanted: BTreeSet<PathBuf> = self
-            .workflow_wanted
-            .iter()
-            .filter(|dir| dir.is_dir())
-            .cloned()
-            .collect();
-        for dir in self.workflow_dirs.difference(&wanted) {
-            let _ = os.unwatch(dir);
-        }
-        let mut watched = BTreeSet::new();
-        for dir in wanted {
-            if self.workflow_dirs.contains(&dir)
-                || os.watch(&dir, RecursiveMode::NonRecursive).is_ok()
-            {
-                watched.insert(dir);
-            }
-        }
-        self.workflow_dirs = watched;
-    }
-
-    /// When the pending workflow file change lists the workflows again, if there is one.
-    fn workflows_due(&self) -> Option<Instant> {
-        let first = self.workflows_first?;
-        let last = self.workflows_last?;
-        Some((last + DEBOUNCE).min(first + MAX_WAIT))
-    }
-
-    /// Notes a change of the thread database. The event goes out after a quiet
-    /// period, or once `MAX_WAIT` has passed since the burst began.
-    fn note_threads_change(&mut self, now: Instant) {
-        self.threads_first.get_or_insert(now);
-        self.threads_last = Some(now);
-    }
-
-    /// When the pending thread change is announced, if there is one.
-    fn threads_due(&self) -> Option<Instant> {
-        let first = self.threads_first?;
-        let last = self.threads_last?;
-        Some((last + DEBOUNCE).min(first + MAX_WAIT))
-    }
-
-    /// Notes a change of a ref. The check goes out after a quiet period, or once `MAX_WAIT` has
-    /// passed since the burst began.
-    fn note_refs_change(&mut self, now: Instant) {
-        self.refs_first.get_or_insert(now);
-        self.refs_last = Some(now);
-    }
-
-    /// When the pending ref change is checked, if there is one.
-    fn refs_due(&self) -> Option<Instant> {
-        let first = self.refs_first?;
-        let last = self.refs_last?;
-        Some((last + REFS_QUIET).min(first + MAX_WAIT))
     }
 
     /// Brings the worktree watches in line with the tracked set. Returns the
@@ -529,7 +370,6 @@ impl Worker {
     fn degrade(&mut self, reason: String) {
         self.os = None;
         self.dirs = None;
-        self.workflow_dirs.clear();
         if !self.degraded {
             self.degraded = true;
             let _ = self.notices.try_send(Notice::Degraded { reason });
@@ -556,12 +396,7 @@ impl Worker {
         };
         let mut worktree: BTreeSet<String> = BTreeSet::new();
         let mut registry_appeared = false;
-        let mut threads_touched = false;
-        let mut threads_folder_appeared = false;
-        let mut refs_touched = false;
-        let mut workflows_touched = false;
         for path in paths.drain(..) {
-            workflows_touched |= filter::workflow_changed(&path, &self.workflow_wanted);
             if let Ok(rel) = path
                 .strip_prefix(&git_dir)
                 .or_else(|_| path.strip_prefix(&common_dir))
@@ -571,9 +406,6 @@ impl Worker {
                     tracked_set_changed |= filter::changes_tracked_set(rel);
                 }
                 registry_appeared |= !self.registry && rel == Path::new("worktrees");
-                threads_touched |= filter::threads_database_changed(rel);
-                refs_touched |= filter::refs_changed(rel);
-                threads_folder_appeared |= !self.threads_dir && filter::threads_dir_appeared(rel);
             } else if let Ok(rel) = path.strip_prefix(&root)
                 && !filter::is_inside_dot_git(rel)
             {
@@ -588,19 +420,6 @@ impl Worker {
         }
         if registry_appeared {
             self.watch_registry(&common_dir);
-        }
-        if threads_folder_appeared {
-            self.watch_threads(&common_dir);
-        }
-        if threads_touched {
-            self.note_threads_change(now);
-        }
-        if refs_touched {
-            self.note_refs_change(now);
-        }
-        if workflows_touched {
-            self.workflows_first.get_or_insert(now);
-            self.workflows_last = Some(now);
         }
         if tracked_set_changed && let Err(reason) = self.sync_worktree(&root) {
             self.degrade(reason);

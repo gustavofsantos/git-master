@@ -23,7 +23,7 @@ pub struct Spec {
     pub title: &'static str,
     /// One line for the keys screen and a palette.
     pub description: &'static str,
-    /// The menu group: `Stage`, `Review`, `Go to`, `Move`.
+    /// The menu group: `Stage`, `Remote`, `Go to`, `Move`.
     pub group: &'static str,
     pub modes: &'static [Mode],
     pub behavior: Behavior,
@@ -90,19 +90,19 @@ mod tests {
                 "Stage what is under the cursor or selected.",
             ),
             spec(
-                "thread.resolve",
-                "resolve thread",
-                "Resolve the review thread at the cursor.",
+                "remote.push",
+                "push branch",
+                "Push the branch to its upstream.",
             ),
         ]);
         assert_eq!(registry.get("stage").map(|s| s.title), Some("stage"));
         assert!(registry.get("nope").is_none());
         let found: Vec<&str> = registry
-            .search("Thread RES")
+            .search("Branch PUS")
             .iter()
             .map(|s| s.name)
             .collect();
-        assert_eq!(found, ["thread.resolve"]);
+        assert_eq!(found, ["remote.push"]);
         assert_eq!(registry.search("").len(), 2);
     }
 }

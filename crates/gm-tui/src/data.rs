@@ -1,5 +1,5 @@
 //! What the companion knows of the repository, as the engine last reported it (D241): the
-//! status, the line counts, the review threads, the branch's changes against its base, and
+//! status, the line counts, the branch's changes against its base, and
 //! the diffs of the files a screen unfolded, with the colors of their code.
 
 use std::collections::HashMap;
@@ -7,11 +7,9 @@ use std::collections::HashMap;
 use gm_core::syntax::language_for_path;
 use gm_schema::{
     BlameEntry, ChangeStats, CommitDetail, DiffSide, FileBody, FileDiff, FileView, HighlightSpan,
-    History, LineKind, RepoStatus, ReviewComment, RevisionRange, StackSnapshot, StashEntry,
-    SyntaxRole,
+    History, LineKind, RepoStatus, RevisionRange, StashEntry, SyntaxRole,
 };
 use gm_view::diff_rows::{self, Diffs, Row, Side};
-use gm_view::provenance_view::ProvenancePanel;
 
 /// A diff larger than this many lines is not colored.
 pub const COLOR_LINE_LIMIT: usize = 20_000;
@@ -122,7 +120,6 @@ impl FileData {
 pub struct Repo {
     pub status: RepoStatus,
     pub stats: ChangeStats,
-    pub comments: Vec<ReviewComment>,
     pub range: Option<RevisionRange>,
     pub range_error: Option<String>,
     /// The diffs read, by group and path.
@@ -130,7 +127,6 @@ pub struct Repo {
     /// The branch's own commits, `base..tip` of `range`, newest first.
     pub commits: Option<History>,
     pub stashes: Vec<StashEntry>,
-    pub stacks: StackSnapshot,
     /// The branch's description (`branch.<name>.description`) and the branch it was read
     /// for; shown under its head only while that branch is checked out (D266).
     pub description: Option<(String, String)>,
@@ -144,8 +140,6 @@ pub struct Repo {
     pub blame: Option<(String, Vec<BlameEntry>)>,
     /// The colors of the blamed lines, by index (D251 (4)).
     pub blame_colors: HashMap<usize, LineColors>,
-    /// The question the Origin screen asks and its answer, as the app's panel keeps them.
-    pub origin: ProvenancePanel,
 }
 
 /// A file of the working tree, cut into lines, with the colors of its code.
@@ -216,12 +210,6 @@ impl FileText {
     }
 }
 
-impl Repo {
-    pub fn comment(&self, id: i64) -> Option<&ReviewComment> {
-        self.comments.iter().find(|comment| comment.id == id)
-    }
-}
-
 /// Where a line's colors are kept: a diff's hunk and line, or a line's index and 0.
 pub type LineKey = (usize, usize);
 
@@ -237,10 +225,6 @@ pub enum ColorTarget {
     },
     /// The lines the Blame screen shows.
     Blame,
-    /// A thread's Before or After lines.
-    Thread { id: i64, after: bool },
-    /// One side of an agent edit's patch.
-    Patch { edit: i64, old: bool },
 }
 
 /// A text to color, what it colors, and where each of its lines starts.

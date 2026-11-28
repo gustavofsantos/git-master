@@ -1,27 +1,24 @@
 //! One thread owns the engine (one writer per repository, design/architecture.md rule 3) and
 //! talks to the front-ends over channels, so the UI never waits for it. Slow
-//! reads and the workflow runs have their own threads; they report back over
-//! the same channel and the engine thread records the result.
+//! reads have their own threads; they report back over the same channel and
+//! the engine thread records the result.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use async_channel::{Receiver, Sender, WeakSender};
+use async_channel::{Receiver, Sender};
 use gm_schema::{Actor, Command, CommandKind, Event, OperationId};
 
+use crate::blame::{BlameJob, BlameReport};
 use crate::commit_detail::DetailReport;
 use crate::commit_diff::StackReport;
 use crate::files::{
     HighlightJob, HighlightReport, IndexJob, IndexReport, ReadJob, ReadReport, SearchJob,
     SearchReport, TextJob, TextReport,
 };
-use crate::health_session::{HealthJob, HealthOutcome, HealthUpdate};
 use crate::history::HistoryReport;
 use crate::remote::RemoteReport;
 use crate::revision_range::{RangeReport, TagsReport};
-use crate::script::run::ScriptEvent;
-use crate::script_session::{EffectRequest, ScriptLink, ScriptReport};
-use crate::threads_session::{ProvenanceJob, ProvenanceReport};
 use crate::{Engine, GitPort};
 
 enum Message {
@@ -47,22 +44,8 @@ enum Message {
     Read(ReadReport, Sender<Message>),
     Highlight(HighlightReport),
     Text(TextReport),
-    /// The blame of a provenance read was read.
-    Provenance(ProvenanceReport),
-    /// The code health read with this id reports progress or a partial report (D225).
-    HealthUpdate(OperationId, HealthUpdate),
-    /// The code health read ended (D225).
-    Health(HealthOutcome),
-    /// A script run asks the engine to carry out an effect. The run waits for the answer.
-    ScriptEffect(EffectRequest),
-    /// A Git command a script run waits for has ended (`WF4a`).
-    ScriptRemote(ScriptReport),
-    /// A script run reports; the front ends hear it as events.
-    ScriptEvent(ScriptEvent),
-    /// The thread database changed on disk; the subscribers hear `ThreadsChanged`.
-    ThreadsChanged,
-    /// Refs of the open repository may have moved; the engine checks the branch tips (`WF3a`).
-    RefsChanged(OperationId),
+    /// A whole-file blame was read (D247).
+    Blame(BlameReport),
 }
 
 /// Cloneable front door to the engine thread. The thread stops when every
@@ -90,18 +73,6 @@ impl EngineHandle {
         id
     }
 
-    /// Tells the subscribers that the thread database changed on disk (the watcher calls it).
-    pub fn threads_changed(&self) {
-        let _ = self.tx.send_blocking(Message::ThreadsChanged);
-    }
-
-    /// Tells the engine that refs of the open repository may have moved. The watcher calls it after
-    /// its quiet period; the engine fires `refs.changed` for each branch whose tip moved.
-    pub fn refs_changed(&self) {
-        let id = OperationId(self.next_id.fetch_add(1, Ordering::SeqCst));
-        let _ = self.tx.send_blocking(Message::RefsChanged(id));
-    }
-
     /// Whether the engine thread is handling a command right now. A status
     /// started meanwhile would queue behind it and see its writes twice.
     pub fn is_busy(&self) -> bool {
@@ -116,37 +87,17 @@ impl EngineHandle {
     }
 }
 
-/// Starts the engine. No workflow runs on an event: this is the engine of the MCP server and of
-/// tests.
+/// Starts the engine.
 ///
 /// # Panics
 ///
 /// If the OS cannot start the engine thread.
 pub fn spawn(git: Box<dyn GitPort>) -> EngineHandle {
-    spawn_engine(git, false, Box::new(|_| {}))
-}
-
-/// The engine of the app, which runs the workflows on their triggers (D155(4)).
-///
-/// # Panics
-///
-/// If the OS cannot start the engine thread.
-pub fn spawn_app(git: Box<dyn GitPort>) -> EngineHandle {
-    spawn_engine(git, true, Box::new(|_| {}))
-}
-
-/// Like `spawn`, with the workflow triggers on or off as `triggers` says: tests use it to
-/// turn the triggers on.
-///
-/// # Panics
-///
-/// If the OS cannot start the engine thread.
-pub fn spawn_with(git: Box<dyn GitPort>, triggers: bool) -> EngineHandle {
-    spawn_engine(git, triggers, Box::new(|_| {}))
+    spawn_configured(git, Box::new(|_| {}))
 }
 
 /// Like `spawn`, with `setup` run on the engine before its first command: tests use it to point
-/// the engine at folders of their own, such as the user's workflows folder.
+/// the engine at folders of their own.
 ///
 /// # Panics
 ///
@@ -155,41 +106,15 @@ pub fn spawn_configured(
     git: Box<dyn GitPort>,
     setup: Box<dyn FnOnce(&mut Engine) + Send>,
 ) -> EngineHandle {
-    spawn_engine(git, false, setup)
-}
-
-fn spawn_engine(
-    git: Box<dyn GitPort>,
-    triggers: bool,
-    setup: Box<dyn FnOnce(&mut Engine) + Send>,
-) -> EngineHandle {
     let (tx, rx) = async_channel::unbounded::<Message>();
     let busy = Arc::new(AtomicBool::new(false));
     let thread_busy = Arc::clone(&busy);
-    // Script runs reach the engine thread through weak handles, so they do not keep it alive.
-    let effects_to = tx.downgrade();
-    let events_to = tx.downgrade();
-    let reports_to = tx.downgrade();
-    let link = ScriptLink {
-        effects: Arc::new(move |request| {
-            if let Some(tx) = effects_to.upgrade() {
-                let _ = tx.send_blocking(Message::ScriptEffect(request));
-            }
-        }),
-        events: Arc::new(move |event| {
-            if let Some(tx) = events_to.upgrade() {
-                let _ = tx.send_blocking(Message::ScriptEvent(event));
-            }
-        }),
-    };
     std::thread::Builder::new()
         .name("gm-engine".into())
         .spawn(move || {
             let mut engine = Engine::new(git);
-            engine.set_script_link(link);
-            engine.set_triggers(triggers);
             setup(&mut engine);
-            run(engine, &rx, &thread_busy, &reports_to);
+            run(engine, &rx, &thread_busy);
         })
         .expect("spawn the engine thread");
     EngineHandle {
@@ -199,12 +124,7 @@ fn spawn_engine(
     }
 }
 
-fn run(
-    mut engine: Engine,
-    rx: &Receiver<Message>,
-    busy: &AtomicBool,
-    reports_to: &WeakSender<Message>,
-) {
+fn run(mut engine: Engine, rx: &Receiver<Message>, busy: &AtomicBool) {
     let mut subscribers: Vec<Sender<Event>> = Vec::new();
     let broadcast = |events: Vec<Event>, subscribers: &mut Vec<Sender<Event>>| {
         for event in events {
@@ -214,24 +134,6 @@ fn run(
     while let Ok(message) = rx.recv_blocking() {
         match message {
             Message::Subscribe(tx) => subscribers.push(tx),
-            Message::ScriptEffect(request) => {
-                let events = engine.script_effect(request);
-                broadcast(events, &mut subscribers);
-                spawn_script_jobs(&mut engine, reports_to);
-            }
-            Message::ScriptRemote(report) => {
-                let events = engine.script_remote_report(report);
-                broadcast(events, &mut subscribers);
-            }
-            Message::ScriptEvent(event) => {
-                let events = engine.script_event(event);
-                broadcast(events, &mut subscribers);
-            }
-            Message::ThreadsChanged => broadcast(vec![Event::ThreadsChanged], &mut subscribers),
-            Message::RefsChanged(id) => {
-                let events = engine.refs_changed(id);
-                broadcast(events, &mut subscribers);
-            }
             Message::Dispatch(id, command, reports) => {
                 busy.store(true, Ordering::SeqCst);
                 let events = engine.handle(id, &command);
@@ -290,16 +192,8 @@ fn run(
                 let events = engine.text_report(report);
                 broadcast(events, &mut subscribers);
             }
-            Message::Provenance(report) => {
-                let events = engine.provenance_report(report);
-                broadcast(events, &mut subscribers);
-            }
-            Message::HealthUpdate(id, update) => {
-                let events = engine.health_update(id, update);
-                broadcast(events, &mut subscribers);
-            }
-            Message::Health(outcome) => {
-                let events = engine.health_report(outcome);
+            Message::Blame(report) => {
+                let events = engine.blame_report(report);
                 broadcast(events, &mut subscribers);
             }
         }
@@ -381,23 +275,6 @@ fn spawn_read_jobs(engine: &mut Engine, reports: &Sender<Message>) {
     }
 }
 
-/// Runs the Git commands script runs wait for, each on a thread of its own (`WF4a`). The report
-/// goes back to the engine through `reports_to`, which does not keep the engine thread alive.
-fn spawn_script_jobs(engine: &mut Engine, reports_to: &WeakSender<Message>) {
-    for job in engine.take_script_jobs() {
-        let reports_to = reports_to.clone();
-        std::thread::Builder::new()
-            .name("gm-script".into())
-            .spawn(move || {
-                let report = job.run();
-                if let Some(tx) = reports_to.upgrade() {
-                    let _ = tx.send_blocking(Message::ScriptRemote(report));
-                }
-            })
-            .expect("spawn a script thread");
-    }
-}
-
 /// Runs the file jobs the engine accepted, each on a thread of its own: the
 /// read of the file list, the searches of it and the reads of one file.
 fn spawn_file_jobs(engine: &mut Engine, reports: &Sender<Message>) {
@@ -416,11 +293,8 @@ fn spawn_file_jobs(engine: &mut Engine, reports: &Sender<Message>) {
     for job in engine.take_text_jobs() {
         spawn_text(job, reports.clone());
     }
-    for job in engine.take_provenance_jobs() {
-        spawn_provenance(job, reports.clone());
-    }
-    for job in engine.take_health_jobs() {
-        spawn_health(job, reports.clone());
+    for job in engine.take_blame_jobs() {
+        spawn_blame(job, reports.clone());
     }
 }
 
@@ -444,28 +318,14 @@ fn spawn_text(job: TextJob, reports: Sender<Message>) {
         .expect("spawn a text search thread");
 }
 
-fn spawn_provenance(job: ProvenanceJob, reports: Sender<Message>) {
+fn spawn_blame(job: BlameJob, reports: Sender<Message>) {
     std::thread::Builder::new()
         .name("gm-blame".into())
         .spawn(move || {
             let report = job.run();
-            let _ = reports.send_blocking(Message::Provenance(report));
+            let _ = reports.send_blocking(Message::Blame(report));
         })
         .expect("spawn a blame thread");
-}
-
-fn spawn_health(job: HealthJob, reports: Sender<Message>) {
-    std::thread::Builder::new()
-        .name("gm-health".into())
-        .spawn(move || {
-            let id = job.id;
-            let updates = reports.clone();
-            let outcome = job.run(&mut |update| {
-                let _ = updates.send_blocking(Message::HealthUpdate(id, update));
-            });
-            let _ = reports.send_blocking(Message::Health(outcome));
-        })
-        .expect("spawn a code health thread");
 }
 
 fn spawn_index(job: IndexJob, reports: Sender<Message>) {

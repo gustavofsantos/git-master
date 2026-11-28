@@ -184,13 +184,6 @@ impl<T> Tree<T> {
         }
     }
 
-    /// Folds or unfolds the section `id`, wherever the cursor is.
-    pub fn toggle_id(&mut self, id: &str) {
-        if !self.toggled.remove(id) {
-            self.toggled.insert(id.to_owned());
-        }
-    }
-
     /// Folds (`true`) or unfolds the section at the cursor.
     pub fn set_fold(&mut self, fold: bool) {
         let Some(section) = self.current().filter(|s| !s.children.is_empty()) else {
@@ -228,28 +221,6 @@ impl<T> Tree<T> {
     /// the files unfolded.
     pub fn toggled(&self) -> &BTreeSet<String> {
         &self.toggled
-    }
-
-    /// Unfolds the section `id` (and only it), whatever it starts as.
-    pub fn unfold(&mut self, id: &str) {
-        fn starts<T>(sections: &[Section<T>], id: &str) -> Option<bool> {
-            sections.iter().find_map(|s| {
-                if s.id == id {
-                    Some(s.starts_folded)
-                } else {
-                    starts(&s.children, id)
-                }
-            })
-        }
-        match starts(&self.roots, id) {
-            Some(true) => {
-                self.toggled.insert(id.to_owned());
-            }
-            Some(false) => {
-                self.toggled.remove(id);
-            }
-            None => {}
-        }
     }
 
     /// Puts the cursor on the section `id`, when it is shown.

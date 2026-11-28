@@ -12,29 +12,20 @@
 //! | `gitmaster.lineWrap` | boolean, default on: the terminal companion's File screen wraps long lines |
 //! | `gitmaster.images` | `auto` (default), `kitty` or `off`: images in the terminal companion |
 //! | `gitmaster.tips` | boolean, default on: the terminal companion shows a tip when it starts |
-//! | `gitmaster.threads.capture` | boolean, default on |
-//! | `gitmaster.threads.maxResultBytes` | integer |
-//! | `gitmaster.threads.redactBuiltin` | boolean, default on |
-//! | `gitmaster.threads.redactDisabledBuiltin` | multi-valued: names of built-in patterns to turn off |
-//! | `gitmaster.threads.redactPath` | multi-valued: globs whose content is never stored |
-//! | `gitmaster-redact.<name>.regex`, `.group` | a user redaction pattern |
 //! | `gitmaster-open.<extension>.command` | the program the terminal companion opens such files with (D272) |
 //!
-//! A multi-valued key adds up across layers, as Git's do. An empty value clears what the layers
-//! below it set, so a repository can remove a global entry. A pattern with an empty `regex` is
-//! dropped for the same reason.
+//! An empty `gitmaster-open.<extension>.command` clears what the layers below it set, so a
+//! repository can remove a global entry.
 //!
 //! The preferences used to live in `settings.json`. `migrate_legacy` moves them into the global
 //! configuration once and sets the file aside.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
-
-use crate::threads::config::{ThreadsConfig, UserPattern};
 
 /// The layout of the commit diff.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,7 +65,6 @@ pub struct Settings {
     /// The command that opens a file by its extension (lower case, without the dot) instead of
     /// the editor, from `gitmaster-open.<extension>.command` (D272). Read only, like `line_wrap`.
     pub openers: BTreeMap<String, String>,
-    pub threads: ThreadsConfig,
 }
 
 /// Which Git configuration the commands read and write.
@@ -121,9 +111,6 @@ impl Settings {
     #[must_use]
     pub fn from_entries(entries: &[Entry]) -> Self {
         let mut settings = Self::default();
-        let mut disabled: Option<Vec<String>> = None;
-        let mut paths: Option<Vec<String>> = None;
-        let mut patterns: Vec<(String, String, usize)> = Vec::new();
         for entry in entries {
             let value = entry.value.as_deref();
             match entry.key.as_str() {
@@ -149,23 +136,7 @@ impl Settings {
                 "gitmaster.tips" => {
                     settings.tips = Some(boolean(value, settings.tips.unwrap_or(true)));
                 }
-                "gitmaster.threads.capture" => {
-                    settings.threads.capture = boolean(value, settings.threads.capture);
-                }
-                "gitmaster.threads.maxresultbytes" => {
-                    if let Some(bytes) = value.and_then(|v| v.trim().parse().ok()) {
-                        settings.threads.max_result_bytes = bytes;
-                    }
-                }
-                "gitmaster.threads.redactbuiltin" => {
-                    settings.threads.redact.builtin =
-                        boolean(value, settings.threads.redact.builtin);
-                }
-                "gitmaster.threads.redactdisabledbuiltin" => {
-                    push(&mut disabled, value.unwrap_or_default());
-                }
-                "gitmaster.threads.redactpath" => push(&mut paths, value.unwrap_or_default()),
-                key if key.starts_with("gitmaster-open.") => {
+                key => {
                     if let Some(extension) = key
                         .strip_prefix("gitmaster-open.")
                         .and_then(|rest| rest.strip_suffix(".command"))
@@ -183,43 +154,8 @@ impl Settings {
                         }
                     }
                 }
-                key => {
-                    let Some((name, variable)) = key
-                        .strip_prefix("gitmaster-redact.")
-                        .and_then(|rest| rest.rsplit_once('.'))
-                    else {
-                        continue;
-                    };
-                    let slot = patterns
-                        .iter()
-                        .position(|(n, _, _)| n == name)
-                        .unwrap_or_else(|| {
-                            patterns.push((name.to_owned(), String::new(), 0));
-                            patterns.len() - 1
-                        });
-                    match variable {
-                        "regex" => value.unwrap_or_default().clone_into(&mut patterns[slot].1),
-                        "group" => {
-                            if let Some(group) = value.and_then(|v| v.trim().parse().ok()) {
-                                patterns[slot].2 = group;
-                            }
-                        }
-                        _ => {}
-                    }
-                }
             }
         }
-        if let Some(disabled) = disabled {
-            settings.threads.redact.disabled_builtins = disabled;
-        }
-        if let Some(paths) = paths {
-            settings.threads.redact.paths = paths;
-        }
-        settings.threads.redact.patterns = patterns
-            .into_iter()
-            .filter(|(_, regex, _)| !regex.is_empty())
-            .map(|(name, regex, group)| UserPattern { name, regex, group })
-            .collect();
         settings
     }
 
@@ -243,7 +179,6 @@ impl Settings {
             tips: None,
             images: TerminalImages::Auto,
             openers: BTreeMap::new(),
-            threads: ThreadsConfig::from_settings(&document),
         }
     }
 
@@ -253,7 +188,6 @@ impl Settings {
     pub fn save_global(&self, source: &Source) -> io::Result<()> {
         let current = Self::load_global(source);
         let defaults = Self::default();
-        let (new, old, def) = (&self.threads, &current.threads, &defaults.threads);
 
         if self.diff_layout != current.diff_layout {
             let value = (self.diff_layout != defaults.diff_layout).then_some("split");
@@ -262,39 +196,6 @@ impl Settings {
         if self.author_pictures != current.author_pictures {
             let value = (self.author_pictures != defaults.author_pictures).then(|| flag(true));
             set(source, "gitmaster.authorPictures", value)?;
-        }
-        if new.capture != old.capture {
-            let value = (new.capture != def.capture).then(|| flag(new.capture));
-            set(source, "gitmaster.threads.capture", value)?;
-        }
-        if new.max_result_bytes != old.max_result_bytes {
-            let value = (new.max_result_bytes != def.max_result_bytes)
-                .then(|| new.max_result_bytes.to_string());
-            set(source, "gitmaster.threads.maxResultBytes", value.as_deref())?;
-        }
-        if new.redact.builtin != old.redact.builtin {
-            let value =
-                (new.redact.builtin != def.redact.builtin).then(|| flag(new.redact.builtin));
-            set(source, "gitmaster.threads.redactBuiltin", value)?;
-        }
-        if new.redact.disabled_builtins != old.redact.disabled_builtins {
-            set_list(
-                source,
-                "gitmaster.threads.redactDisabledBuiltin",
-                &new.redact.disabled_builtins,
-                &def.redact.disabled_builtins,
-            )?;
-        }
-        if new.redact.paths != old.redact.paths {
-            set_list(
-                source,
-                "gitmaster.threads.redactPath",
-                &new.redact.paths,
-                &def.redact.paths,
-            )?;
-        }
-        if new.redact.patterns != old.redact.patterns {
-            set_patterns(source, &new.redact.patterns)?;
         }
         Ok(())
     }
@@ -360,15 +261,6 @@ fn boolean(value: Option<&str>, current: bool) -> bool {
     }
 }
 
-/// Adds `value` to a multi-valued key; an empty value clears what came before.
-fn push(slot: &mut Option<Vec<String>>, value: &str) {
-    if value.is_empty() {
-        *slot = Some(Vec::new());
-    } else {
-        slot.get_or_insert_with(Vec::new).push(value.to_owned());
-    }
-}
-
 fn flag(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
@@ -382,66 +274,6 @@ fn set(source: &Source, key: &str, value: Option<&str>) -> io::Result<()> {
         None => command.args(["--unset-all", key]),
     };
     run(&mut command, &[0, 5])
-}
-
-/// Rewrites a multi-valued key. The default list is not stored. An empty list where the default
-/// is not empty is stored as one empty value, which is how the layers read "none".
-fn set_list(source: &Source, key: &str, values: &[String], default: &[String]) -> io::Result<()> {
-    set(source, key, None)?;
-    if values == default {
-        return Ok(());
-    }
-    let shown: &[String] = if values.is_empty() {
-        &[String::new()]
-    } else {
-        values
-    };
-    for value in shown {
-        let mut command = source.git(None);
-        command.args(["config", "--global", "--add", key, value]);
-        run(&mut command, &[0])?;
-    }
-    Ok(())
-}
-
-/// Replaces every `[gitmaster-redact "<name>"]` section of the global configuration.
-fn set_patterns(source: &Source, patterns: &[UserPattern]) -> io::Result<()> {
-    let names: BTreeSet<String> = list(source, None, &["--global"])
-        .into_iter()
-        .filter_map(|entry| {
-            let rest = entry.key.strip_prefix("gitmaster-redact.")?;
-            rest.rsplit_once('.').map(|(name, _)| name.to_owned())
-        })
-        .collect();
-    for name in names {
-        let mut command = source.git(None);
-        command.args(["config", "--global", "--remove-section"]);
-        command.arg(format!("gitmaster-redact.{name}"));
-        // Git answers 128 for a section that is already gone.
-        run(&mut command, &[0, 128])?;
-    }
-    for pattern in patterns {
-        let prefix = format!("gitmaster-redact.{}", pattern.name);
-        let mut regex = source.git(None);
-        regex.args([
-            "config",
-            "--global",
-            &format!("{prefix}.regex"),
-            &pattern.regex,
-        ]);
-        run(&mut regex, &[0])?;
-        if pattern.group != 0 {
-            let mut group = source.git(None);
-            group.args([
-                "config",
-                "--global",
-                &format!("{prefix}.group"),
-                &pattern.group.to_string(),
-            ]);
-            run(&mut group, &[0])?;
-        }
-    }
-    Ok(())
 }
 
 fn run(command: &mut Command, accepted: &[i32]) -> io::Result<()> {
@@ -486,27 +318,6 @@ pub fn migrate_legacy(path: &Path, source: &Source) -> io::Result<Migration> {
     if !has("gitmaster.authorpictures") {
         merged.author_pictures = legacy.author_pictures;
     }
-    if !has("gitmaster.threads.capture") {
-        merged.threads.capture = legacy.threads.capture;
-    }
-    if !has("gitmaster.threads.maxresultbytes") {
-        merged.threads.max_result_bytes = legacy.threads.max_result_bytes;
-    }
-    if !has("gitmaster.threads.redactbuiltin") {
-        merged.threads.redact.builtin = legacy.threads.redact.builtin;
-    }
-    if !has("gitmaster.threads.redactdisabledbuiltin") {
-        merged.threads.redact.disabled_builtins = legacy.threads.redact.disabled_builtins;
-    }
-    if !has("gitmaster.threads.redactpath") {
-        merged.threads.redact.paths = legacy.threads.redact.paths;
-    }
-    if !global
-        .iter()
-        .any(|entry| entry.key.starts_with("gitmaster-redact."))
-    {
-        merged.threads.redact.patterns = legacy.threads.redact.patterns;
-    }
     merged.save_global(source)?;
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".migrated");
@@ -547,14 +358,10 @@ mod tests {
     fn scalars_are_read_and_the_last_layer_wins() {
         let s = Settings::from_entries(&entries(
             "gitmaster.difflayout=split\ngitmaster.authorpictures=yes\n\
-             gitmaster.threads.capture=false\ngitmaster.threads.maxresultbytes=1024\n\
-             gitmaster.threads.redactbuiltin=off\ngitmaster.difflayout=unified",
+             gitmaster.difflayout=unified",
         ));
         assert_eq!(s.diff_layout, DiffLayout::Unified);
         assert!(s.author_pictures);
-        assert!(!s.threads.capture);
-        assert_eq!(s.threads.max_result_bytes, 1024);
-        assert!(!s.threads.redact.builtin);
     }
 
     #[test]
@@ -611,58 +418,9 @@ mod tests {
     }
 
     #[test]
-    fn a_key_without_a_value_is_true_and_a_bad_value_keeps_the_default() {
-        let s = Settings::from_entries(&entries(
-            "gitmaster.authorpictures\ngitmaster.threads.maxresultbytes=lots\n\
-             gitmaster.threads.capture=maybe",
-        ));
+    fn a_key_without_a_value_is_true() {
+        let s = Settings::from_entries(&entries("gitmaster.authorpictures"));
         assert!(s.author_pictures);
-        assert_eq!(
-            s.threads.max_result_bytes,
-            ThreadsConfig::default().max_result_bytes
-        );
-        assert!(s.threads.capture);
-    }
-
-    #[test]
-    fn lists_add_up_and_an_empty_value_clears_them() {
-        let s = Settings::from_entries(&entries(
-            "gitmaster.threads.redactpath=a\ngitmaster.threads.redactpath=b\n\
-             gitmaster.threads.redactdisabledbuiltin=jwt",
-        ));
-        assert_eq!(s.threads.redact.paths, ["a", "b"]);
-        assert_eq!(s.threads.redact.disabled_builtins, ["jwt"]);
-        let cleared = Settings::from_entries(&entries(
-            "gitmaster.threads.redactpath=a\ngitmaster.threads.redactpath=\n\
-             gitmaster.threads.redactpath=c",
-        ));
-        assert_eq!(cleared.threads.redact.paths, ["c"]);
-        let none = Settings::from_entries(&entries("gitmaster.threads.redactpath="));
-        assert!(none.threads.redact.paths.is_empty());
-    }
-
-    #[test]
-    fn patterns_are_collected_by_name_and_an_empty_regex_drops_one() {
-        let s = Settings::from_entries(&entries(
-            "gitmaster-redact.acme.regex=acme_[a-z]+\ngitmaster-redact.acme.group=1\n\
-             gitmaster-redact.db.pw.regex=(PW=)(.+)\ngitmaster-redact.db.pw.group=2\n\
-             gitmaster-redact.old.regex=x\ngitmaster-redact.old.regex=",
-        ));
-        assert_eq!(
-            s.threads.redact.patterns,
-            [
-                UserPattern {
-                    name: "acme".into(),
-                    regex: "acme_[a-z]+".into(),
-                    group: 1
-                },
-                UserPattern {
-                    name: "db.pw".into(),
-                    regex: "(PW=)(.+)".into(),
-                    group: 2
-                },
-            ]
-        );
     }
 
     #[test]
@@ -689,12 +447,9 @@ mod tests {
 
     #[test]
     fn a_legacy_document_is_read_with_defaults_for_the_wrong_shape() {
-        let s = Settings::from_legacy_json(
-            r#"{"diff_layout":"split","author_pictures":true,"threads":{"capture":false}}"#,
-        );
+        let s = Settings::from_legacy_json(r#"{"diff_layout":"split","author_pictures":true}"#);
         assert_eq!(s.diff_layout, DiffLayout::Split);
         assert!(s.author_pictures);
-        assert!(!s.threads.capture);
         assert_eq!(Settings::from_legacy_json("[1]"), Settings::default());
         assert_eq!(Settings::from_legacy_json("{ no"), Settings::default());
     }

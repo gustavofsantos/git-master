@@ -13,15 +13,13 @@ use gpui::{
     UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
-use crate::action_registry::{Action, Args, CommentSpot};
+use crate::action_registry::{Action, Args};
 use crate::code_page::{Content, Piece, Shown, TreeRow, Viewer, styled};
-use crate::health_page::{HealthState, HeatBand};
 use crate::icon::{self, Icon};
 use crate::resize::{self};
 use crate::resize_handle::{self, Edge};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::window_chrome;
 
 const TREE_ROW: f32 = 24.;
 const INDENT: f32 = 14.;
@@ -35,8 +33,6 @@ const SCROLL_STEP: usize = 4;
 pub(crate) struct CodeView {
     pub(crate) tree_scroll: UniformListScrollHandle,
     pub(crate) lines_scroll: UniformListScrollHandle,
-    /// The rows of the provenance panel (P4).
-    pub(crate) provenance_scroll: UniformListScrollHandle,
     /// How many columns the text is scrolled to the right.
     pub(crate) columns: usize,
     /// The line brought into view by `file:line`, marked until another file opens.
@@ -56,7 +52,6 @@ impl CodeView {
         Self {
             tree_scroll: UniformListScrollHandle::new(),
             lines_scroll: UniformListScrollHandle::new(),
-            provenance_scroll: UniformListScrollHandle::new(),
             columns: 0,
             marked: None,
             reveal_scroll: false,
@@ -72,36 +67,10 @@ impl StatusView {
     pub(crate) fn show_code(&mut self, cx: &mut Context<Self>) {
         self.screen = Screen::Code;
         self.engine.dispatch(Actor::Human, CommandKind::IndexFiles);
-        self.request_health();
         if !self.model.code.has_root() {
             self.request_listing("");
         }
         cx.notify();
-    }
-
-    /// Asks the engine for the code health of HEAD (D225). While a read is in flight the request
-    /// is remembered and asked again when the read ends (D229), since the read may answer an
-    /// older HEAD. A read of the same HEAD and configuration is answered at once from the
-    /// engine's cache.
-    pub(crate) fn request_health(&mut self) {
-        if self.model.health.pending() {
-            self.model.health.want_again();
-            return;
-        }
-        if self.model.status().is_none() {
-            return;
-        }
-        let id = self
-            .engine
-            .dispatch(Actor::Human, CommandKind::LoadHealth { rev: None });
-        self.model.health.requested(id);
-    }
-
-    /// Asks for the health again when a request came during the read that has just ended (D229).
-    pub(crate) fn ask_health_again(&mut self) {
-        if self.model.health.take_ask_again() {
-            self.request_health();
-        }
     }
 
     /// Opens the Code page on `path`, at `line` if given: the tree opens the
@@ -126,7 +95,6 @@ impl StatusView {
         }
         self.code_view.reveal_scroll = true;
         self.scroll_tree_to_selection();
-        self.provenance_follows_pick();
         cx.notify();
     }
 
@@ -164,7 +132,6 @@ impl StatusView {
         self.code_view
             .lines_scroll
             .scroll_to_item(0, ScrollStrategy::Top);
-        self.provenance_follows_pick();
         cx.notify();
     }
 
@@ -254,11 +221,10 @@ impl StatusView {
             )
             .child(self.code_tree(cx))
             .child(self.code_viewer(cx))
-            .children(self.provenance_panel(cx))
     }
 
-    /// The tab strip of the Code page, the text search and the code health: one page with three
-    /// tabs: Files, Search and Health. The tab shown is underlined, as the Threads page's tabs are.
+    /// The tab strip of the Code page and the text search: one page with two tabs, Files and
+    /// Search. The tab shown is underlined.
     pub(crate) fn code_tabs(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex_none()
@@ -278,13 +244,6 @@ impl StatusView {
                 "Search",
                 "code-tab-search",
                 Action::SearchText,
-                cx,
-            ))
-            .child(self.code_tab_button(
-                Screen::Health,
-                "Health",
-                "code-tab-health",
-                Action::ShowCodeHealth,
                 cx,
             ))
     }
@@ -399,20 +358,10 @@ impl StatusView {
                          cx: &mut Context<StatusView>| {
                             let rows = this.model.code.rows();
                             let selected = this.model.code.selected.clone();
-                            let health = &this.model.health;
                             range
                                 .filter_map(|index| {
-                                    rows.get(index).map(|row| {
-                                        let heat = heat_of(health, row);
-                                        tree_row(
-                                            row,
-                                            index,
-                                            selected.as_deref(),
-                                            heat,
-                                            health.of(),
-                                            cx,
-                                        )
-                                    })
+                                    rows.get(index)
+                                        .map(|row| tree_row(row, index, selected.as_deref(), cx))
                                 })
                                 .collect()
                         },
@@ -423,23 +372,7 @@ impl StatusView {
                 .min_h(px(0.))
                 .into_any_element()
             })
-            .children(self.health_line())
             .child(width_strip)
-    }
-
-    /// The line about code health under the tree: while the history is read, when it is partial
-    /// or when the read failed (D225). Nothing when there is nothing to say.
-    fn health_line(&self) -> Option<Div> {
-        let text = self.model.health.status_text()?;
-        Some(
-            div()
-                .flex_none()
-                .px_3()
-                .py_1()
-                .text_xs()
-                .text_color(theme::muted())
-                .child(text),
-        )
     }
 
     fn code_viewer(&self, cx: &mut Context<Self>) -> Div {
@@ -487,7 +420,6 @@ impl StatusView {
                             .font_family(theme::code_font())
                             .child(header_path.unwrap_or_default()),
                     )
-                    .children(self.code_view.picked.map(|range| comment_button(range, cx)))
                     .children(shown.map(|shown| {
                         div()
                             .flex_none()
@@ -504,12 +436,6 @@ impl StatusView {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, _| this.code_view.picking = false),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    this.open_code_menu(event.position, cx);
-                }),
             )
     }
 
@@ -577,39 +503,6 @@ impl StatusView {
     }
 }
 
-/// The 1-based lines of the file a pick covers, lowest first.
-pub(crate) fn picked_lines((from, to): (usize, usize)) -> (u32, u32) {
-    let line = |index: usize| u32::try_from(index + 1).unwrap_or(u32::MAX);
-    (line(from.min(to)), line(from.max(to)))
-}
-
-/// The header button that comments on the lines picked in the viewer.
-fn comment_button(range: (usize, usize), cx: &Context<StatusView>) -> Stateful<Div> {
-    let (start, end) = picked_lines(range);
-    div()
-        .id("code-comment")
-        .flex_none()
-        .px_2()
-        .h(px(22.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .border_1()
-        .border_color(theme::button_border())
-        .text_xs()
-        .cursor_pointer()
-        .child(format!(
-            "Comment on {}",
-            crate::review::range_label(start, end)
-        ))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.run_action(Action::CommentOnSelection, &Args::None, window, cx);
-            }),
-        )
-}
-
 impl StatusView {
     /// A press on line number `index`: starts a pick there, or with Shift extends the last.
     fn pick_code_start(&mut self, index: usize, shift: bool, cx: &mut Context<Self>) {
@@ -618,7 +511,6 @@ impl StatusView {
             _ => Some((index, index)),
         };
         self.code_view.picking = true;
-        self.provenance_follows_pick();
         cx.notify();
     }
 
@@ -631,22 +523,7 @@ impl StatusView {
             && to != index
         {
             self.code_view.picked = Some((from, index));
-            self.provenance_follows_pick();
             cx.notify();
-        }
-    }
-
-    /// The file and lines the Code viewer has picked, for a review comment (D141): the
-    /// viewer shows the file on disk, so its line numbers are the working tree's.
-    pub(crate) fn code_comment_spot(&self) -> CommentSpot<'_> {
-        let (Some(range), Some(shown)) = (self.code_view.picked, self.model.code.on_screen())
-        else {
-            return CommentSpot::Nothing;
-        };
-        let (start, end) = picked_lines(range);
-        CommentSpot::Lines {
-            path: &shown.path,
-            working: Some((start, end)),
         }
     }
 }
@@ -687,23 +564,12 @@ pub(crate) fn bytes_label(size: u64) -> String {
     }
 }
 
-/// The heat of a row: the file's band and rank, or for a folder the hottest file inside it.
-fn heat_of(health: &HealthState, row: &TreeRow) -> Option<(HeatBand, u32)> {
-    if row.is_dir {
-        health.folder_band(&row.path)
-    } else {
-        health.file_band(&row.path)
-    }
-}
-
-/// One row of the tree: indent, a marker for a folder, the name, and a heat dot when the row
-/// is in the hottest tenth (`heat`, out of `of` files). A click opens a folder or reads a file.
+/// One row of the tree: indent, a marker for a folder and the name. A click opens a folder or
+/// reads a file.
 fn tree_row(
     row: &TreeRow,
     index: usize,
     selected: Option<&str>,
-    heat: Option<(HeatBand, u32)>,
-    of: usize,
     cx: &Context<StatusView>,
 ) -> Stateful<Div> {
     let path = row.path.clone();
@@ -751,7 +617,6 @@ fn tree_row(
                 .when(is_dir, |name| name.font_weight(gpui::FontWeight::MEDIUM))
                 .child(row.name.clone()),
         )
-        .children(heat.map(|(band, rank)| heat_dot(index, band, rank, of, is_dir)))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, _, cx| {
@@ -762,25 +627,6 @@ fn tree_row(
                 }
             }),
         )
-}
-
-/// The heat dot after a row's name. Its tooltip gives the rank of the file, or of the hottest
-/// file inside the folder.
-fn heat_dot(index: usize, band: HeatBand, rank: u32, of: usize, is_dir: bool) -> Stateful<Div> {
-    let text = if is_dir {
-        format!("Hottest file inside: rank {rank} of {of}")
-    } else {
-        format!("Heat: rank {rank} of {of}")
-    };
-    div()
-        .id(("code-heat", index))
-        .flex_none()
-        .ml_1()
-        .w(px(6.))
-        .h(px(6.))
-        .rounded_full()
-        .bg(theme::heat(band))
-        .tooltip(window_chrome::hint(text))
 }
 
 /// The pieces of a line as one run of text with a color per piece that has a role.
@@ -854,13 +700,6 @@ fn code_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_pick_is_numbered_from_one_whichever_way_it_was_dragged() {
-        assert_eq!(picked_lines((6, 10)), (7, 11));
-        assert_eq!(picked_lines((10, 6)), (7, 11));
-        assert_eq!(picked_lines((0, 0)), (1, 1));
-    }
 
     #[test]
     fn sizes_read_in_bytes_kilobytes_and_megabytes() {

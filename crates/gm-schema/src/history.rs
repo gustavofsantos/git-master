@@ -13,9 +13,6 @@ pub enum HistoryScope {
     /// The commits of HEAD.
     #[default]
     CurrentBranch,
-    /// The commits of every branch in the stack of HEAD's branch, the default
-    /// branch and HEAD. HEAD alone when its branch is in no stack.
-    CurrentStack,
     /// The commits of every local branch, remote branch and tag, and HEAD.
     AllRefs,
     /// The commits of one ref: a local branch, else the name as Git reads it.

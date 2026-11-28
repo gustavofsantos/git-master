@@ -6,21 +6,18 @@
 /// A preview feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Feature {
-    /// Branch stacks and restack (D138).
-    Stacks,
     /// The Conflicts page that resolves a file's conflicts by hand.
     ConflictResolver,
 }
 
 impl Feature {
     /// Every preview feature, in the order they are listed and enabled.
-    pub const ALL: [Feature; 2] = [Feature::Stacks, Feature::ConflictResolver];
+    pub const ALL: [Feature; 1] = [Feature::ConflictResolver];
 
     /// The name the environment variable and `--version` use.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
-            Feature::Stacks => "stacks",
             Feature::ConflictResolver => "conflict-resolver",
         }
     }
@@ -29,7 +26,6 @@ impl Feature {
     #[must_use]
     pub fn title(self) -> &'static str {
         match self {
-            Feature::Stacks => "Stacks and restack",
             Feature::ConflictResolver => "Conflict resolver",
         }
     }
@@ -161,20 +157,17 @@ mod tests {
 
     #[test]
     fn each_feature_has_its_id_and_title() {
-        assert_eq!(Feature::Stacks.id(), "stacks");
         assert_eq!(Feature::ConflictResolver.id(), "conflict-resolver");
-        assert_eq!(Feature::Stacks.title(), "Stacks and restack");
         assert_eq!(Feature::ConflictResolver.title(), "Conflict resolver");
     }
 
     #[test]
     fn from_id_finds_a_feature_by_its_exact_id() {
-        assert_eq!(Feature::from_id("stacks"), Some(Feature::Stacks));
         assert_eq!(
             Feature::from_id("conflict-resolver"),
             Some(Feature::ConflictResolver)
         );
-        assert_eq!(Feature::from_id("Stacks"), None);
+        assert_eq!(Feature::from_id("Conflict-Resolver"), None);
         assert_eq!(Feature::from_id("conflict_resolver"), None);
         assert_eq!(Feature::from_id(""), None);
     }
@@ -182,7 +175,7 @@ mod tests {
     #[test]
     fn none_enables_nothing_and_all_enables_every_feature_in_order() {
         assert_eq!(FeatureSet::none().enabled().count(), 0);
-        assert!(!FeatureSet::none().is_enabled(Feature::Stacks));
+        assert!(!FeatureSet::none().is_enabled(Feature::ConflictResolver));
         assert_eq!(FeatureSet::default(), FeatureSet::none());
         assert_eq!(
             FeatureSet::all().enabled().collect::<Vec<_>>(),
@@ -200,7 +193,6 @@ mod tests {
 
     #[test]
     fn each_feature_has_its_environment_variable() {
-        assert_eq!(Feature::Stacks.env_var(), "GITMASTER_ENABLE_STACKS");
         assert_eq!(
             Feature::ConflictResolver.env_var(),
             "GITMASTER_ENABLE_CONFLICT_RESOLVER"
@@ -211,11 +203,10 @@ mod tests {
     fn unset_or_blank_variables_take_the_build_default() {
         for pairs in [
             vec![],
-            vec![("GITMASTER_ENABLE_STACKS", "")],
-            vec![("GITMASTER_ENABLE_STACKS", "   ")],
+            vec![("GITMASTER_ENABLE_CONFLICT_RESOLVER", "")],
+            vec![("GITMASTER_ENABLE_CONFLICT_RESOLVER", "   ")],
         ] {
             let (on, warnings) = resolve(true, vars(&pairs));
-            assert!(on.is_enabled(Feature::Stacks), "{pairs:?}");
             assert!(on.is_enabled(Feature::ConflictResolver), "{pairs:?}");
             assert!(warnings.is_empty());
             let (off, warnings) = resolve(false, vars(&pairs));
@@ -227,10 +218,11 @@ mod tests {
     #[test]
     fn on_words_enable_one_feature_each() {
         for word in ["1", "true", "on", "yes", " ON ", "True"] {
-            let (set, warnings) = resolve(false, vars(&[("GITMASTER_ENABLE_STACKS", word)]));
+            let (set, warnings) =
+                resolve(false, vars(&[("GITMASTER_ENABLE_CONFLICT_RESOLVER", word)]));
             assert_eq!(
                 set.enabled().collect::<Vec<_>>(),
-                vec![Feature::Stacks],
+                vec![Feature::ConflictResolver],
                 "{word}"
             );
             assert!(warnings.is_empty());
@@ -240,9 +232,9 @@ mod tests {
     #[test]
     fn off_words_disable_a_feature_even_in_a_preview_build() {
         for word in ["0", "false", "off", "no", " OFF ", "No"] {
-            let (set, warnings) = resolve(true, vars(&[("GITMASTER_ENABLE_STACKS", word)]));
-            assert!(!set.is_enabled(Feature::Stacks), "{word}");
-            assert!(set.is_enabled(Feature::ConflictResolver), "{word}");
+            let (set, warnings) =
+                resolve(true, vars(&[("GITMASTER_ENABLE_CONFLICT_RESOLVER", word)]));
+            assert!(!set.is_enabled(Feature::ConflictResolver), "{word}");
             assert!(warnings.is_empty());
         }
     }
@@ -259,13 +251,19 @@ mod tests {
 
     #[test]
     fn a_value_that_is_not_a_switch_takes_the_build_default_and_warns() {
-        let (on, warnings) = resolve(true, vars(&[("GITMASTER_ENABLE_STACKS", "maybe")]));
-        assert!(on.is_enabled(Feature::Stacks));
+        let (on, warnings) = resolve(
+            true,
+            vars(&[("GITMASTER_ENABLE_CONFLICT_RESOLVER", "maybe")]),
+        );
+        assert!(on.is_enabled(Feature::ConflictResolver));
         assert_eq!(
             warnings,
-            vec!["GITMASTER_ENABLE_STACKS: \"maybe\" is not a switch; use 1 or 0".to_owned()]
+            vec![
+                "GITMASTER_ENABLE_CONFLICT_RESOLVER: \"maybe\" is not a switch; use 1 or 0"
+                    .to_owned()
+            ]
         );
-        let (off, warnings) = resolve(false, vars(&[("GITMASTER_ENABLE_STACKS", "2")]));
+        let (off, warnings) = resolve(false, vars(&[("GITMASTER_ENABLE_CONFLICT_RESOLVER", "2")]));
         assert_eq!(off, FeatureSet::none());
         assert_eq!(warnings.len(), 1);
     }
@@ -277,7 +275,7 @@ mod tests {
         assert_eq!(
             warnings,
             vec![
-                "unknown preview feature variable GITMASTER_ENABLE_FOO; known: GITMASTER_ENABLE_STACKS, GITMASTER_ENABLE_CONFLICT_RESOLVER"
+                "unknown preview feature variable GITMASTER_ENABLE_FOO; known: GITMASTER_ENABLE_CONFLICT_RESOLVER"
                     .to_owned()
             ]
         );

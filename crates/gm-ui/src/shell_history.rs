@@ -20,17 +20,14 @@ use gpui::{
 
 use crate::action_registry::{Action, Args, Context as ActionContext};
 use crate::avatar::{self, Avatars};
-use crate::commit_threads;
-use crate::history_graph::{self, Drawing, GraphRow, StackMarks, Tint};
+use crate::history_graph::{self, Drawing, GraphRow, Tint};
 use crate::history_scope;
 use crate::icon::{self, Icon};
 use crate::model::{CommitPage, CommitPane, HistoryList};
 use crate::shell_list::change_letter;
-use crate::shell_threads::chip;
 use crate::stashes;
 use crate::text_area::{TextArea, TextStyle};
 use crate::theme;
-use crate::threads;
 use crate::view::{Screen, StatusView};
 use crate::window_chrome;
 
@@ -40,8 +37,6 @@ const TIME_WIDTH: f32 = 96.;
 const ROW_PADDING: f32 = 16.;
 /// The stroke of a graph line, the radius of a node and of the ring around HEAD's.
 const LINE_WIDTH: f32 = 1.5;
-/// The length of a dash, and of the gap after it, on a lag edge (D25).
-const DASH: f32 = 3.0;
 const NODE_RADIUS: f32 = 3.5;
 const HEAD_RING_RADIUS: f32 = 6.;
 const DETAIL_WIDTH: f32 = 360.;
@@ -77,7 +72,6 @@ impl StatusView {
             }
             _ => String::new(),
         };
-        let threads = self.commit_threads_section(cx);
         div()
             .flex_1()
             .min_w(px(0.))
@@ -128,7 +122,6 @@ impl StatusView {
                         &self.commit_texts,
                         &Panel::Commit,
                         None,
-                        threads,
                         cx,
                     ))
             })
@@ -139,11 +132,7 @@ impl StatusView {
     /// The scope pill of the history header (H6, D139): the scope on screen, and
     /// its menu below it while open. A line that cannot be chosen says why.
     fn scope_pill(&self, cx: &Context<Self>) -> Div {
-        let head = self.head_name();
-        let scope = self
-            .model
-            .history_scope
-            .effective(head.as_deref(), &self.model.stacks);
+        let scope = self.model.history_scope.effective();
         let pill = div()
             .id("history-scope")
             .px_2()
@@ -168,7 +157,7 @@ impl StatusView {
                 }),
             );
         let menu = self.history_scope_menu.then(|| {
-            let lines = history_scope::options(&scope, head.as_deref(), &self.model.stacks);
+            let lines = history_scope::options(&scope);
             div()
                 .absolute()
                 .top(px(26.))
@@ -266,7 +255,6 @@ fn history_list(count: usize, cx: &mut Context<StatusView>) -> Div {
                     let now = now_secs();
                     let selected = listing.selected.as_deref();
                     let width = history_graph::graph_width(&listing.graph);
-                    let marks = listing.graph.marks();
                     listing
                         .history
                         .commits
@@ -279,7 +267,6 @@ fn history_list(count: usize, cx: &mut Context<StatusView>) -> Div {
                             let graph = RowGraph {
                                 row: listing.graph.row(index),
                                 width,
-                                marks,
                             };
                             commit_row(commit, index, now, is_selected, &graph, cx)
                         })
@@ -292,12 +279,11 @@ fn history_list(count: usize, cx: &mut Context<StatusView>) -> Div {
     )
 }
 
-/// What a commit row draws of the graph: its row of the layout, the width of the
-/// graph column and the stack marks the layout was made with.
+/// What a commit row draws of the graph: its row of the layout and the width of the
+/// graph column.
 struct RowGraph<'a> {
     row: Option<&'a GraphRow>,
     width: f32,
-    marks: &'a StackMarks,
 }
 
 fn commit_row(
@@ -309,17 +295,7 @@ fn commit_row(
     cx: &mut Context<StatusView>,
 ) -> Stateful<Div> {
     let graph_width = graph.width;
-    // Each branch's badge follows its own chip, so it is never read as another's.
-    let chips: Vec<Div> = commit
-        .refs
-        .iter()
-        .flat_map(|label| {
-            let behind = (label.kind == RefKind::Branch)
-                .then(|| graph.marks.behind(&label.name))
-                .flatten();
-            std::iter::once(ref_chip(label)).chain(behind.map(behind_badge))
-        })
-        .collect();
+    let chips: Vec<Div> = commit.refs.iter().map(ref_chip).collect();
     let graph = graph.row;
     let oid = commit.oid.clone();
     let is_head = commit.refs.iter().any(|label| label.kind == RefKind::Head);
@@ -392,7 +368,7 @@ fn commit_row(
 /// `history_graph::drawing`; this paints it.
 fn graph_cell(row: &GraphRow, width: f32, is_head: bool) -> Div {
     let drawn = history_graph::drawing(row, ROW_HEIGHT);
-    let node_tint = row.node_tint;
+    let node_tint = row.tint;
     let overflow = history_graph::overflow_label(row);
     div()
         .absolute()
@@ -427,7 +403,6 @@ fn tint_color(tint: Tint) -> Hsla {
     match tint {
         Tint::Trunk => theme::graph_trunk(),
         Tint::Slot(slot) => theme::graph_lane(slot),
-        Tint::Lag => theme::warn_fg(),
     }
 }
 
@@ -443,9 +418,6 @@ fn paint_graph(
     let at = |(x, y): (f32, f32)| point(origin.x + px(x), origin.y + px(y));
     for line in &drawn.lines {
         let mut path = PathBuilder::stroke(px(LINE_WIDTH));
-        if line.dashed {
-            path = path.dash_array(&[px(DASH), px(DASH)]);
-        }
         path.move_to(at(line.from));
         if (line.from.0 - line.to.0).abs() < f32::EPSILON {
             path.line_to(at(line.to));
@@ -493,20 +465,6 @@ fn paint_circle(
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-}
-
-/// The badge of a branch tip that is behind its parent (D25): amber, and the
-/// words say it, so the colour is not the only signal.
-fn behind_badge(count: u32) -> Div {
-    let commits = if count == 1 { "commit" } else { "commits" };
-    div()
-        .flex_none()
-        .px_1p5()
-        .rounded_sm()
-        .text_xs()
-        .bg(theme::warn_bg())
-        .text_color(theme::warn_fg())
-        .child(format!("{count} {commits} behind parent"))
 }
 
 /// A ref as a small chip: HEAD in the accent colour, branches in the selection
@@ -681,7 +639,6 @@ pub(crate) fn commit_panel(
     texts: &CommitTexts,
     panel: &Panel,
     actions: Option<Div>,
-    footer: Option<Div>,
     cx: &mut Context<StatusView>,
 ) -> Stateful<Div> {
     let content = match pane {
@@ -710,7 +667,6 @@ pub(crate) fn commit_panel(
         .text_sm()
         .children(actions)
         .child(content)
-        .children(footer)
 }
 
 fn message_text(text: &'static str) -> Div {
@@ -1043,7 +999,6 @@ impl StatusView {
             },
         );
         self.model.commit.request(id);
-        self.request_commit_threads(oid);
         cx.notify();
     }
 
@@ -1102,91 +1057,6 @@ impl StatusView {
         }
         self.show_commit_texts(cx);
         cx.notify();
-    }
-
-    /// The Threads section of the commit panel (H3): the threads linked to the commit
-    /// shown, each opening its thread on the Threads page. Nothing when it has none.
-    pub(crate) fn commit_threads_section(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let CommitPane::Shown(detail) = &self.model.commit else {
-            return None;
-        };
-        let threads = self.model.commit_threads.threads_of(&detail.oid);
-        if threads.is_empty() {
-            return None;
-        }
-        let now = now_secs();
-        let rows: Vec<Stateful<Div>> = threads
-            .iter()
-            .enumerate()
-            .map(|(index, thread)| {
-                let target = commit_threads::target(thread);
-                let caption = commit_threads::workspace_caption(thread);
-                div()
-                    .id(("commit-thread", index))
-                    .cursor_pointer()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .min_w(px(0.))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, window, cx| match &target {
-                            commit_threads::Target::Thread(uid) => {
-                                this.open_thread_from_commit(uid, window, cx);
-                            }
-                            commit_threads::Target::Workspace(folder) => {
-                                this.open_worktree(folder, cx);
-                            }
-                        }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .min_w(px(0.))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .child(threads::title(thread)),
-                            )
-                            .child(chip(thread.harness.clone()))
-                            .children(caption.map(|caption| {
-                                div()
-                                    .flex_none()
-                                    .whitespace_nowrap()
-                                    .text_color(theme::muted())
-                                    .child(caption)
-                            })),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme::muted())
-                            .child(threads::relative(now, thread.last_event_at)),
-                    )
-            })
-            .collect();
-        let more = self.model.commit_threads.is_full().then(|| {
-            div()
-                .text_xs()
-                .text_color(theme::muted())
-                .child("and more. Open Threads to see them all.")
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(section_label("THREADS"))
-                .child(div().flex().flex_col().gap_3().text_xs().children(rows))
-                .children(more),
-        )
     }
 
     /// The Copy control by the hash: copies the full commit id.

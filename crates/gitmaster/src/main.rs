@@ -1,13 +1,10 @@
 //! `gitmaster [PATH]` opens the window on the repository at PATH, or on the
-//! working directory. `gitmaster --version` prints the version. `gitmaster workflow …` runs one
-//! of the one-shot workflow commands and exits; it opens no window and keeps no process.
-//! `gitmaster mcp` is the MCP server over stdio (D135). `gitmaster thread …` (the hook and the
-//! redaction test), `gitmaster harness list`, `gitmaster worktree …` (list, find and create
-//! worktrees from the shell) and `gitmaster workspace …` (create, list and remove workspaces, each
-//! a folder of worktrees of your clones) are one-shot too (docs/reference/cli.md). `gitmaster tui`
-//! runs the terminal companion until the person quits (D235). To open a folder named `thread`,
-//! `harness`, `worktree`, `workspace`, `mcp` or `tui`, write `./thread`, `./harness`,
-//! `./worktree`, `./workspace`, `./mcp` or `./tui`.
+//! working directory. `gitmaster --version` prints the version. `gitmaster worktree …` (list,
+//! find and create worktrees from the shell) and `gitmaster workspace …` (create, list and remove
+//! workspaces, each a folder of worktrees of your clones) are one-shot: they open no window and
+//! keep no process (docs/reference/cli.md). `gitmaster tui` runs the terminal companion until the
+//! person quits (D235). To open a folder named `worktree`, `workspace` or `tui`, write
+//! `./worktree`, `./workspace` or `./tui`.
 
 mod shell_env;
 
@@ -39,14 +36,6 @@ fn main() {
             println!("preview features: {}", enabled.join(", "));
         }
         return;
-    }
-    if first.as_deref() == Some("workflow") {
-        let words: Vec<String> = args.collect();
-        std::process::exit(workflow_command(&words));
-    }
-    if first.as_deref() == Some("extension") {
-        let words: Vec<String> = args.collect();
-        std::process::exit(extension_command(&words));
     }
     if first.as_deref() == Some("tui") {
         // The terminal companion (D235): no window, no GPUI.
@@ -92,7 +81,7 @@ fn main() {
         });
     }
     let login_path = git.login_path.clone();
-    let engine = gm_core::spawn_app(Box::new(git));
+    let engine = gm_core::spawn(Box::new(git));
     // Started before the window dispatches its open, so the watcher sees the repository open.
     let watch = gm_core::watch::spawn(engine.clone(), login_path);
     let start = gm_ui::StartPath {
@@ -102,22 +91,11 @@ fn main() {
     gm_ui::run(engine, command_log, watch, start, features);
 }
 
-/// Runs the one-shot subcommand `name` that lives in `gm-core` (`thread`, `harness`, `worktree`,
-/// `workspace`)
-/// and returns its exit status, or `None` when `name` is not one of them.
+/// Runs the one-shot subcommand `name` that lives in `gm-core` (`worktree`, `workspace`) and returns its exit status, or `None` when `name` is not one of them.
 fn engine_command(name: &str, words: &[String]) -> Option<i32> {
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
     match name {
-        "thread" => Some(gm_core::threads::cli::thread_command(
-            words,
-            &mut std::io::stdin().lock(),
-            &mut out,
-            &mut err,
-        )),
-        "harness" => Some(gm_core::threads::cli::harness_command(
-            words, &mut out, &mut err,
-        )),
         "worktree" => Some(gm_core::worktree_cli::command(
             words,
             &mut std::io::stdin().lock(),
@@ -145,52 +123,6 @@ fn display_version<'a>(tag: Option<&'a str>, fallback: &'a str) -> &'a str {
         Some(version) if !version.is_empty() => version,
         _ => fallback,
     }
-}
-
-/// `gitmaster workflow check | dry-run | test` (docs/reference/cli.md). Never applies an effect.
-fn workflow_command(words: &[String]) -> i32 {
-    let cwd = match std::env::current_dir() {
-        Ok(cwd) => cwd,
-        Err(error) => {
-            eprintln!("gitmaster: {error}");
-            return 1;
-        }
-    };
-    let result = gm_core::script::cli::run(words, &gm_core::script::luau::LuauEngine::new(), &cwd);
-    print!("{}", result.out);
-    eprint!("{}", result.err);
-    result.code
-}
-
-/// `gitmaster extension check | render` (docs/reference/cli.md). Read-only, like every extension.
-fn extension_command(words: &[String]) -> i32 {
-    let cwd = match std::env::current_dir() {
-        Ok(cwd) => cwd,
-        Err(error) => {
-            eprintln!("gitmaster: {error}");
-            return 1;
-        }
-    };
-    let trust = gm_core::script::trust::default_file()
-        .and_then(|file| gm_core::script::trust::TrustStore::open(&file).ok());
-    let is_reviewed = |hash: &str| {
-        trust
-            .as_ref()
-            .is_some_and(|store| store.is_reviewed(hash).unwrap_or(false))
-    };
-    let outside = gm_core::extension::cli::Outside {
-        is_reviewed: &is_reviewed,
-        draw: &gm_view::ext_doc::to_text,
-    };
-    let result = gm_core::extension::cli::run(
-        words,
-        &gm_core::script::luau::LuauEngine::new(),
-        &cwd,
-        &outside,
-    );
-    print!("{}", result.out);
-    eprint!("{}", result.err);
-    result.code
 }
 
 #[cfg(test)]

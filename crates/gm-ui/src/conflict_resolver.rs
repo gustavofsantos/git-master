@@ -4,12 +4,9 @@
 //! document. A free edit re-parses it, so the counts always follow the text in
 //! the pane, and a text that does not parse is kept as typed until it does.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use gm_core::conflict::{self, ConflictDoc, Hunk, Resolution, Segment};
 use gm_schema::{
-    ConflictFileRead, ConflictOperation, ConflictSide, ConflictSite, Event, HunkOrigin,
-    OperationId, RecordedResolution, RestackResolution,
+    ConflictFileRead, ConflictOperation, ConflictSide, Event, HunkOrigin, RecordedResolution,
 };
 
 /// The note when a choice is made while the Result pane cannot be read.
@@ -23,19 +20,6 @@ const RECORDED_BANNER: &str = "Resolved by recorded resolution";
 
 /// The note after the recorded resolution was forgotten. The file is read again.
 const FORGOTTEN: &str = "Recorded resolution forgotten. The conflict is open again.";
-
-/// The restack header's line while no file is open and the list is empty (rerere resolved all).
-const NOTHING_LEFT: &str = "Nothing is left to resolve. Continue restack replays the commit.";
-
-/// The restack page's line while the first file is being read.
-const OPENING: &str = "Opening the conflicted file.";
-
-/// How many characters of the commit id the restack header shows.
-const SHORT: usize = 7;
-
-/// A suggestion longer than this many lines or characters is shown in part, behind a show toggle (D168).
-const PREVIEW_LINES: usize = 3;
-const PREVIEW_CHARS: usize = 160;
 
 /// Which side of a conflict a pane shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,31 +46,9 @@ pub(crate) struct HunkView {
     /// The common ancestor, only when the base is shown and the file has one.
     pub base: Option<String>,
     pub resolution_label: &'static str,
-    /// Who made the choice: "human", "recorded resolution" or "script". Empty while unresolved.
+    /// Who made the choice: "human" or "recorded resolution". Empty while unresolved.
     pub origin_label: &'static str,
     pub resolved: bool,
-    /// The workflow's suggestion for this hunk, when one arrived for the read (D168).
-    pub suggestion: Option<SuggestionView>,
-}
-
-/// A workflow's suggested text for one hunk, as its card shows it (D168).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SuggestionView {
-    /// The option's label: "Script suggestion · <workflow>".
-    pub label: String,
-    /// The text the card shows: all of it, or its preview while it is long and not shown.
-    pub text: String,
-    /// Whether the text is long, so that the card offers Show or Hide.
-    pub long: bool,
-    /// Whether the long text is shown in full.
-    pub expanded: bool,
-}
-
-/// A suggestion the engine sent for one hunk: its text and the workflow that kept it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Suggestion {
-    workflow: String,
-    text: String,
 }
 
 /// The document in the Result pane.
@@ -123,64 +85,6 @@ pub(crate) struct ResolverState {
     origins: Vec<Option<HunkOrigin>>,
     /// Whether the Result pane still holds the recorded text as Review loaded it.
     from_recorded: bool,
-    /// Which worktree the file is in: the open checkout, or the restack's resolution worktree (D154).
-    site: ConflictSite,
-    /// The read that opened the resolver. Suggestions of any other read are ignored (D168).
-    read: Option<OperationId>,
-    /// The workflows' suggestions by the hunk's index in the read, for this read (D168). They stay
-    /// until the file closes.
-    suggestions: BTreeMap<usize, Suggestion>,
-    /// The hunks whose long suggestion is shown in full, by the hunk's index in the read.
-    expanded: BTreeSet<usize>,
-    /// The index in the read of each conflict of the Result pane, in order. A free edit re-parses
-    /// the text, so the positions move; `None` for a conflict whose lines a free edit changed.
-    read_index: Vec<Option<usize>>,
-}
-
-/// The lines of one conflict that identify it across a free edit: left, base and right.
-type Sides = (String, Option<String>, String);
-
-fn sides(hunk: &Hunk) -> Sides {
-    (hunk.left.clone(), hunk.base.clone(), hunk.right.clone())
-}
-
-/// Matches the conflicts of a re-parsed Result pane to the conflicts it had before (`old`, each
-/// with its index in the read), so a suggestion stays on its hunk (D168). Conflicts that keep
-/// their lines match in order; a conflict whose lines changed takes the one old conflict left
-/// between its matched neighbours, and none when there is not exactly one.
-fn realign(old: &[(Sides, Option<usize>)], new: &[Sides]) -> Vec<Option<usize>> {
-    let mut matched: Vec<Option<usize>> = vec![None; new.len()];
-    let mut cursor = 0;
-    for (n, key) in new.iter().enumerate() {
-        if let Some(offset) = old[cursor..].iter().position(|(sides, _)| sides == key) {
-            matched[n] = Some(cursor + offset);
-            cursor += offset + 1;
-        }
-    }
-    for n in 0..new.len() {
-        if matched[n].is_some() {
-            continue;
-        }
-        let lower = matched[..n]
-            .iter()
-            .rev()
-            .find_map(|found| *found)
-            .map_or(0, |found| found + 1);
-        let upper = matched[n + 1..]
-            .iter()
-            .find_map(|found| *found)
-            .unwrap_or(old.len());
-        let free: Vec<usize> = (lower..upper)
-            .filter(|j| !matched.contains(&Some(*j)))
-            .collect();
-        if let [only] = free[..] {
-            matched[n] = Some(only);
-        }
-    }
-    matched
-        .into_iter()
-        .map(|found| found.and_then(|j| old[j].1))
-        .collect()
 }
 
 /// Git's recorded resolution of the file, as the resolver holds it.
@@ -211,7 +115,6 @@ impl ResolverState {
     #[must_use]
     pub(crate) fn new(read: &ConflictFileRead) -> Self {
         let doc = parse_doc(read.text.clone());
-        let read_index = (0..conflict_total(&doc)).map(Some).collect();
         Self {
             path: read.path.clone(),
             operation: read.operation,
@@ -228,33 +131,7 @@ impl ResolverState {
                 .map_or(Recorded::Absent, Recorded::Present),
             origins: Vec::new(),
             from_recorded: false,
-            site: ConflictSite::WorkingCopy,
-            read: None,
-            suggestions: BTreeMap::new(),
-            expanded: BTreeSet::new(),
-            read_index,
         }
-    }
-
-    /// The same resolver, for the read `read` that opened it. Only this read's suggestions are shown (D168).
-    #[must_use]
-    pub(crate) fn with_read(mut self, read: OperationId) -> Self {
-        self.read = Some(read);
-        self
-    }
-
-    /// The same resolver, for the worktree `site` names: a restack's conflict is read,
-    /// resolved and forgotten in the resolution worktree (D154).
-    #[must_use]
-    pub(crate) fn with_site(mut self, site: ConflictSite) -> Self {
-        self.site = site;
-        self
-    }
-
-    /// The worktree the file is in: every conflict command it sends names it.
-    #[must_use]
-    pub(crate) fn site(&self) -> ConflictSite {
-        self.site
     }
 
     /// The resolver of a file read again after its recorded resolution was
@@ -376,35 +253,9 @@ impl ResolverState {
     }
 
     /// Takes the choice back from the conflict at `index`, so it shows its
-    /// markers again. The workflow's suggestion for it stays on the card.
+    /// markers again.
     pub(crate) fn clear(&mut self, index: usize) {
         self.set_resolution(index, None);
-    }
-
-    /// Chooses the workflow's suggestion for the conflict at `index`: its text becomes the hunk's
-    /// resolution, with the origin `script` (D168). Does nothing when the card has no suggestion.
-    pub(crate) fn choose_suggestion(&mut self, index: usize) {
-        let Some(found) = self
-            .read_index_at(index)
-            .and_then(|read| self.suggestions.get(&read))
-        else {
-            return;
-        };
-        let text = found.text.clone();
-        self.set_resolution(index, Some(Resolution::Custom(text)));
-        if index < self.conflict_count() {
-            self.set_origin(index, Some(HunkOrigin::Script));
-        }
-    }
-
-    /// Shows the whole of a long suggestion, or shows its preview again.
-    pub(crate) fn toggle_suggestion(&mut self, index: usize) {
-        let Some(read) = self.read_index_at(index) else {
-            return;
-        };
-        if !self.expanded.remove(&read) {
-            self.expanded.insert(read);
-        }
     }
 
     fn set_resolution(&mut self, index: usize, resolution: Option<Resolution>) {
@@ -429,7 +280,7 @@ impl ResolverState {
             return;
         };
         let text = recorded.text.clone();
-        self.replace_doc(parse_doc(text));
+        self.doc = parse_doc(text);
         self.origins = vec![Some(HunkOrigin::Rerere); self.conflict_count()];
         self.from_recorded = true;
         self.clamp_selected();
@@ -529,36 +380,8 @@ impl ResolverState {
             self.origins.clear();
             self.from_recorded = false;
         }
-        self.replace_doc(parse_doc(text));
+        self.doc = parse_doc(text);
         self.clamp_selected();
-    }
-
-    /// Replaces the Result pane's document, keeping each conflict's place in the read (D168).
-    fn replace_doc(&mut self, doc: Doc) {
-        let old: Vec<(Sides, Option<usize>)> = self
-            .hunks()
-            .into_iter()
-            .enumerate()
-            .map(|(index, hunk)| (sides(hunk), self.read_index_at(index)))
-            .collect();
-        let new: Vec<Sides> = match &doc {
-            Doc::Parsed(parsed) => parsed
-                .segments
-                .iter()
-                .filter_map(|segment| match segment {
-                    Segment::Conflict(hunk) => Some(sides(hunk)),
-                    Segment::Text(_) => None,
-                })
-                .collect(),
-            Doc::Unreadable { .. } => Vec::new(),
-        };
-        self.read_index = realign(&old, &new);
-        self.doc = doc;
-    }
-
-    /// The index in the read of the conflict at `index` of the Result pane, when it still has one.
-    fn read_index_at(&self, index: usize) -> Option<usize> {
-        self.read_index.get(index).copied().flatten()
     }
 
     /// Who resolved each conflict, in file order: one entry per conflict. A file
@@ -634,16 +457,9 @@ impl ResolverState {
                 } else {
                     None
                 },
-                resolution_label: if hunk.resolution.is_some()
-                    && self.origin_at(index) == Some(HunkOrigin::Script)
-                {
-                    SUGGESTED
-                } else {
-                    resolution_label(hunk.resolution.as_ref())
-                },
+                resolution_label: resolution_label(hunk.resolution.as_ref()),
                 origin_label: origin_label(hunk.resolution.is_some(), self.origin_at(index)),
                 resolved: hunk.resolution.is_some(),
-                suggestion: self.suggestion_view(index),
             })
             .collect()
     }
@@ -661,43 +477,8 @@ impl ResolverState {
                 self.applied_note = Some(FORGOTTEN.to_owned());
                 true
             }
-            Event::HunkSuggested {
-                read,
-                path,
-                index,
-                text,
-                workflow,
-            } if self.read == Some(*read) && *path == self.path => {
-                self.suggestions.insert(
-                    *index,
-                    Suggestion {
-                        workflow: workflow.clone(),
-                        text: text.clone(),
-                    },
-                );
-                true
-            }
             _ => false,
         }
-    }
-
-    /// The suggestion card of the hunk `index`, when a workflow suggested one for this read.
-    fn suggestion_view(&self, index: usize) -> Option<SuggestionView> {
-        let read = self.read_index_at(index)?;
-        let found = self.suggestions.get(&read)?;
-        let long = found.text.lines().count() > PREVIEW_LINES
-            || found.text.chars().count() > PREVIEW_CHARS;
-        let expanded = self.expanded.contains(&read);
-        Some(SuggestionView {
-            label: format!("Script suggestion · {}", found.workflow),
-            text: if long && !expanded {
-                preview(&found.text)
-            } else {
-                found.text.clone()
-            },
-            long,
-            expanded,
-        })
     }
 
     fn side(&self, side: Side) -> &ConflictSide {
@@ -722,135 +503,6 @@ impl ResolverState {
     }
 }
 
-/// The restack conflict the resolver works on (D154): the engine's `RestackResolution`
-/// and its conflicted files, each marked resolved once its Apply succeeded. It also holds
-/// the line the restack header shows when Continue or a command did not run.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RestackConflicts {
-    resolution: RestackResolution,
-    files: Vec<RestackFile>,
-    note: Option<String>,
-}
-
-/// One conflicted file of a restack, in the order the engine lists them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RestackFile {
-    pub(crate) path: String,
-    pub(crate) resolved: bool,
-}
-
-impl RestackConflicts {
-    /// The restack conflict `resolution` describes, with every file still to resolve.
-    #[must_use]
-    pub(crate) fn new(resolution: RestackResolution) -> Self {
-        let files = resolution
-            .paths
-            .iter()
-            .map(|path| RestackFile {
-                path: path.clone(),
-                resolved: false,
-            })
-            .collect();
-        Self {
-            resolution,
-            files,
-            note: None,
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn resolution(&self) -> &RestackResolution {
-        &self.resolution
-    }
-
-    #[must_use]
-    pub(crate) fn files(&self) -> &[RestackFile] {
-        &self.files
-    }
-
-    /// The line under the header: why Continue did not run, or why an engine command was refused.
-    #[must_use]
-    pub(crate) fn note(&self) -> Option<&str> {
-        self.note.as_deref()
-    }
-
-    pub(crate) fn set_note(&mut self, note: Option<String>) {
-        self.note = note;
-    }
-
-    /// The header's second line: the commit being replayed, with its subject and short id, and
-    /// the new parent it is replayed onto.
-    #[must_use]
-    pub(crate) fn header(&self) -> String {
-        let short: String = self.resolution.commit.chars().take(SHORT).collect();
-        format!(
-            "Commit being replayed: {} ({short}). New parent: {}.",
-            self.resolution.subject, self.resolution.parent
-        )
-    }
-
-    /// Marks the file `path` resolved, once its Apply succeeded. Other paths are not in the list.
-    pub(crate) fn mark_resolved(&mut self, path: &str) {
-        if let Some(file) = self.files.iter_mut().find(|file| file.path == path) {
-            file.resolved = true;
-        }
-    }
-
-    /// How many files are still to resolve.
-    #[must_use]
-    pub(crate) fn unresolved(&self) -> usize {
-        self.files.iter().filter(|file| !file.resolved).count()
-    }
-
-    /// The first file still to resolve: the resolver opens on it at once.
-    #[must_use]
-    pub(crate) fn first_unresolved(&self) -> Option<&str> {
-        self.files
-            .iter()
-            .find(|file| !file.resolved)
-            .map(|file| file.path.as_str())
-    }
-
-    /// The next file still to resolve after `path`, wrapping round the list. Never `path` itself.
-    #[must_use]
-    pub(crate) fn next_unresolved_after(&self, path: &str) -> Option<&str> {
-        let total = self.files.len();
-        let start = self
-            .files
-            .iter()
-            .position(|file| file.path == path)
-            .map_or(0, |at| at + 1);
-        (0..total)
-            .map(|step| &self.files[(start + step) % total])
-            .find(|file| !file.resolved && file.path != path)
-            .map(|file| file.path.as_str())
-    }
-
-    /// What Continue says while files remain, or `None` when it may run. Continue is never
-    /// disabled: it answers with this message instead (D116(4)).
-    #[must_use]
-    pub(crate) fn continue_refusal(&self) -> Option<String> {
-        match self.unresolved() {
-            0 => None,
-            1 => Some("1 file is still unresolved. Resolve it and Apply, or Cancel.".to_owned()),
-            many => Some(format!(
-                "{many} files are still unresolved. Resolve them and Apply, or Cancel."
-            )),
-        }
-    }
-
-    /// The resolver's body while no file is open: the file being read, or, when rerere left
-    /// nothing to resolve, that Continue replays the commit.
-    #[must_use]
-    pub(crate) fn empty_message(&self) -> &'static str {
-        if self.files.is_empty() {
-            NOTHING_LEFT
-        } else {
-            OPENING
-        }
-    }
-}
-
 /// Who made a hunk's choice, as its card names it. Empty while the hunk is
 /// unresolved. The labels name the people and Git, never the sides.
 fn origin_label(resolved: bool, origin: Option<HunkOrigin>) -> &'static str {
@@ -860,32 +512,8 @@ fn origin_label(resolved: bool, origin: Option<HunkOrigin>) -> &'static str {
     match origin.unwrap_or(HunkOrigin::Human) {
         HunkOrigin::Human => "human",
         HunkOrigin::Rerere => "recorded resolution",
-        HunkOrigin::Script => "script",
     }
 }
-
-/// How many conflicts a document holds.
-fn conflict_total(doc: &Doc) -> usize {
-    match doc {
-        Doc::Parsed(parsed) => parsed.conflict_count(),
-        Doc::Unreadable { .. } => 0,
-    }
-}
-
-/// The first lines of a long suggestion, cut to the preview length, with an ellipsis when cut.
-fn preview(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().take(PREVIEW_LINES).collect();
-    let joined = lines.join("\n");
-    if joined.chars().count() <= PREVIEW_CHARS {
-        return joined;
-    }
-    let cut: String = joined.chars().take(PREVIEW_CHARS).collect();
-    format!("{cut}…")
-}
-
-/// The label of a hunk's choice, as the panes and the counter name it. A suggestion that was
-/// chosen reads "Suggested" in the heading, so the text is not taken for the person's own.
-const SUGGESTED: &str = "Suggested";
 
 /// The label of a hunk's choice, as the panes and the counter name it.
 fn resolution_label(resolution: Option<&Resolution>) -> &'static str {
@@ -1348,6 +976,22 @@ mod tests {
     }
 
     #[test]
+    fn a_forgotten_resolution_asks_for_a_read_and_the_new_read_keeps_the_note() {
+        let mut state = ResolverState::new(&read_recorded(TWO, "plain\n"));
+        assert!(!state.needs_reread());
+        assert!(state.on_event(&forgotten("src/lib.rs")));
+        assert!(state.needs_reread());
+        let reread = ResolverState::reread_after_forget(&read(TWO));
+        assert!(!reread.needs_reread());
+        assert_eq!(reread.recorded_banner(), None);
+        assert_eq!(
+            reread.applied_note(),
+            Some("Recorded resolution forgotten. The conflict is open again.")
+        );
+        assert_eq!(reread.conflict_count(), 2);
+    }
+
+    #[test]
     fn an_origin_label_is_empty_while_unresolved_and_never_names_a_side() {
         assert_eq!(origin_label(false, Some(HunkOrigin::Rerere)), "");
         assert_eq!(origin_label(true, None), "human");
@@ -1356,7 +1000,6 @@ mod tests {
             origin_label(true, Some(HunkOrigin::Rerere)),
             "recorded resolution"
         );
-        assert_eq!(origin_label(true, Some(HunkOrigin::Script)), "script");
         let mut state = ResolverState::new(&read_recorded(TWO, TWO));
         state.use_recorded();
         state.choose(0, Resolution::Left);
@@ -1375,323 +1018,5 @@ mod tests {
             assert!(!lower.contains("ours"), "{text}");
             assert!(!lower.contains("theirs"), "{text}");
         }
-    }
-
-    #[test]
-    fn a_forgotten_resolution_asks_for_a_read_and_the_new_read_keeps_the_note() {
-        let mut state = ResolverState::new(&read_recorded(TWO, "plain\n"));
-        assert!(!state.needs_reread());
-        assert!(state.on_event(&forgotten("src/lib.rs")));
-        assert!(state.needs_reread());
-        let reread = ResolverState::reread_after_forget(&read(TWO));
-        assert!(!reread.needs_reread());
-        assert_eq!(reread.recorded_banner(), None);
-        assert_eq!(
-            reread.applied_note(),
-            Some("Recorded resolution forgotten. The conflict is open again.")
-        );
-        assert_eq!(reread.conflict_count(), 2);
-    }
-
-    fn suggested(read: u64, index: usize, text: &str) -> Event {
-        Event::HunkSuggested {
-            read: OperationId(read),
-            path: "src/lib.rs".into(),
-            index,
-            text: text.into(),
-            workflow: "llm-resolve".into(),
-        }
-    }
-
-    #[test]
-    fn a_suggestion_is_offered_on_its_hunk_only() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        assert!(state.on_event(&suggested(7, 1, "merged b\n")));
-        let views = state.hunk_views();
-        assert!(views[0].suggestion.is_none());
-        let offered = views[1].suggestion.as_ref().expect("offered on hunk 2");
-        assert_eq!(offered.label, "Script suggestion · llm-resolve");
-        assert_eq!(offered.text, "merged b\n");
-        assert!(!offered.long);
-        assert!(views[2].suggestion.is_none());
-        assert!(!views[1].resolved, "offered is not chosen");
-    }
-
-    #[test]
-    fn choosing_a_suggestion_resolves_the_hunk_with_origin_script() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 1, "merged b\n"));
-        state.choose(0, Resolution::Left);
-        state.choose_suggestion(1);
-        let views = state.hunk_views();
-        assert!(views[1].resolved);
-        assert_eq!(views[1].origin_label, "script");
-        assert_eq!(views[1].resolution_label, "Suggested");
-        assert_eq!(
-            state.origins(),
-            vec![HunkOrigin::Human, HunkOrigin::Script, HunkOrigin::Human]
-        );
-        assert!(state.result_text().contains("merged b\n"));
-        assert!(!state.result_text().contains("b-left"));
-    }
-
-    #[test]
-    fn apply_sends_the_script_origin_with_the_suggested_text() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 1, "merged b\n"));
-        state.choose(0, Resolution::Left);
-        state.choose(2, Resolution::Right);
-        state.choose_suggestion(1);
-        let (path, text, origins) = state.apply().expect("every conflict is resolved");
-        assert_eq!(path, "src/lib.rs");
-        assert!(text.contains("merged b\n"));
-        assert_eq!(
-            origins,
-            vec![HunkOrigin::Human, HunkOrigin::Script, HunkOrigin::Human]
-        );
-    }
-
-    #[test]
-    fn clear_removes_the_choice_but_keeps_the_option() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 1, "merged b\n"));
-        state.choose_suggestion(1);
-        state.clear(1);
-        let views = state.hunk_views();
-        assert!(!views[1].resolved);
-        assert_eq!(views[1].origin_label, "");
-        assert!(views[1].suggestion.is_some(), "the option stays");
-        state.choose_suggestion(1);
-        assert_eq!(state.hunk_views()[1].origin_label, "script");
-    }
-
-    #[test]
-    fn another_option_takes_the_suggestion_back_to_human() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 1, "merged b\n"));
-        state.choose_suggestion(1);
-        state.choose(1, Resolution::Left);
-        let views = state.hunk_views();
-        assert_eq!(views[1].origin_label, "human");
-        assert_eq!(views[1].resolution_label, "Left");
-        assert!(views[1].suggestion.is_some());
-    }
-
-    #[test]
-    fn editing_the_result_keeps_the_suggestion_on_its_hunk() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 2, "merged c\n"));
-        state.choose(0, Resolution::Left);
-        state.set_result_text(format!("{}extra\n", state.result_text()));
-        let views = state.hunk_views();
-        assert_eq!(views.len(), 2, "the resolved hunk is text now");
-        assert!(views[0].suggestion.is_none());
-        let offered = views[1].suggestion.as_ref().expect("still on its hunk");
-        assert_eq!(offered.text, "merged c\n");
-        state.choose_suggestion(1);
-        assert!(state.result_text().contains("merged c\n"));
-        assert_eq!(state.hunk_views()[1].origin_label, "script");
-    }
-
-    #[test]
-    fn an_edit_inside_a_conflict_keeps_its_suggestion_when_its_neighbours_are_known() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 1, "merged b\n"));
-        state.set_result_text(state.result_text().replace("b-left", "b-edited"));
-        let views = state.hunk_views();
-        assert_eq!(views.len(), 3);
-        assert_eq!(views[1].left, "b-edited\n");
-        assert_eq!(
-            views[1].suggestion.as_ref().map(|s| s.text.as_str()),
-            Some("merged b\n")
-        );
-        assert!(views[0].suggestion.is_none());
-    }
-
-    #[test]
-    fn realign_keeps_the_read_index_of_each_conflict_that_is_still_there() {
-        let key = |text: &str| (text.to_owned(), None, text.to_owned());
-        let old = vec![
-            (key("a"), Some(0)),
-            (key("b"), Some(1)),
-            (key("c"), Some(2)),
-        ];
-        assert_eq!(
-            realign(&old, &[key("a"), key("b"), key("c")]),
-            vec![Some(0), Some(1), Some(2)]
-        );
-        assert_eq!(realign(&old, &[key("b"), key("c")]), vec![Some(1), Some(2)]);
-        assert_eq!(
-            realign(&old, &[key("a"), key("b2"), key("c")]),
-            vec![Some(0), Some(1), Some(2)],
-            "an edited conflict between two known ones is the one left between them"
-        );
-        assert_eq!(
-            realign(&old, &[key("x"), key("y")]),
-            vec![None, None],
-            "conflicts with no known neighbour have no index"
-        );
-        assert_eq!(realign(&old, &[]), Vec::<Option<usize>>::new());
-    }
-
-    #[test]
-    fn a_suggestion_for_another_read_is_ignored() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        assert!(!state.on_event(&suggested(8, 1, "stale\n")));
-        assert!(
-            state
-                .hunk_views()
-                .iter()
-                .all(|view| view.suggestion.is_none())
-        );
-        let mut unread = ResolverState::new(&read(THREE));
-        assert!(!unread.on_event(&suggested(7, 1, "stale\n")));
-        assert!(
-            unread
-                .hunk_views()
-                .iter()
-                .all(|view| view.suggestion.is_none())
-        );
-    }
-
-    #[test]
-    fn a_suggestion_for_another_file_is_ignored() {
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        let other = Event::HunkSuggested {
-            read: OperationId(7),
-            path: "other.rs".into(),
-            index: 0,
-            text: "x\n".into(),
-            workflow: "llm-resolve".into(),
-        };
-        assert!(!state.on_event(&other));
-    }
-
-    #[test]
-    fn a_long_suggestion_is_previewed_until_it_is_shown() {
-        let long = "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\n".to_owned();
-        let mut state = ResolverState::new(&read(THREE)).with_read(OperationId(7));
-        state.on_event(&suggested(7, 0, &long));
-        let shown = state.hunk_views()[0].suggestion.clone().expect("offered");
-        assert!(shown.long);
-        assert!(!shown.expanded);
-        assert_eq!(shown.text, "line 0\nline 1\nline 2");
-        state.toggle_suggestion(0);
-        let full = state.hunk_views()[0].suggestion.clone().expect("offered");
-        assert!(full.expanded);
-        assert_eq!(full.text, long);
-        state.toggle_suggestion(0);
-        assert!(
-            !state.hunk_views()[0]
-                .suggestion
-                .clone()
-                .expect("offered")
-                .expanded
-        );
-    }
-
-    #[test]
-    fn a_suggestion_of_a_read_that_has_no_conflict_does_nothing_on_choice() {
-        let mut state = ResolverState::new(&read("plain\n")).with_read(OperationId(7));
-        state.choose_suggestion(0);
-        assert!(state.hunk_views().is_empty());
-        assert!(state.origins().is_empty());
-    }
-
-    fn restack(paths: &[&str]) -> RestackResolution {
-        RestackResolution {
-            from: "main".into(),
-            conflicted: "feature/x".into(),
-            parent: "main".into(),
-            commit: "0123456789abcdef".into(),
-            subject: "Rewrite the parser".into(),
-            onto: "base".into(),
-            paths: paths.iter().map(|path| (*path).to_owned()).collect(),
-        }
-    }
-
-    #[test]
-    fn the_restack_header_names_the_commit_its_short_id_and_the_new_parent() {
-        let conflicts = RestackConflicts::new(restack(&["a.txt"]));
-        assert_eq!(conflicts.resolution().conflicted, "feature/x");
-        assert_eq!(
-            conflicts.header(),
-            "Commit being replayed: Rewrite the parser (0123456). New parent: main."
-        );
-    }
-
-    #[test]
-    fn marking_a_file_moves_the_first_and_the_next_unresolved_and_never_stays_on_itself() {
-        let mut conflicts = RestackConflicts::new(restack(&["a.txt", "b.txt", "c.txt"]));
-        assert_eq!(conflicts.first_unresolved(), Some("a.txt"));
-        assert_eq!(conflicts.next_unresolved_after("a.txt"), Some("b.txt"));
-        assert_eq!(
-            conflicts.next_unresolved_after("c.txt"),
-            Some("a.txt"),
-            "wraps"
-        );
-        conflicts.mark_resolved("b.txt");
-        assert!(conflicts.files()[1].resolved);
-        assert_eq!(conflicts.unresolved(), 2);
-        assert_eq!(
-            conflicts.next_unresolved_after("a.txt"),
-            Some("c.txt"),
-            "skips the applied one"
-        );
-        conflicts.mark_resolved("a.txt");
-        conflicts.mark_resolved("c.txt");
-        assert_eq!(conflicts.first_unresolved(), None);
-        assert_eq!(conflicts.next_unresolved_after("a.txt"), None);
-        conflicts.mark_resolved("not-listed.txt");
-        assert_eq!(
-            conflicts.unresolved(),
-            0,
-            "a path not in the list changes nothing"
-        );
-    }
-
-    #[test]
-    fn continue_refusal_counts_what_remains_in_the_singular_and_the_plural() {
-        let mut conflicts = RestackConflicts::new(restack(&["a.txt", "b.txt"]));
-        assert_eq!(
-            conflicts.continue_refusal().as_deref(),
-            Some("2 files are still unresolved. Resolve them and Apply, or Cancel.")
-        );
-        conflicts.mark_resolved("a.txt");
-        assert_eq!(
-            conflicts.continue_refusal().as_deref(),
-            Some("1 file is still unresolved. Resolve it and Apply, or Cancel.")
-        );
-        conflicts.mark_resolved("b.txt");
-        assert_eq!(conflicts.continue_refusal(), None);
-    }
-
-    #[test]
-    fn with_no_file_left_to_resolve_the_page_says_so_and_continue_may_run() {
-        let conflicts = RestackConflicts::new(restack(&[]));
-        assert_eq!(conflicts.continue_refusal(), None);
-        assert_eq!(
-            conflicts.empty_message(),
-            "Nothing is left to resolve. Continue restack replays the commit."
-        );
-        let open = RestackConflicts::new(restack(&["a.txt"]));
-        assert_eq!(open.empty_message(), "Opening the conflicted file.");
-    }
-
-    #[test]
-    fn a_resolver_reads_the_working_copy_unless_it_is_told_the_restack() {
-        let read = ConflictFileRead {
-            path: "a.txt".into(),
-            operation: ConflictOperation::Merge,
-            left: side("main", "new parent", "Add"),
-            right: side("feature/x", "commit being replayed", "Rewrite"),
-            text: "one\n".into(),
-            has_base: false,
-            recorded: None,
-        };
-        assert_eq!(ResolverState::new(&read).site(), ConflictSite::WorkingCopy);
-        let in_restack = ResolverState::new(&read).with_site(ConflictSite::Restack);
-        assert_eq!(in_restack.site(), ConflictSite::Restack);
-        assert_eq!(in_restack.path(), "a.txt", "the site changes nothing else");
     }
 }

@@ -8,18 +8,15 @@ use std::time::{Duration, Instant};
 
 use gm_schema::{
     CommandKind, Event, HistoryScope, LineKind, OperationId, OperationState, RepoStatus,
-    ReviewAuthorFilter, ReviewStatus, StageTarget, TextVersion,
+    StageTarget,
 };
-use gm_view::compose::ReviewTarget;
 use gm_view::diff_rows::{Layout, Row as DiffRow};
-use gm_view::local_review::Filter;
-use gm_view::review::{self, Opened};
 use ratatui::crossterm::event::{KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
-use crate::agent_screen::AgentPage;
 use crate::blame_screens;
 use crate::commands::{CommandList, Target, update_summary};
+use crate::composer::Composer;
 use crate::data::{
     ColorJob, ColorTarget, FileText, Group, Repo, blame_color_job, diff_color_jobs, split_colors,
 };
@@ -33,11 +30,8 @@ use crate::nav::prompt::{Answer, Guard};
 use crate::nav::sections::Tree;
 use crate::nav::stack::{Addressed, Stack};
 use crate::picker::Picker;
-use crate::review_screens::{self, ThreadPage};
 use crate::spinner::Spinner;
 use crate::status::{self, Item, line_of};
-use crate::threads::Composer;
-use gm_view::provenance_view::Row as ProvenanceRow;
 
 /// Smaller than this, only a message shows (D235 (9)).
 pub const MIN_WIDTH: u16 = 80;
@@ -56,17 +50,12 @@ pub struct View {
     pub scrolled: bool,
 }
 
-/// A screen of the stack. Status is the root; the other screens come with M3 to M6.
+/// A screen of the stack. Status is the root.
 #[derive(Debug)]
 pub enum Screen {
     Status(View),
     /// Every key (`?`), as a screen of its own so it scrolls and searches.
     Keys(View),
-    /// The review threads under who acts next, narrowed by a filter (M3).
-    Threads {
-        view: View,
-        filter: Filter,
-    },
     /// The branch against its base, or a commit (M4).
     Diff {
         view: View,
@@ -84,20 +73,6 @@ pub enum Screen {
         path: String,
         keep: Option<u32>,
     },
-    /// How some lines got where they are (M5): `Repo::origin`.
-    Origin {
-        view: View,
-    },
-    /// A captured agent session (M6).
-    Agent {
-        view: View,
-        page: Box<AgentPage>,
-    },
-    /// One review thread (M3).
-    Thread {
-        view: View,
-        page: Box<ThreadPage>,
-    },
 }
 
 impl Screen {
@@ -105,13 +80,9 @@ impl Screen {
         match self {
             Screen::Status(view)
             | Screen::Keys(view)
-            | Screen::Threads { view, .. }
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
-            | Screen::Blame { view, .. }
-            | Screen::Origin { view }
-            | Screen::Agent { view, .. }
-            | Screen::Thread { view, .. } => view,
+            | Screen::Blame { view, .. } => view,
         }
     }
 
@@ -119,13 +90,9 @@ impl Screen {
         match self {
             Screen::Status(view)
             | Screen::Keys(view)
-            | Screen::Threads { view, .. }
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
-            | Screen::Blame { view, .. }
-            | Screen::Origin { view }
-            | Screen::Agent { view, .. }
-            | Screen::Thread { view, .. } => view,
+            | Screen::Blame { view, .. } => view,
         }
     }
 }
@@ -135,13 +102,9 @@ impl Addressed for Screen {
         match self {
             Screen::Status(_) => "status".to_owned(),
             Screen::Keys(_) => "keys".to_owned(),
-            Screen::Threads { .. } => "threads".to_owned(),
             Screen::Diff { kind, .. } => kind.address(),
             Screen::File { path, .. } => format!("file/{path}"),
             Screen::Blame { path, .. } => format!("blame/{path}"),
-            Screen::Origin { .. } => "origin".to_owned(),
-            Screen::Agent { page, .. } => format!("agent/{}", page.uid),
-            Screen::Thread { page, .. } => format!("thread/{}", page.id),
         }
     }
 }
@@ -236,8 +199,6 @@ pub struct Hit {
 pub enum Request {
     Suspend,
     Redraw,
-    /// Put this text on the clipboard (OSC 52).
-    Copy(String),
     /// Open the file at `path` (absolute) in `$VISUAL` or `$EDITOR`, at `line`; or in the
     /// program configured for its extension (D272).
     Edit {
@@ -263,12 +224,9 @@ enum Pending {
     File,
     /// The blame the Blame screen shows.
     Blame,
-    /// A page of the agent thread `uid`.
-    Agent(String),
     /// An image for the File screen or a diff (D268).
     Image(crate::images::ImageKey),
     Write(&'static str),
-    Text,
     /// A commit of what is staged, written in the text box.
     Commit,
     /// A fetch, a pull or a push.
@@ -348,10 +306,6 @@ pub struct App {
     pub input: Input,
     pub registry: Registry,
     pub overlays: Vec<Overlay>,
-    /// Resolved threads opened, threads showing all replies, the outdated strips open.
-    pub opened: BTreeSet<i64>,
-    pub expanded: BTreeSet<i64>,
-    pub outdated_open: bool,
     /// The last search.
     pub search: Option<String>,
     pub notice: Option<String>,
@@ -372,8 +326,6 @@ pub struct App {
     pub bar: Option<(Rect, crate::scrollbar::Bar)>,
     /// The cell of the thumb the pointer holds while the thumb is dragged.
     grab: Option<usize>,
-    /// A thread to put the cursor on once its lines are read.
-    reveal: Option<i64>,
     commands: Vec<CommandKind>,
     color_jobs: Vec<ColorJob>,
     /// The layout chosen for the diffs (D252), and whether the terminal is wide enough to
@@ -431,9 +383,6 @@ impl App {
             input: defaults::input(),
             registry: defaults::registry(),
             overlays: Vec::new(),
-            opened: BTreeSet::new(),
-            expanded: BTreeSet::new(),
-            outdated_open: false,
             search: None,
             notice: None,
             watch_notice: None,
@@ -447,7 +396,6 @@ impl App {
             banner: None,
             bar: None,
             grab: None,
-            reveal: None,
             commands: Vec::new(),
             color_jobs: Vec::new(),
             layout: Layout::Unified,
@@ -638,15 +586,6 @@ impl App {
             CommandKind::LoadCommitDetail { .. } => Pending::CommitDetail,
             CommandKind::LoadBlame { .. } => Pending::Blame,
             CommandKind::ReadImage { path, at } => Pending::Image((path.clone(), at.clone())),
-            CommandKind::ReadThread { uid, .. } => Pending::Agent(uid.clone()),
-            CommandKind::ReadProvenance {
-                path,
-                from_line,
-                to_line,
-            } => {
-                self.repo.origin.request(path, *from_line, *to_line, id);
-                return;
-            }
             CommandKind::LoadCommitStack { .. } => Pending::CommitStack,
             CommandKind::ReadFile { .. } => {
                 self.file_read = Some(id);
@@ -658,25 +597,8 @@ impl App {
                 }
                 return;
             }
-            CommandKind::LoadReviewChange { .. }
-            | CommandKind::LoadReviewSnapshotText { .. }
-            | CommandKind::LoadReviewCurrentText { .. } => {
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Thread { page, .. } = screen {
-                        page.sent(id, kind);
-                    }
-                }
-                return;
-            }
             CommandKind::Stage { .. } => Pending::Write("Staging"),
             CommandKind::Unstage { .. } => Pending::Write("Unstaging"),
-            CommandKind::ResolveReviewComment { .. } => Pending::Write("Resolving"),
-            CommandKind::ReopenReviewComment { .. } => Pending::Write("Reopening"),
-            CommandKind::DeleteReviewComment { .. } => Pending::Write("Deleting"),
-            CommandKind::AddReviewComment { .. }
-            | CommandKind::AddReviewCommentByText { .. }
-            | CommandKind::AddReviewCommentOn { .. }
-            | CommandKind::ReplyToReviewComment { .. } => Pending::Text,
             CommandKind::Commit { .. } => Pending::Commit,
             CommandKind::Fetch
             | CommandKind::Pull
@@ -695,7 +617,7 @@ impl App {
             _ => return,
         };
         // The box sends once: a second `Ctrl+S` waits for the answer to the first.
-        if matches!(pending, Pending::Text | Pending::Commit)
+        if matches!(pending, Pending::Commit)
             && let Some(Overlay::Text { composer, .. }) = self.overlays.last_mut()
         {
             composer.pending = Some(id);
@@ -720,25 +642,6 @@ impl App {
                     file.colors.extend(split_colors(job, spans));
                     self.dirty = true;
                 }
-            }
-            ColorTarget::Thread { id, .. } => {
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Thread { page, .. } = screen
-                        && page.id == *id
-                    {
-                        page.colored(&self.repo, job, spans);
-                    }
-                }
-                // The colors are held by the screen's rows.
-                self.rebuild();
-            }
-            ColorTarget::Patch { .. } => {
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Agent { page, .. } = screen {
-                        page.colored(job, spans);
-                    }
-                }
-                self.rebuild();
             }
             ColorTarget::Blame => {
                 let current = self
@@ -788,27 +691,6 @@ impl App {
                 }
             }
             Event::ChangeStatsLoaded { stats, .. } => self.repo.stats.clone_from(stats),
-            Event::ReviewCommentsListed { comments, .. } => {
-                self.repo.comments.clone_from(comments);
-                // A thread on screen reads its texts again: the agent may have handled it.
-                self.ask_thread_texts();
-            }
-            Event::ReviewChange { .. }
-            | Event::ReviewSnapshotText { .. }
-            | Event::ReviewCurrentText { .. } => {
-                let mut took = false;
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Thread { page, .. } = screen
-                        && page.received(event)
-                    {
-                        took = true;
-                        self.color_jobs.extend(page.color_jobs(&self.repo));
-                    }
-                }
-                if !took {
-                    return;
-                }
-            }
             Event::DiffLoaded { id, diff, .. } => {
                 if let Some(Pending::Diff(group, path)) = self.in_flight.remove(id) {
                     self.file_loaded(group, &path, diff.clone());
@@ -837,7 +719,6 @@ impl App {
                 self.repo.commits = Some(history.clone());
             }
             Event::StashesListed { stashes, .. } => self.repo.stashes.clone_from(stashes),
-            Event::StacksLoaded { stacks, .. } => self.repo.stacks.clone_from(stacks),
             Event::BranchDescriptionRead { branch, text, .. } => {
                 self.repo.description = description(branch, text.as_deref());
             }
@@ -949,24 +830,6 @@ impl App {
                 }
                 self.repo.blame = Some((path.clone(), lines.clone()));
             }
-            Event::ThreadRead { id, detail } => {
-                let Some(Pending::Agent(uid)) = self.in_flight.remove(id) else {
-                    return false;
-                };
-                let mut next = None;
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Agent { page, .. } = screen
-                        && page.uid == uid
-                    {
-                        next = page.received(detail);
-                        self.color_jobs.extend(page.color_jobs());
-                    }
-                }
-                self.commands.extend(next);
-            }
-            Event::ThreadProvenance { id, provenance } => {
-                return self.repo.origin.answered(*id, provenance.clone());
-            }
             Event::FileHighlighted { id, spans } if self.file_read == Some(*id) => {
                 if let Some(file) = self.repo.file.as_mut() {
                     file.colored(spans);
@@ -1020,8 +883,6 @@ impl App {
         if !failed && state != OperationState::Done {
             return;
         }
-        // The Origin panel takes only the end of its read: it reads any other state as one.
-        self.repo.origin.ended(id, state, detail);
         if failed
             && state != OperationState::Cancelled
             && let Some(picker) = self.picker_mut()
@@ -1041,7 +902,6 @@ impl App {
                         | Pending::CommitStack
                         | Pending::File
                         | Pending::Blame
-                        | Pending::Agent(_)
                         | Pending::Image(_)
                 )
             )
@@ -1067,16 +927,6 @@ impl App {
             Some(Pending::CommitDetail | Pending::File | Pending::Blame) => {
                 self.notice = Some(reason);
             }
-            Some(Pending::Agent(uid)) => {
-                for screen in self.stack.iter_mut() {
-                    if let Screen::Agent { page, .. } = screen
-                        && page.uid == uid
-                        && page.detail.is_none()
-                    {
-                        page.failure = Some(reason.clone());
-                    }
-                }
-            }
             Some(Pending::CommitStack) => {
                 for ((group, _), file) in &mut self.repo.files {
                     if *group == Group::Commit && file.diff.is_none() {
@@ -1095,7 +945,7 @@ impl App {
                 self.notice = Some(format!("{what} failed: {reason}"));
             }
             Some(Pending::Remote(remote)) => self.remote_ended(remote, failed, &reason),
-            Some(Pending::Text | Pending::Commit) => {
+            Some(Pending::Commit) => {
                 if let Some(Overlay::Text { composer, .. }) = self.overlays.last_mut() {
                     if failed {
                         composer.pending = None;
@@ -1112,9 +962,6 @@ impl App {
 
     fn ask_for_reads(&mut self) {
         self.commands.push(CommandKind::LoadChangeStats);
-        self.commands.push(CommandKind::ListReviewComments {
-            author: ReviewAuthorFilter::Any,
-        });
         // A stash changes the working tree, so its list moves with the status.
         self.commands.push(CommandKind::ListStashes);
         // A description is edited outside the companion, in Git's config: read it each time.
@@ -1134,18 +981,7 @@ impl App {
             self.range_head = Some(head);
             self.commands
                 .push(CommandKind::LoadBranchChange { base: None });
-            self.commands.push(CommandKind::LoadStacks);
         }
-    }
-
-    fn ask_thread_texts(&mut self) {
-        let mut reads = Vec::new();
-        for screen in self.stack.iter_mut() {
-            if let Screen::Thread { page, .. } = screen {
-                reads.extend(page.reads(&self.repo));
-            }
-        }
-        self.commands.extend(reads);
     }
 
     fn ask_diff(&mut self, group: Group, path: &str) {
@@ -1193,15 +1029,10 @@ impl App {
         }
     }
 
-    /// Lays Status out again from what the repository holds, reads the diffs of files just
-    /// unfolded, and puts the cursor on a thread waiting to be revealed.
+    /// Lays Status out again from what the repository holds, and reads the diffs of files just
+    /// unfolded.
     fn rebuild(&mut self) {
-        let opened = Opened {
-            outdated: self.outdated_open,
-            comments: &self.opened,
-            threads: &self.expanded,
-        };
-        let sections = status::sections(&self.repo, opened, self.shown_layout == Layout::Split);
+        let sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
         self.status_tree_mut().set(sections);
         let missing: Vec<(Group, String)> = status::unfolded_files(self.status_tree().toggled())
             .into_iter()
@@ -1214,30 +1045,16 @@ impl App {
         }
         if asked {
             // The files just asked for show that their diff is being read.
-            let opened = Opened {
-                outdated: self.outdated_open,
-                comments: &self.opened,
-                threads: &self.expanded,
-            };
-            let sections = status::sections(&self.repo, opened, self.shown_layout == Layout::Split);
+            let sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
             self.status_tree_mut().set(sections);
         }
         let repo = &self.repo;
         let split = self.shown_layout == Layout::Split;
-        let opened = Opened {
-            outdated: self.outdated_open,
-            comments: &self.opened,
-            threads: &self.expanded,
-        };
         let mut wanted: Vec<(Group, String)> = Vec::new();
         for screen in self.stack.iter_mut() {
             match screen {
-                Screen::Threads { view, filter } => {
-                    view.tree.set(review_screens::threads(repo, *filter));
-                }
-                Screen::Thread { view, page } => view.tree.set(page.sections(repo)),
                 Screen::Diff { view, kind } => {
-                    view.tree.set(diff_screen::diff(repo, kind, opened, split));
+                    view.tree.set(diff_screen::diff(repo, kind, split));
                     let group = kind.group();
                     wanted.extend(
                         status::files_of(repo, group)
@@ -1247,7 +1064,7 @@ impl App {
                     );
                 }
                 Screen::File { view, path, keep } => {
-                    view.tree.set(diff_screen::file(repo, path, opened));
+                    view.tree.set(diff_screen::file(repo, path));
                     if let Some(line) =
                         keep.filter(|_| repo.file.as_ref().is_some_and(|f| &f.path == path))
                     {
@@ -1264,8 +1081,6 @@ impl App {
                         view.tree.move_to_id(&format!("line/{at}"));
                     }
                 }
-                Screen::Origin { view } => view.tree.set(blame_screens::origin(repo)),
-                Screen::Agent { view, page } => view.tree.set(page.sections()),
                 Screen::Status(_) | Screen::Keys(_) => {}
             }
         }
@@ -1273,18 +1088,6 @@ impl App {
         if let Some((group, path)) = wanted.into_iter().next() {
             self.ask_diff(group, &path);
             self.rebuild();
-        }
-        if let Some(id) = self.reveal {
-            let card = self
-                .tree()
-                .rows()
-                .iter()
-                .find(|row| matches!(row.section.item, Item::Card { id: card, .. } if card == id))
-                .map(|row| row.section.id.clone());
-            if let Some(card) = card {
-                self.status_tree_mut().move_to_id(&card);
-                self.reveal = None;
-            }
         }
     }
 
@@ -1408,7 +1211,6 @@ impl App {
                 Outcome::Type(c) => composer.type_text(c.encode_utf8(&mut [0; 4])),
                 Outcome::Action("text.newline") => composer.type_text("\n"),
                 Outcome::Action("text.backspace") => composer.backspace(),
-                Outcome::Action("text.type") => composer.next_type(),
                 Outcome::Action("text.send") if allowed(Answer::Confirm) => {
                     if let Some(command) = composer.save() {
                         self.commands.push(command);
@@ -1596,33 +1398,15 @@ impl App {
         let moves = name.starts_with("cursor.")
             || matches!(name, "screen.back" | "screen.close")
             || spec.is_some_and(|s| matches!(s.group, "Fold" | "Search" | "Help"));
-        let threads = name.starts_with("thread.") || matches!(name, "open" | "go.threads");
         let allowed = match self.stack.top() {
             // The Keys screen only moves, folds, searches and goes back.
             Screen::Keys(_) => moves,
-            Screen::Threads { .. } => moves || threads || name.starts_with("filter."),
-            Screen::Thread { .. } => moves || threads || name == "file.open",
-            Screen::Diff { .. } | Screen::Status(_) => !name.starts_with("filter."),
-            // On File, the lines are the working tree's own: they take a thread (D258).
-            Screen::File { .. } if threads || matches!(name, "review.comment" | "view.wrap") => {
-                true
-            }
+            Screen::Diff { .. } | Screen::Status(_) => true,
+            Screen::File { .. } if name == "view.wrap" => true,
             Screen::File { .. } | Screen::Blame { .. } => {
                 moves
                     || name.starts_with("select.")
-                    || matches!(
-                        name,
-                        "open"
-                            | "go.threads"
-                            | "go.branch"
-                            | "file.open"
-                            | "blame.open"
-                            | "origin.open"
-                    )
-            }
-            Screen::Origin { .. } => moves || matches!(name, "open" | "go.threads"),
-            Screen::Agent { .. } => {
-                moves || matches!(name, "open" | "go.threads" | "file.open" | "blame.open")
+                    || matches!(name, "open" | "go.branch" | "file.open" | "blame.open")
             }
         };
         if !allowed {
@@ -1639,30 +1423,18 @@ impl App {
                 Some(Item::Group { group, .. }) => Some(*group),
                 _ => None,
             });
-        let thread = self.current_thread().and_then(|id| self.repo.comment(id));
         match name {
             "stage" => group.and_then(Group::stages) == Some(true),
             "unstage" => group.and_then(Group::stages) == Some(false),
             "stage.file" => current
                 .and_then(Item::file)
                 .is_some_and(|(g, _)| g.stages() == Some(true)),
-            "review.comment" => {
-                self.tree().selection().is_some()
-                    || current.and_then(Item::diff_row).is_some()
-                    || matches!(current, Some(Item::FileLine { .. }))
-            }
-            "thread.reply" => thread.is_some_and(|c| review::can_reply(c.status)),
-            "thread.resolve" => thread.is_some_and(|c| c.status != ReviewStatus::Resolved),
-            "thread.reopen" => thread.is_some_and(|c| c.status == ReviewStatus::Resolved),
-            "thread.delete" | "thread.show" => thread.is_some(),
-            "copy.reference" => current.and_then(Item::file).is_some(),
             "commit" => self.repo.status.entries.iter().any(|e| e.staged.is_some()),
             "workspace.update" => self.workspace.is_some(),
             "remote.pull" => self.repo.status.branch.upstream.is_some(),
             "remote.push" => self.repo.status.branch.head.is_some(),
             "go.branch" => self.repo.range.is_some(),
             "file.open" | "blame.open" => self.current_file().is_some(),
-            "origin.open" => self.selected_lines().is_some(),
             "view.wrap" => matches!(
                 self.stack.top(),
                 Screen::File { .. } | Screen::Status(_) | Screen::Diff { .. }
@@ -1738,22 +1510,9 @@ impl App {
             "select.down" => self.tree_mut().extend(1),
             "select.up" => self.tree_mut().extend(-1),
             _ if self.run_screen_action(name) => {}
-            "fold.toggle" if self.toggle_file_threads() => self.rebuild(),
-            "fold.toggle" | "open"
-                if name == "fold.toggle"
-                    || self
-                        .tree()
-                        .current()
-                        .and_then(|s| s.item.thread())
-                        .is_none() =>
-            {
+            "fold.toggle" => {
                 self.tree_mut().toggle();
                 self.rebuild();
-            }
-            "open" => {
-                if let Some(id) = self.current_thread() {
-                    self.open_thread(id);
-                }
             }
             "fold.open" | "fold.close" => {
                 self.tree_mut().set_fold(name == "fold.close");
@@ -1792,10 +1551,6 @@ impl App {
                     self.commands.push(CommandKind::Stage { target });
                 }
             }
-            "review.comment" => self.open_comment(now),
-            "thread.reply" => self.open_reply(now),
-            "thread.resolve" | "thread.reopen" | "thread.delete" => self.thread_write(name, now),
-            "copy.reference" => self.copy_reference(),
             "commit" => self.overlays.push(Overlay::Text {
                 composer: Composer::commit(),
                 guard: Guard::new(now, true),
@@ -1938,146 +1693,6 @@ impl App {
         self.commands.extend(targets.into_iter().map(make));
     }
 
-    fn open_comment(&mut self, now: Instant) {
-        if matches!(self.stack.top(), Screen::File { .. }) {
-            self.open_file_comment(now);
-            return;
-        }
-        let Some((group, path, picked)) = self.picked_rows() else {
-            self.notice = Some("Select lines of one file to comment on.".to_owned());
-            return;
-        };
-        // Any lines shown take a comment (D259): those of the new side, or with only removed
-        // lines picked, those of the version before the change.
-        let lines: Vec<&gm_schema::DiffLine> = picked
-            .iter()
-            .filter_map(|&row| line_of(&self.repo, group, &path, row))
-            .collect();
-        let new: Vec<u32> = lines.iter().filter_map(|line| line.new_no).collect();
-        let old: Vec<u32> = lines
-            .iter()
-            .filter(|line| line.kind == LineKind::Removed)
-            .filter_map(|line| line.old_no)
-            .collect();
-        let (removed, numbers) = if new.is_empty() {
-            (true, old)
-        } else {
-            (false, new)
-        };
-        let (Some(&start_line), Some(&end_line)) = (numbers.iter().min(), numbers.iter().max())
-        else {
-            self.notice = Some("Select lines to comment on.".to_owned());
-            return;
-        };
-        let Some((path, version)) = self.version_of(group, &path, removed) else {
-            self.notice = Some("These lines cannot take a comment here.".to_owned());
-            return;
-        };
-        let target = match version {
-            TextVersion::WorkingTree => ReviewTarget::New {
-                path,
-                start_line,
-                end_line,
-            },
-            version => ReviewTarget::NewOn {
-                path,
-                version,
-                start_line,
-                end_line,
-            },
-        };
-        self.overlays.push(Overlay::Text {
-            composer: Composer::new(target),
-            guard: Guard::new(now, true),
-        });
-    }
-
-    /// On the File screen, folds or unfolds the threads of the line at the cursor: those
-    /// hanging under it, or else under the last line of a thread that covers it (D258 (7)).
-    /// False when the cursor is on no such line.
-    fn toggle_file_threads(&mut self) -> bool {
-        if !matches!(self.stack.top(), Screen::File { .. }) {
-            return false;
-        }
-        let Some(section) = self.tree().current() else {
-            return false;
-        };
-        let Item::FileLine { index, .. } = section.item else {
-            return false;
-        };
-        if !section.children.is_empty() {
-            return false;
-        }
-        let Some(path) = self.repo.file.as_ref().map(|file| file.path.clone()) else {
-            return false;
-        };
-        let line = u32::try_from(index + 1).unwrap_or(u32::MAX);
-        let anchor = self
-            .repo
-            .comments
-            .iter()
-            .filter(|comment| comment.path == path)
-            .filter_map(|comment| comment.location)
-            .filter(|location| (location.start_line..=location.end_line).contains(&line))
-            .map(|location| format!("line/{}", location.end_line))
-            .find(|id| {
-                self.tree()
-                    .rows()
-                    .iter()
-                    .any(|row| &row.section.id == id && !row.section.children.is_empty())
-            });
-        let Some(anchor) = anchor else {
-            return false;
-        };
-        self.tree_mut().toggle_id(&anchor);
-        true
-    }
-
-    /// The version a diff of `group` shows on its new side, or with `removed` on its old side
-    /// (D259), and the path the file has there: the working tree and the index for the
-    /// working copy, `HEAD` under the staged changes, the commit and its parent, the branch's
-    /// tip and base.
-    fn version_of(&self, group: Group, path: &str, removed: bool) -> Option<(String, TextVersion)> {
-        let commit = |rev: String| TextVersion::Commit { rev };
-        let old_path = || {
-            self.repo
-                .files
-                .get(&(group, path.to_owned()))
-                .and_then(|file| file.diff.as_ref())
-                .and_then(|diff| diff.old_path.clone())
-                .unwrap_or_else(|| path.to_owned())
-        };
-        let version = match (group, removed) {
-            (Group::Unstaged | Group::Untracked, false) => TextVersion::WorkingTree,
-            (Group::Unstaged, true) | (Group::Staged, false) => TextVersion::Index,
-            (Group::Staged, true) => commit("HEAD".to_owned()),
-            (Group::Commit, false) => commit(self.repo.commit.as_ref()?.oid.clone()),
-            (Group::Commit, true) => commit(format!("{}^", self.repo.commit.as_ref()?.oid)),
-            (Group::Branch, false) => commit(self.repo.range.as_ref()?.tip.clone()),
-            (Group::Branch, true) => commit(self.repo.range.as_ref()?.base.clone()),
-            (Group::Untracked, true) => return None,
-        };
-        let path = if removed { old_path() } else { path.to_owned() };
-        Some((path, version))
-    }
-
-    /// The comment box for the lines selected on the File screen, or the line at the cursor:
-    /// the file is the working tree's, so its numbers are the comment's (D258).
-    fn open_file_comment(&mut self, now: Instant) {
-        let Some((path, start_line, end_line)) = self.selected_lines() else {
-            self.notice = Some("Select lines of the file to comment on.".to_owned());
-            return;
-        };
-        self.overlays.push(Overlay::Text {
-            composer: Composer::new(ReviewTarget::New {
-                path,
-                start_line,
-                end_line,
-            }),
-            guard: Guard::new(now, true),
-        });
-    }
-
     /// Opens the file picker and lists the worktree's files; the list is read again, so a file
     /// made since the last read is found.
     fn open_picker(&mut self, now: Instant) {
@@ -2118,7 +1733,6 @@ impl App {
     /// Runs an action that opens or changes a screen; false when `name` is not one.
     fn run_screen_action(&mut self, name: &str) -> bool {
         match name {
-            "open" if self.on_thread_screen() => self.show_thread(),
             "open" if self.edit_target().is_some() => {
                 if let Some((path, line)) = self.edit_target() {
                     let path = std::path::Path::new(&self.repo.status.root).join(path);
@@ -2131,11 +1745,6 @@ impl App {
             "open" if self.current_commit().is_some() => {
                 if let Some(oid) = self.current_commit() {
                     self.open_diff(DiffKind::Commit(oid));
-                }
-            }
-            "open" if self.current_agent_thread().is_some() => {
-                if let Some(uid) = self.current_agent_thread() {
-                    self.open_agent(uid);
                 }
             }
             "go.branch" => self.open_diff(DiffKind::Branch),
@@ -2169,31 +1778,10 @@ impl App {
                     self.open_blame(path, line);
                 }
             }
-            "origin.open" => {
-                if let Some((path, from, to)) = self.selected_lines() {
-                    self.open_origin(path, from, to);
-                }
-            }
             "file.open" => {
                 if let Some((path, line)) = self.current_file() {
                     self.open_file(path, line);
                 }
-            }
-            "thread.show" => self.show_thread(),
-            "go.threads" => {
-                self.stack.open(Screen::Threads {
-                    view: View::default(),
-                    filter: Filter::Open,
-                });
-                self.rebuild();
-            }
-            _ if name.starts_with("filter.") => {
-                if let (Some(chosen), Screen::Threads { filter, .. }) =
-                    (review_screens::filter_of(name), self.stack.top_mut())
-                {
-                    *filter = chosen;
-                }
-                self.rebuild();
             }
             "help.keys" => {
                 let mut view = View::default();
@@ -2240,33 +1828,7 @@ impl App {
         }
     }
 
-    /// The file and the lines a selection covers, or the line at the cursor: of a diff, the
-    /// File screen or the Blame screen. `None` over several files or on no line.
-    fn selected_lines(&self) -> Option<(String, u32, u32)> {
-        let rows = self.tree().rows();
-        let (first, last) = self
-            .tree()
-            .selection()
-            .or_else(|| self.tree().cursor_index().map(|at| (at, at)))?;
-        let mut path: Option<String> = None;
-        let mut span: Option<(u32, u32)> = None;
-        for row in &rows[first..=last.min(rows.len().saturating_sub(1))] {
-            let found = self.numbered(&row.section.item);
-            let Some((at_path, number)) = found else {
-                continue;
-            };
-            if path.as_ref().is_some_and(|p| p != &at_path) {
-                return None;
-            }
-            path = Some(at_path);
-            span = Some(span.map_or((number, number), |(a, b)| (a.min(number), b.max(number))));
-        }
-        let (from, to) = span?;
-        Some((path?, from, to))
-    }
-
-    /// The full id of the commit at the cursor: of the branch's commits, a Blame run or an
-    /// Origin commit.
+    /// The full id of the commit at the cursor: of the branch's commits or a Blame run.
     fn current_commit(&self) -> Option<String> {
         match &self.tree().current()?.item {
             Item::Commit { index } => {
@@ -2277,21 +1839,13 @@ impl App {
                 let (_, lines) = self.repo.blame.as_ref()?;
                 lines.get(*first)?.commit.clone()
             }
-            Item::Origin(ProvenanceRow::Commit { oid, .. }) => Some(oid.clone()),
             _ => None,
         }
     }
 
-    /// The file `g f` opens, and the line to show: of the line, the file or the thread at the
-    /// cursor, or of the Thread screen's thread.
+    /// The file `g f` opens, and the line to show: of the line or the file at the cursor.
     fn current_file(&self) -> Option<(String, Option<u32>)> {
-        if let Some(comment) = self.current_thread().and_then(|id| self.repo.comment(id)) {
-            return Some((comment.path.clone(), Some(review::shown_range(comment).0)));
-        }
         let item = &self.tree().current()?.item;
-        if let Item::Agent(row) = item {
-            return row.path().map(|path| (path.to_owned(), None));
-        }
         if matches!(item, Item::FileLine { .. } | Item::BlameLine { .. }) {
             let (path, line) = self.edit_target()?;
             return Some((path, Some(line)));
@@ -2372,45 +1926,6 @@ impl App {
         self.rebuild();
     }
 
-    /// The agent thread an Origin row names: a thread, a link, or an edit's thread.
-    fn current_agent_thread(&self) -> Option<String> {
-        match &self.tree().current()?.item {
-            Item::Origin(
-                ProvenanceRow::Thread { uid, .. }
-                | ProvenanceRow::Link { uid, .. }
-                | ProvenanceRow::Edit { uid, .. },
-            ) => Some(uid.clone()),
-            _ => None,
-        }
-    }
-
-    /// Opens the Agent thread screen of `uid` and reads its first page.
-    fn open_agent(&mut self, uid: String) {
-        let page = Box::new(AgentPage::new(uid));
-        self.commands.push(page.first_read());
-        self.stack.open(Screen::Agent {
-            view: View::default(),
-            page,
-        });
-        self.rebuild();
-    }
-
-    /// Opens the Origin screen for lines `from` to `to` of `path`; it replaces the one on the
-    /// stack, as the engine supersedes the read.
-    fn open_origin(&mut self, path: String, from: u32, to: u32) {
-        self.close_screens("origin");
-        self.commands.push(CommandKind::ReadProvenance {
-            path,
-            from_line: from,
-            to_line: to,
-        });
-        self.tree_mut().clear_selection();
-        self.stack.open(Screen::Origin {
-            view: View::default(),
-        });
-        self.rebuild();
-    }
-
     /// Reads `path` and its two diffs, for the File screen's lines and marks.
     fn read_file(&mut self, path: &str) {
         self.commands.push(CommandKind::ReadFile {
@@ -2418,71 +1933,6 @@ impl App {
         });
         self.ask_diff(Group::Unstaged, path);
         self.ask_diff(Group::Staged, path);
-    }
-
-    /// The thread actions act on: the Thread screen's, else the one at the cursor.
-    fn current_thread(&self) -> Option<i64> {
-        match self.stack.top() {
-            Screen::Thread { page, .. } => Some(page.id),
-            _ => self.tree().current().and_then(|s| s.item.thread()),
-        }
-    }
-
-    fn on_thread_screen(&self) -> bool {
-        matches!(self.stack.top(), Screen::Thread { .. })
-    }
-
-    /// Opens the Thread screen of `id` and reads its texts.
-    fn open_thread(&mut self, id: i64) {
-        let mut page = Box::new(ThreadPage::new(id));
-        self.commands.extend(page.reads(&self.repo));
-        self.stack.open(Screen::Thread {
-            view: View::default(),
-            page,
-        });
-        self.rebuild();
-        self.tree_mut().move_to_id("messages");
-    }
-
-    /// Back to Status with the thread under its lines.
-    fn show_thread(&mut self) {
-        let Some(id) = self.current_thread() else {
-            return;
-        };
-        self.stack.back_to(0);
-        self.reveal_thread(id);
-    }
-
-    fn open_reply(&mut self, now: Instant) {
-        let Some(comment) = self.current_thread().and_then(|id| self.repo.comment(id)) else {
-            return;
-        };
-        let (start_line, end_line) = review::shown_range(comment);
-        let target = ReviewTarget::Reply {
-            id: comment.id,
-            path: comment.path.clone(),
-            start_line,
-            end_line,
-        };
-        self.overlays.push(Overlay::Text {
-            composer: Composer::new(target),
-            guard: Guard::new(now, true),
-        });
-    }
-
-    fn thread_write(&mut self, name: &str, now: Instant) {
-        let Some(id) = self.current_thread() else {
-            return;
-        };
-        match name {
-            "thread.resolve" => self.commands.push(CommandKind::ResolveReviewComment { id }),
-            "thread.reopen" => self.commands.push(CommandKind::ReopenReviewComment { id }),
-            _ => self.overlays.push(Overlay::Confirm {
-                question: format!("Delete thread {id} and its replies?"),
-                yes: Yes::Send(vec![CommandKind::DeleteReviewComment { id }]),
-                guard: Guard::new(now, true),
-            }),
-        }
     }
 
     /// Asks before a push: it is `--force-with-lease`, and a remote cannot take it back.
@@ -2500,49 +1950,6 @@ impl App {
             yes: Yes::Send(vec![CommandKind::PushWithLease]),
             guard: Guard::new(now, true),
         });
-    }
-
-    /// Puts `@path:lines` of the selection, the line or the file at the cursor on the clipboard.
-    fn copy_reference(&mut self) {
-        let reference = match self.picked_rows() {
-            Some((group, path, picked)) => {
-                let numbers: Vec<u32> = picked
-                    .into_iter()
-                    .filter_map(|row| line_of(&self.repo, group, &path, row))
-                    .filter_map(|line| line.new_no)
-                    .collect();
-                match (numbers.iter().min(), numbers.iter().max()) {
-                    (Some(a), Some(b)) if a != b => format!("@{path}:{a}-{b}"),
-                    (Some(a), _) => format!("@{path}:{a}"),
-                    _ => format!("@{path}"),
-                }
-            }
-            None => match self.tree().current().and_then(|s| s.item.file()) {
-                Some((_, path)) => format!("@{path}"),
-                None => return,
-            },
-        };
-        self.notice = Some(format!("Copied {reference}"));
-        self.requests.push(Request::Copy(reference));
-    }
-
-    /// Unfolds the file of thread `id` on Status and puts the cursor on the thread.
-    fn reveal_thread(&mut self, id: i64) {
-        let Some(comment) = self.repo.comment(id) else {
-            return;
-        };
-        let (id, path) = (comment.id, comment.path.clone());
-        let Some(group) = [Group::Unstaged, Group::Staged, Group::Branch]
-            .into_iter()
-            .find(|group| status_files(&self.repo, *group).contains(&path))
-        else {
-            self.notice = Some(format!("{path} has no changes to show the thread in."));
-            return;
-        };
-        self.tree_mut().unfold(&format!("group/{group:?}"));
-        self.tree_mut().unfold(&format!("file/{group:?}/{path}"));
-        self.reveal = Some(id);
-        self.rebuild();
     }
 
     /// The next (`forward`) or previous row holding the search, from the cursor.
@@ -2584,7 +1991,6 @@ impl App {
             Some(Item::File { path, .. }) => path.clone(),
             Some(Item::Hunk { path, hunk, .. }) => format!("Hunk {} · {path}", hunk + 1),
             Some(Item::Line { path, .. } | Item::Pair { path, .. }) => format!("Line · {path}"),
-            Some(Item::Card { id, .. } | Item::Thread { id }) => format!("Thread {id}"),
             Some(item @ (Item::FileLine { .. } | Item::BlameLine { .. })) => {
                 self.numbered(item).map_or_else(
                     || "Status".to_owned(),
@@ -2598,15 +2004,7 @@ impl App {
 
 /// The paths of the files `group` lists.
 fn status_files(repo: &Repo, group: Group) -> Vec<String> {
-    let rows = status::sections(
-        repo,
-        Opened {
-            outdated: false,
-            comments: &BTreeSet::new(),
-            threads: &BTreeSet::new(),
-        },
-        false,
-    );
+    let rows = status::sections(repo, false);
     rows.into_iter()
         .find(|s| s.id == format!("group/{group:?}"))
         .map_or_default(|s| {
@@ -2631,10 +2029,7 @@ fn description(branch: &str, text: Option<&str>) -> Option<(String, String)> {
 pub(crate) mod tests {
     use super::*;
 
-    use gm_schema::{
-        BranchInfo, Change, DiffLine, FileDiff, Hunk, HunkId, ReviewAnchor, ReviewComment,
-        ReviewLocation, StatusEntry,
-    };
+    use gm_schema::{BranchInfo, Change, DiffLine, FileDiff, Hunk, HunkId, StatusEntry};
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn entry(path: &str, staged: Option<Change>, unstaged: Option<Change>) -> StatusEntry {
@@ -3151,23 +2546,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_diff_line_under_a_thread_carries_its_bar_as_on_the_file_screen() {
-        let now = Instant::now();
-        let mut app = app();
-        unfolded(&mut app, now);
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(50),
-            comments: vec![thread(3, ReviewStatus::Open, 1)],
-        });
-        let drawn = crate::draw::tests::screen(&mut app);
-        // Line 4, `new();`, is added after a removed line: a modified bar, its number, the
-        // open thread's bar; the removed line has a bar and no number.
-        assert!(drawn.contains(" ▎    4 ┃     new();"), "{drawn}");
-        assert!(drawn.contains(" ▎            old();"), "{drawn}");
-        assert!(drawn.contains("      3       let a = 1;"), "{drawn}");
-    }
-
-    #[test]
     fn long_diff_lines_on_status_wrap_in_unified_and_split_and_space_d_w_cuts_them() {
         let now = Instant::now();
         let mut app = app();
@@ -3369,24 +2747,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_comment_on_a_split_row_covers_its_new_line_only() {
-        let now = Instant::now();
-        let mut app = split_app(120, now);
-        key(&mut app, "<down> <down> <down> <down>", now); // the pair two / TWO
-        key(&mut app, "V <space> c", now);
-        key(&mut app, "N o <c-s>", now + Duration::from_millis(1100));
-        // `ONE` sits between `two` and `TWO` in the hunk, but it was not selected.
-        assert!(matches!(
-            app.take_commands().as_slice(),
-            [CommandKind::AddReviewComment {
-                start_line: 3,
-                end_line: 3,
-                ..
-            }]
-        ));
-    }
-
-    #[test]
     fn switching_the_layout_keeps_the_cursor_on_its_line() {
         let now = Instant::now();
         let mut app = split_app(120, now);
@@ -3473,90 +2833,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_comment_waits_a_second_before_it_can_be_cancelled_or_sent() {
-        let now = Instant::now();
-        let mut app = app();
-        unfolded(&mut app, now);
-        key(&mut app, "<down> <down> V j j <space> c", now);
-        assert_eq!(app.mode(), Mode::Insert);
-        // Within the first second, Esc is dropped.
-        key(&mut app, "<esc>", now + Duration::from_millis(300));
-        assert!(matches!(app.overlays.last(), Some(Overlay::Text { .. })));
-        key(
-            &mut app,
-            "U s e <space> ? <c-s>",
-            now + Duration::from_millis(500),
-        );
-        assert_eq!(app.take_commands(), [], "sending waits a second too");
-        key(&mut app, "<c-s>", now + Duration::from_millis(1100));
-        assert_eq!(
-            app.take_commands(),
-            [CommandKind::AddReviewComment {
-                path: "src/lib.rs".to_owned(),
-                start_line: 3,
-                end_line: 4,
-                body: "Use ?".to_owned(),
-                label: Some(gm_schema::CommentLabel::Issue),
-            }]
-        );
-    }
-
-    #[test]
-    fn delete_asks_and_waits_before_it_takes_a_yes() {
-        let now = Instant::now();
-        let mut app = app();
-        let comment = ReviewComment {
-            id: 9,
-            path: "src/lib.rs".to_owned(),
-            body: "body".to_owned(),
-            status: ReviewStatus::Open,
-            anchor: ReviewAnchor {
-                text: "    new();".to_owned(),
-                before: Vec::new(),
-                after: Vec::new(),
-                start_line: 4,
-                revision: None,
-            },
-            created_at: 0,
-            resolved_at: None,
-            snapshot: None,
-            after_snapshot: None,
-            location: Some(ReviewLocation {
-                start_line: 4,
-                end_line: 4,
-            }),
-            outdated: false,
-            replies: Vec::new(),
-            author: None,
-            kind: None,
-            severity: None,
-            needs_answer: false,
-            suggested_fix: None,
-            label: None,
-            decorations: Vec::new(),
-            scorecard: None,
-            workspace: None,
-        };
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(3),
-            comments: vec![comment],
-        });
-        app.take_commands();
-        assert!(app.tree_mut().move_to_id("thread/9"), "{:?}", shown(&app));
-        key(&mut app, "<space> D", now);
-        assert!(matches!(app.overlays.last(), Some(Overlay::Confirm { .. })));
-        key(&mut app, "y", now + Duration::from_millis(400));
-        assert_eq!(app.take_commands(), [], "too soon: dropped");
-        assert!(matches!(app.overlays.last(), Some(Overlay::Confirm { .. })));
-        key(&mut app, "y", now + Duration::from_millis(1000));
-        assert_eq!(
-            app.take_commands(),
-            [CommandKind::DeleteReviewComment { id: 9 }]
-        );
-        assert!(app.overlays.is_empty());
-    }
-
-    #[test]
     fn q_quits_from_status_and_esc_first_clears_a_selection() {
         let now = Instant::now();
         let mut app = app();
@@ -3584,43 +2860,12 @@ pub(crate) mod tests {
         );
     }
 
-    /// A stack main › api › feature, with feature due a restack.
-    fn stacks_event() -> Event {
-        use gm_schema::{Stack, StackBranch, StackSnapshot, StackState};
-        let branch = |name: &str, parent: Option<&str>, depth, state| StackBranch {
-            name: name.to_owned(),
-            parent: parent.map(str::to_owned),
-            depth,
-            state,
-            ahead: 2,
-            behind: 1,
-            restack: 0,
-            commits: Vec::new(),
-            base: None,
-            parent_tip: None,
-        };
-        Event::StacksLoaded {
-            id: OperationId(4),
-            stacks: StackSnapshot {
-                stacks: vec![Stack {
-                    branches: vec![
-                        branch("main", None, 0, StackState::Root),
-                        branch("api", Some("main"), 1, StackState::Current),
-                        branch("feature", Some("api"), 2, StackState::Stale),
-                    ],
-                }],
-                looped: Vec::new(),
-            },
-        }
-    }
-
     #[test]
-    fn status_shows_the_stack_the_branchs_commits_and_the_stashes() {
+    fn status_shows_the_branchs_commits_and_the_stashes() {
         use gm_schema::{CommitSummary, History, RevisionRange, StashEntry};
         let mut app = App::new(app().repo.status.clone());
         let asked = app.take_commands();
         assert!(asked.contains(&CommandKind::ListStashes), "{asked:?}");
-        assert!(asked.contains(&CommandKind::LoadStacks), "{asked:?}");
         app.sent(
             OperationId(1),
             &CommandKind::LoadBranchChange { base: None },
@@ -3677,7 +2922,6 @@ pub(crate) mod tests {
                 time: 0,
             }],
         });
-        app.apply(&stacks_event());
         let rows = shown(&app);
         let texts: Vec<String> = app
             .tree()
@@ -3685,12 +2929,6 @@ pub(crate) mod tests {
             .iter()
             .map(|row| row.section.item.text(&app.repo))
             .collect();
-        assert!(
-            texts
-                .iter()
-                .any(|t| t.contains("main › api › feature") && t.contains("restack due")),
-            "{texts:?}"
-        );
         assert!(
             rows.iter().any(|r| r.starts_with("Commits { count: 2")),
             "{rows:?}"
@@ -3832,7 +3070,7 @@ pub(crate) mod tests {
             app.tree().current().map(|s| &s.item),
             Some(Item::Binding { description, .. }) if description.starts_with("Unstage what")
         ));
-        assert!(!app.applies("stage") && !app.applies("go.threads"));
+        assert!(!app.applies("stage") && !app.applies("go.branch"));
         // An answer from the engine still lands on Status underneath.
         app.apply(&Event::ChangeStatsLoaded {
             id: OperationId(5),
@@ -3864,191 +3102,12 @@ pub(crate) mod tests {
         assert_eq!(app.stack.trail(), ["status"]);
     }
 
-    fn thread(id: i64, status: ReviewStatus, created_at: i64) -> gm_schema::ReviewComment {
-        gm_schema::ReviewComment {
-            id,
-            path: "src/lib.rs".to_owned(),
-            body: format!("body {id}"),
-            status,
-            anchor: gm_schema::ReviewAnchor {
-                text: "    new();".to_owned(),
-                before: Vec::new(),
-                after: Vec::new(),
-                start_line: 4,
-                revision: None,
-            },
-            created_at,
-            resolved_at: None,
-            snapshot: Some("snap".to_owned()),
-            after_snapshot: None,
-            location: Some(gm_schema::ReviewLocation {
-                start_line: 4,
-                end_line: 4,
-            }),
-            outdated: false,
-            replies: Vec::new(),
-            author: None,
-            kind: None,
-            severity: None,
-            needs_answer: false,
-            suggested_fix: None,
-            label: None,
-            decorations: Vec::new(),
-            scorecard: None,
-            workspace: None,
-        }
-    }
-
     fn texts(app: &App) -> Vec<String> {
         app.tree()
             .rows()
             .iter()
             .map(|row| row.section.item.text(&app.repo))
             .collect()
-    }
-
-    #[test]
-    fn threads_lists_by_who_acts_next_and_filters_from_the_menu() {
-        let now = Instant::now();
-        let mut app = app();
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(3),
-            comments: vec![
-                thread(1, ReviewStatus::Open, 10),
-                thread(2, ReviewStatus::Resolved, 20),
-            ],
-        });
-        app.take_commands();
-        key(&mut app, "<space> t", now);
-        assert_eq!(app.stack.trail(), ["status", "threads"]);
-        let rows = shown(&app);
-        assert!(
-            rows.iter().any(|r| r.contains("Thread { id: 1 }")),
-            "{rows:?}"
-        );
-        assert!(
-            !rows.iter().any(|r| r.contains("Thread { id: 2 }")),
-            "{rows:?}"
-        );
-        // The filter is in the menu, on this screen only.
-        key(&mut app, "<space> f r", now);
-        let rows = shown(&app);
-        assert!(
-            rows.iter().any(|r| r.contains("Thread { id: 2 }")),
-            "{rows:?}"
-        );
-        assert!(
-            texts(&app)[0].starts_with("Filter: Resolved · 1 of 2"),
-            "{:?}",
-            texts(&app)
-        );
-        key(&mut app, "q", now);
-        assert!(!app.applies("filter.all"), "no filter on Status");
-    }
-
-    #[test]
-    fn a_thread_opens_on_its_screen_reads_its_texts_and_marks_the_change() {
-        let now = Instant::now();
-        let mut app = app();
-        let mut handled = thread(1, ReviewStatus::Handled, 10);
-        handled.after_snapshot = Some("after".to_owned());
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(3),
-            comments: vec![handled],
-        });
-        app.take_commands();
-        assert!(app.tree_mut().move_to_id("thread/1"));
-        key(&mut app, "<cr>", now);
-        assert_eq!(app.stack.trail(), ["status", "thread/1"]);
-        let asked = app.take_commands();
-        assert_eq!(asked, [CommandKind::LoadReviewChange { id: 1 }]);
-        app.sent(OperationId(8), &asked[0]);
-        app.apply(&Event::ReviewChange {
-            id: OperationId(8),
-            comment: 1,
-            path: "src/lib.rs".to_owned(),
-            change: Some(gm_schema::ReviewChange {
-                before: vec!["    old();".to_owned()],
-                after: vec!["    new();".to_owned(), "    more();".to_owned()],
-                changed: true,
-                before_start_line: 4,
-                after_start_line: 4,
-            }),
-        });
-        let marked: Vec<(u32, bool)> = app
-            .tree()
-            .rows()
-            .iter()
-            .filter_map(|r| match &r.section.item {
-                Item::Text {
-                    version: gm_view::local_review::Version::After,
-                    number,
-                    marked,
-                    ..
-                } => Some((*number, *marked)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(marked, [(4, true), (5, true)]);
-        // Both texts are colored as the file's language reads them (D251 (1)).
-        let jobs = app.take_color_jobs();
-        assert_eq!(jobs.len(), 2, "{jobs:?}");
-        for job in &jobs {
-            app.colored(job, &highlighted(job));
-        }
-        let colored = app
-            .tree()
-            .rows()
-            .iter()
-            .find_map(|r| match &r.section.item {
-                Item::Text { text, colors, .. } if text == "    more();" => colors
-                    .iter()
-                    .find(|(start, ..)| *start == 4)
-                    .map(|(.., role)| *role),
-                _ => None,
-            })
-            .is_some();
-        assert!(colored, "`more` is colored");
-        // Without tints a marked line keeps the mark's color whole (D251 (3)).
-        if crate::palette::tints().is_none() {
-            assert_eq!(
-                drawn_fg(&mut app, "more()"),
-                crate::draw::color(ratatui::style::Color::Green)
-                    .fg
-                    .unwrap_or(ratatui::style::Color::Reset)
-            );
-        }
-        // The same texts read again are not colored again.
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(9),
-            comments: app.repo.comments.clone(),
-        });
-        let asked = app.take_commands();
-        app.sent(OperationId(10), &asked[0]);
-        app.apply(&Event::ReviewChange {
-            id: OperationId(10),
-            comment: 1,
-            path: "src/lib.rs".to_owned(),
-            change: Some(gm_schema::ReviewChange {
-                before: vec!["    old();".to_owned()],
-                after: vec!["    new();".to_owned(), "    more();".to_owned()],
-                changed: true,
-                before_start_line: 4,
-                after_start_line: 4,
-            }),
-        });
-        assert!(app.take_color_jobs().is_empty());
-        let all = texts(&app);
-        assert!(all.iter().any(|t| t.contains("changed +2 -1")), "{all:?}");
-        // Thread actions act on the screen's thread wherever the cursor is.
-        key(&mut app, "g g <space> R", now);
-        assert_eq!(
-            app.take_commands(),
-            [CommandKind::ResolveReviewComment { id: 1 }]
-        );
-        // Show in diff goes back to Status.
-        key(&mut app, "<space> g", now);
-        assert_eq!(app.stack.trail(), ["status"]);
     }
 
     #[test]
@@ -4428,97 +3487,6 @@ pub(crate) mod tests {
         assert!(cut.contains("      3   last"), "{cut}");
     }
 
-    #[test]
-    fn lines_of_the_file_screen_take_a_thread_drawn_under_them() {
-        let now = Instant::now();
-        let later = now + Duration::from_secs(2);
-        let mut app = app();
-        app.open_file("src/lib.rs".to_owned(), Some(4));
-        read_file_of(&mut app, 1, 30);
-        // The cursor's line alone; the menu names it.
-        assert_eq!(app.target_title(), "Line 4 · src/lib.rs");
-        key(&mut app, "<space> c", now);
-        let Some(Overlay::Text { composer, .. }) = app.overlays.last() else {
-            panic!("the comment box opens");
-        };
-        assert_eq!(
-            composer.target,
-            crate::threads::Target::Review(ReviewTarget::New {
-                path: "src/lib.rs".to_owned(),
-                start_line: 4,
-                end_line: 4,
-            })
-        );
-        key(&mut app, "<esc>", later);
-        assert!(app.overlays.is_empty());
-        // A VISUAL selection over three lines.
-        key(&mut app, "V j j <space> c", later);
-        key(&mut app, "f i x", later);
-        key(&mut app, "<c-s>", later + Duration::from_secs(2));
-        let asked = app.take_commands();
-        assert!(
-            matches!(
-                asked.as_slice(),
-                [CommandKind::AddReviewComment { path, start_line: 4, end_line: 6, body, .. }]
-                    if path == "src/lib.rs" && body == "fix"
-            ),
-            "{asked:?}"
-        );
-        app.sent(OperationId(40), &asked[0]);
-        ended(&mut app, 40, OperationState::Done, None);
-        assert!(app.overlays.is_empty());
-        assert_eq!(app.mode(), Mode::Normal);
-        // A listed thread sits under its last line, and the thread actions reach it there.
-        let mut resolved = thread(7, ReviewStatus::Resolved, 1);
-        resolved.location = Some(ReviewLocation {
-            start_line: 5,
-            end_line: 6,
-        });
-        app.apply(&Event::ReviewCommentsListed {
-            id: OperationId(50),
-            comments: vec![resolved],
-        });
-        let rows = shown(&app);
-        let line = rows
-            .iter()
-            .position(|r| r.starts_with("FileLine { index: 5"))
-            .expect("line 6 is shown");
-        assert!(rows[line + 1].starts_with("  Card { id: 7"), "{rows:?}");
-        // The gutter marks the thread's lines with its bar; `Tab` on its first line, which
-        // has no card under it, folds the thread, and the last line shows the chevron.
-        let drawn = crate::draw::tests::screen(&mut app);
-        assert!(drawn.contains("      5 ┃ line 5"), "{drawn}");
-        assert!(drawn.contains("      6 ┃ line 6"), "{drawn}");
-        assert!(drawn.contains("      7   line 7"), "{drawn}");
-        app.tree_mut().move_to_id("line/5");
-        key(&mut app, "<tab>", later);
-        assert!(!shown(&app).iter().any(|r| r.starts_with("Card")));
-        let folded = crate::draw::tests::screen(&mut app);
-        assert!(
-            folded.contains(&format!("      6 {} line 6", crate::icons::FOLDED)),
-            "{folded}"
-        );
-        assert_eq!(
-            app.tree().current().map(|s| s.id.as_str()),
-            Some("line/5"),
-            "the cursor stays"
-        );
-        key(&mut app, "<tab>", later);
-        let card = app
-            .tree()
-            .rows()
-            .iter()
-            .position(|row| matches!(row.section.item, Item::Card { id: 7, .. }))
-            .expect("unfolded again");
-        app.tree_mut().move_to(card);
-        assert!(app.applies("thread.reopen"));
-        key(&mut app, "<space> O", later + Duration::from_secs(4));
-        assert_eq!(
-            app.take_commands(),
-            [CommandKind::ReopenReviewComment { id: 7 }]
-        );
-    }
-
     fn blame_entry(line: u32, commit: Option<&str>, text: &str) -> gm_schema::BlameEntry {
         gm_schema::BlameEntry {
             line,
@@ -4595,112 +3563,11 @@ pub(crate) mod tests {
                 line: 4
             }]
         );
-        // `Space w` on that line asks why it is there.
-        key(&mut app, "<space> w", now);
-        assert_eq!(app.stack.trail(), ["status", "blame/src/lib.rs", "origin"]);
-        assert_eq!(
-            app.take_commands(),
-            [CommandKind::ReadProvenance {
-                path: "src/lib.rs".to_owned(),
-                from_line: 4,
-                to_line: 4
-            }]
-        );
-        key(&mut app, "q", now);
         assert!(app.tree_mut().move_to_id("run/1"));
         key(&mut app, "<cr>", now);
         assert_eq!(
             app.stack.trail(),
             ["status", "blame/src/lib.rs", "diff/c0ffee1"]
-        );
-    }
-
-    #[test]
-    fn origin_nests_the_threads_under_their_commit_as_the_app_words_them() {
-        use gm_schema::threads::{Evidence, ProvenanceCommit, ProvenanceResult, ProvenanceThread};
-        let now = Instant::now();
-        let mut app = app();
-        unfolded(&mut app, now);
-        key(&mut app, "<down> <down> V j j <space> w", now);
-        let asked = app.take_commands();
-        assert_eq!(
-            asked,
-            [CommandKind::ReadProvenance {
-                path: "src/lib.rs".to_owned(),
-                from_line: 3,
-                to_line: 4
-            }]
-        );
-        app.sent(OperationId(6), &asked[0]);
-        // The read goes through its states before its answer; none of them ends it.
-        for state in [OperationState::Executing, OperationState::Done] {
-            app.apply(&Event::OperationChanged {
-                id: OperationId(6),
-                actor: gm_schema::Actor::Human,
-                state,
-                detail: None,
-            });
-        }
-        app.apply(&Event::ThreadProvenance {
-            id: OperationId(6),
-            provenance: ProvenanceResult {
-                path: "src/lib.rs".to_owned(),
-                from_line: 3,
-                to_line: 4,
-                commits: vec![ProvenanceCommit {
-                    id: "c0ffee1234".to_owned(),
-                    subject: "Start".to_owned(),
-                    author: "Ada".to_owned(),
-                    author_at: 0,
-                    path: "src/lib.rs".to_owned(),
-                    lines: vec![gm_schema::LineRun { from: 3, to: 4 }],
-                    threads: vec![ProvenanceThread {
-                        uid: "t1".to_owned(),
-                        title: "Add the parser".to_owned(),
-                        harness: "claude-code".to_owned(),
-                        branch: None,
-                        evidence: vec![Evidence::LineMatch],
-                        ambiguous: false,
-                        edits: Vec::new(),
-                        labels: Vec::new(),
-                        links: Vec::new(),
-                    }],
-                }],
-                cuts: Vec::new(),
-            },
-        });
-        let rows = shown(&app);
-        assert!(rows[0].contains("Origin:"), "{rows:?}");
-        assert!(
-            rows.iter().any(|r| r.starts_with("Origin(Commit")),
-            "{rows:?}"
-        );
-        assert!(
-            rows.iter().any(|r| r.starts_with("  Origin(Thread")),
-            "{rows:?}"
-        );
-        assert!(app.tree_mut().move_to_id("row/0"));
-        key(&mut app, "<cr>", now);
-        assert_eq!(app.stack.trail(), ["status", "origin", "diff/c0ffee1"]);
-        // `Enter` on the thread opens its session, read from its first page.
-        key(&mut app, "q", now);
-        assert!(app.tree_mut().move_to_id("row/1"));
-        key(&mut app, "<cr>", now);
-        assert_eq!(app.stack.trail(), ["status", "origin", "agent/t1"]);
-        let asked = app.take_commands();
-        assert!(
-            matches!(asked.as_slice(), [CommandKind::LoadCommitDetail { .. }, CommandKind::ReadThread { uid, from_seq: 0, .. }] if uid == "t1"),
-            "{asked:?}"
-        );
-        app.sent(OperationId(7), &asked[1]);
-        app.apply(&Event::ThreadRead {
-            id: OperationId(7),
-            detail: Box::new(crate::agent_screen::tests::detail()),
-        });
-        assert!(
-            texts(&app).iter().any(|t| t == "Request"),
-            "{:?}",
-            texts(&app)
         );
     }
 

@@ -9,10 +9,7 @@ use crate::nav::action::Spec;
 
 /// The registry groups whose actions are listed in a list of their own, with the description of
 /// the row that opens it (D270 (5)).
-pub const SUBLISTS: &[(&str, &str)] = &[
-    ("Filter", "Filter the threads"),
-    ("Diff", "Diffs and long lines"),
-];
+pub const SUBLISTS: &[(&str, &str)] = &[("Diff", "Diffs and long lines")];
 
 /// What a row runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,8 +225,8 @@ mod tests {
         vec![
             spec("cursor.down", "Move", "Move the cursor down a row."),
             spec("stage", "Stage", "Stage what is under the cursor."),
-            spec("filter.open", "Filter", "Show the threads not resolved."),
-            spec("filter.all", "Filter", "Show every thread."),
+            spec("diff.layout", "Diff", "Lay the diffs out Split or Unified."),
+            spec("view.wrap", "Diff", "Wrap or cut long lines."),
             spec("remote.fetch", "Remote", "Fetch every remote."),
             spec("commands.open", "Help", "Find a command by what it does."),
         ]
@@ -255,46 +252,51 @@ mod tests {
             rows,
             [
                 ("Space s", "Stage what is under the cursor"),
-                ("", "Filter the threads…"),
+                ("", "Diffs and long lines…"),
                 ("", "Fetch every remote"),
             ]
         );
-        assert_eq!(list.rows[1].target, Target::List("Filter"));
+        assert_eq!(list.rows[1].target, Target::List("Diff"));
         assert_eq!(list.title(), "Commands");
     }
 
     #[test]
     fn a_stacked_list_holds_the_actions_of_its_group_that_apply() {
-        let list = CommandList::build(&specs(), Some("Filter"), |name| name != "filter.all", key);
+        let list = CommandList::build(&specs(), Some("Diff"), |name| name != "view.wrap", key);
         assert_eq!(list.rows.len(), 1);
-        assert_eq!(list.rows[0].target, Target::Action("filter.open"));
-        assert_eq!(list.title(), "Filter the threads");
+        assert_eq!(list.rows[0].target, Target::Action("diff.layout"));
+        assert_eq!(list.title(), "Diffs and long lines");
     }
 
     #[test]
     fn a_group_row_is_left_out_when_none_of_its_actions_applies() {
-        let list = CommandList::build(&specs(), None, |name| !name.starts_with("filter."), key);
+        let list = CommandList::build(
+            &specs(),
+            None,
+            |name| !matches!(name, "diff.layout" | "view.wrap"),
+            key,
+        );
         assert!(
             list.rows
                 .iter()
-                .all(|row| row.target != Target::List("Filter"))
+                .all(|row| row.target != Target::List("Diff"))
         );
     }
 
     #[test]
     fn typing_keeps_the_rows_holding_every_word_and_the_cursor_wraps() {
         let mut list = CommandList::build(&specs(), None, |_| true, key);
-        list.type_text("THE thr");
+        list.type_text("LONG lin");
         assert_eq!(list.shown(), [1]);
         assert_eq!(
             list.chosen(None).map(|row| row.target),
-            Some(Target::List("Filter"))
+            Some(Target::List("Diff"))
         );
         list.backspace();
         list.backspace();
         list.backspace();
         list.backspace();
-        assert_eq!(list.query, "THE");
+        assert_eq!(list.query, "LONG");
         list.type_text("");
         list.query.clear();
         list.move_by(-1);

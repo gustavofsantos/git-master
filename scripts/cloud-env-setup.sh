@@ -8,9 +8,7 @@
 #
 # Needs network access to: the Ubuntu/Debian mirrors, static.rust-lang.org,
 # sh.rustup.rs, index.crates.io, static.crates.io and github.com (see
-# docs/rvw-lessons.md); the Claude GitHub app must also have access to the git-master-ai
-# repository, which is a submodule (D194). Set GM_WARM=0 to skip the crate download and
-# build warm-up.
+# docs/rvw-lessons.md). Set GM_WARM=0 to skip the crate download and build warm-up.
 set -euo pipefail
 
 # The oldest compiler the workspace accepts (`rust-version` in gm-ui). Keep it in step

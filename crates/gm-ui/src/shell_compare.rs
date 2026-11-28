@@ -320,15 +320,10 @@ impl StatusView {
             )
     }
 
-    /// The Base picker's rows, the stack parent first and the default branch at the top.
+    /// The Base picker's rows, the default branch at the top.
     fn base_rows(&self) -> Vec<BaseRow> {
         let head = self.head_name();
-        let parent = compare::stack_parent(self.model.stacks.snapshot(), head.as_deref());
-        compare::base_rows(
-            self.model.branches.known(),
-            parent.as_deref(),
-            head.as_deref(),
-        )
+        compare::base_rows(self.model.branches.known(), head.as_deref())
     }
 
     /// The summary line of the shown range: its header and totals, the read in progress, or
@@ -807,13 +802,6 @@ fn base_row(
                 .text_ellipsis()
                 .child(label),
         )
-        .children(row.parent.then(|| {
-            div()
-                .flex_none()
-                .text_xs()
-                .text_color(theme::muted())
-                .child("parent")
-        }))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, _, cx| {

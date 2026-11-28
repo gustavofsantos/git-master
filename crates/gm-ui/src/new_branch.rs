@@ -1,7 +1,5 @@
 //! The new-branch dialog. It names a local branch, the commit it starts from,
-//! and whether the new branch is checked out. Opened by New Child Branch, it
-//! names the stack parent instead of a start point: the branch starts at the
-//! parent's tip and records it (D138). The rules are pure and tested
+//! and whether the new branch is checked out. The rules are pure and tested
 //! here: what the form needs, the command it sends, the command line it shows
 //! and what an outcome means. The window side is the `impl StatusView` at the
 //! bottom. The form refuses the names `gm_core::branch` refuses, so the reason
@@ -15,11 +13,9 @@ use gpui::{
 };
 
 use crate::FocusNext;
-use crate::gate_wait::{self, GateWait};
 use crate::icon::{self, Icon};
 use crate::text_area::{Newline, TextArea, TextAreaEvent};
 use crate::theme;
-use crate::transform_run::{self, Field};
 use crate::view::StatusView;
 use crate::worktree_create::{command_block, field_row};
 
@@ -38,8 +34,6 @@ pub(crate) struct Form {
     pub(crate) start: String,
     /// Whether the new branch is checked out as well.
     pub(crate) checkout: bool,
-    /// The stack parent of a new child branch; the start field is not used then.
-    pub(crate) parent: Option<String>,
 }
 
 /// The reason the typed name cannot be a branch name, shown while typing. An
@@ -63,13 +57,6 @@ pub(crate) fn build(form: &Form) -> Result<CommandKind, &'static str> {
     }
     if let Some(problem) = branch::name_problem(name) {
         return Err(problem);
-    }
-    if let Some(parent) = &form.parent {
-        return Ok(CommandKind::CreateChildBranch {
-            name: name.to_owned(),
-            parent: parent.clone(),
-            checkout: form.checkout,
-        });
     }
     let start = form.start.trim();
     let start_point = if start.is_empty() {
@@ -100,16 +87,6 @@ pub(crate) fn command_line(form: &Form) -> String {
         "" => "<name>",
         name => name,
     };
-    if let Some(parent) = &form.parent {
-        let create = if form.checkout {
-            format!("git checkout -b {name} <tip of {parent}>")
-        } else {
-            format!("git branch {name} <tip of {parent}>")
-        };
-        return format!(
-            "{create}\ngit config --local branch.{name}.stackParent {parent}\ngit config --local branch.{name}.stackParentBase <tip of {parent}>"
-        );
-    }
     let start = match form.start.trim() {
         "" => String::new(),
         start => format!(" {start}"),
@@ -145,13 +122,6 @@ impl BranchCreate {
             .is_some_and(|(pending, _)| *pending == id)
     }
 
-    /// Whether the create waits for its workflow gates (`WF3c`).
-    pub(crate) fn waits_for_gates(&self, wait: &GateWait) -> bool {
-        self.pending
-            .as_ref()
-            .is_some_and(|(pending, _)| wait.waits(*pending))
-    }
-
     /// Ends the create with the operation's terminal `state`. A success gives
     /// the name; anything else gives Git's message, or a plain one.
     pub(crate) fn settle(&mut self, state: OperationState, detail: Option<String>) {
@@ -161,7 +131,7 @@ impl BranchCreate {
         let Some((_, name)) = self.pending.take() else {
             return;
         };
-        // A cancelled create is not a failure: nothing is reported (WF3c).
+        // A cancelled create is not a failure: nothing is reported.
         self.outcome = match state {
             OperationState::Done => Some(Ok(name)),
             OperationState::Cancelled => None,
@@ -182,13 +152,8 @@ pub(crate) struct NewBranchDialog {
     pub(crate) name: Entity<TextArea>,
     pub(crate) start: Entity<TextArea>,
     pub(crate) checkout: bool,
-    /// The stack parent of a new child branch (New Child Branch).
-    pub(crate) parent: Option<String>,
     /// Git's refusal, or the reason the form cannot run.
     pub(crate) error: Option<String>,
-    /// The name a branch name transform suggested, when the typed name had changed meanwhile
-    /// (`WF3d`). Replace puts it in the field; Discard keeps the typed name.
-    pub(crate) name_suggestion: Option<String>,
     /// The two texts the dialog last saw. The fields notify on every caret
     /// blink, so an error is cleared only when a text really changed.
     seen: (String, String),
@@ -201,19 +166,16 @@ impl NewBranchDialog {
             name: self.name.read(cx).text().to_owned(),
             start: self.start.read(cx).text().to_owned(),
             checkout: self.checkout,
-            parent: self.parent.clone(),
         }
     }
 }
 
 impl StatusView {
     /// Opens the dialog. `start` is the commit the new branch starts from; the
-    /// checked-out branch (or HEAD) is the default. With `parent`, the dialog
-    /// makes a child of that local branch instead.
+    /// checked-out branch (or HEAD) is the default.
     pub(crate) fn open_new_branch_dialog(
         &mut self,
         start: Option<&str>,
-        parent: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -251,9 +213,7 @@ impl StatusView {
             name: name.clone(),
             start: start_field,
             checkout: true,
-            parent: parent.map(str::to_owned),
             error: None,
-            name_suggestion: None,
             seen,
             _subscriptions: subscriptions,
         });
@@ -282,50 +242,6 @@ impl StatusView {
         }
         dialog.seen = texts;
         dialog.error = None;
-        cx.notify();
-    }
-
-    /// Suggest Name: asks the `transform.branch_name` workflows for a name, with the typed name as
-    /// the value so far (`WF3d`). Nothing is asked while one is in flight.
-    pub(crate) fn suggest_branch_name(&mut self, cx: &mut Context<Self>) {
-        if self.model.transforms.waiting_for(Field::BranchName) {
-            return;
-        }
-        let Some(dialog) = self.new_branch_dialog.as_ref() else {
-            return;
-        };
-        let typed = dialog.name.read(cx).text().to_owned();
-        let id = self.engine.dispatch(
-            Actor::Human,
-            CommandKind::RunTransform {
-                field: Field::BranchName.name().to_owned(),
-                current: typed.clone(),
-            },
-        );
-        self.model.transforms.start(id, Field::BranchName, typed);
-        cx.notify();
-    }
-
-    /// Cancel of a name suggestion in flight: the field stays as it was (`WF3d`).
-    pub(crate) fn cancel_name_suggestion(&mut self, cx: &mut Context<Self>) {
-        self.cancel_transform(Field::BranchName, cx);
-    }
-
-    /// Replace: the suggested name goes into the field.
-    pub(crate) fn use_branch_name_suggestion(&mut self, cx: &mut Context<Self>) {
-        if let Some(dialog) = self.new_branch_dialog.as_mut()
-            && let Some(name) = dialog.name_suggestion.take()
-        {
-            dialog.name.update(cx, |area, cx| area.set_text(&name, cx));
-        }
-        cx.notify();
-    }
-
-    /// Discard: the suggested name is dropped and the typed one stays.
-    pub(crate) fn drop_branch_name_suggestion(&mut self, cx: &mut Context<Self>) {
-        if let Some(dialog) = self.new_branch_dialog.as_mut() {
-            dialog.name_suggestion = None;
-        }
         cx.notify();
     }
 
@@ -388,10 +304,6 @@ impl StatusView {
         let Some(dialog) = self.new_branch_dialog.as_ref() else {
             return;
         };
-        if dialog.parent.is_some() {
-            // A child has one field: its name.
-            return;
-        }
         let fields = [dialog.name.clone(), dialog.start.clone()];
         let current = fields
             .iter()
@@ -432,10 +344,6 @@ impl StatusView {
 
     fn new_branch_panel(&self, dialog: &NewBranchDialog, left: f32, cx: &Context<Self>) -> Div {
         let pending = self.model.branch_create.is_pending();
-        let waiting = self
-            .model
-            .branch_create
-            .waits_for_gates(&self.model.gate_wait);
         let form = dialog.form(cx);
         let live = name_message(&form.name);
         let allowed = may_create(&form, pending);
@@ -458,19 +366,11 @@ impl StatusView {
                 div()
                     .text_color(theme::text())
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(if dialog.parent.is_some() {
-                        "New child branch"
-                    } else {
-                        "New branch"
-                    }),
+                    .child("New branch"),
             )
             .child(field_row("NAME", dialog.name.clone()))
             .children(live.map(|message| div().text_sm().text_color(theme::error()).child(message)))
-            .children(self.name_suggest_row(dialog, cx))
-            .child(match &dialog.parent {
-                Some(parent) => parent_row(parent),
-                None => field_row("STARTS FROM", dialog.start.clone()),
-            })
+            .child(field_row("STARTS FROM", dialog.start.clone()))
             .child(checkbox(
                 "new-branch-checkout",
                 "Check out the new branch",
@@ -487,118 +387,11 @@ impl StatusView {
                     .text_color(theme::error())
                     .children(error.lines().map(|line| div().child(line.to_owned())))
             }))
-            .child(buttons(pending, waiting, allowed, cx))
+            .child(buttons(pending, allowed, cx))
     }
 }
 
-impl StatusView {
-    /// Suggest Name and the suggestion of a branch name transform, under the name field (`WF3d`).
-    /// The button shows while a `transform.branch_name` workflow applies; the suggestion row shows
-    /// once one answered with a name that differs from the typed one.
-    fn name_suggest_row(&self, dialog: &NewBranchDialog, cx: &Context<Self>) -> Option<Div> {
-        let loaded =
-            transform_run::loaded(self.model.workflows.listed.as_deref(), Field::BranchName);
-        if !loaded && dialog.name_suggestion.is_none() {
-            return None;
-        }
-        let mut row = div()
-            .w_full()
-            .min_w_0()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2();
-        if let Some(suggestion) = &dialog.name_suggestion {
-            row = row
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .text_color(theme::muted())
-                        .child(format!("Suggested: {suggestion}")),
-                )
-                .child(small_button(
-                    "new-branch-replace",
-                    "Replace",
-                    StatusView::use_branch_name_suggestion,
-                    cx,
-                ))
-                .child(small_button(
-                    "new-branch-discard",
-                    "Discard",
-                    StatusView::drop_branch_name_suggestion,
-                    cx,
-                ));
-        }
-        if loaded {
-            let suggesting = self.model.transforms.waiting_for(Field::BranchName);
-            if suggesting {
-                row = row.child(small_button(
-                    "new-branch-cancel-suggest",
-                    transform_run::CANCEL,
-                    StatusView::cancel_name_suggestion,
-                    cx,
-                ));
-            }
-            row = row.child(small_button(
-                "new-branch-suggest",
-                if suggesting {
-                    "Suggesting…"
-                } else {
-                    "Suggest Name"
-                },
-                StatusView::suggest_branch_name,
-                cx,
-            ));
-        }
-        Some(row)
-    }
-}
-
-/// A small bordered button that runs `on_click` on the window.
-fn small_button(
-    id: &'static str,
-    label: &'static str,
-    on_click: fn(&mut StatusView, &mut Context<StatusView>),
-    cx: &Context<StatusView>,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px_2()
-        .h(px(18.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .border_1()
-        .border_color(theme::hairline_strong())
-        .text_color(theme::text())
-        .cursor_pointer()
-        .child(label)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                on_click(this, cx);
-            }),
-        )
-}
-
-/// The fixed parent of a new child branch, where the start field would be.
-fn parent_row(parent: &str) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(div().text_xs().text_color(theme::muted()).child("PARENT"))
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme::text())
-                .child(format!("{parent}, starting at its tip")),
-        )
-}
+impl StatusView {}
 
 /// A checkbox row: the mark, then its label. A click runs `on_click` on the window.
 pub(crate) fn checkbox(
@@ -628,7 +421,7 @@ pub(crate) fn checkbox(
 }
 
 /// Cancel and the create button; the button waits while a create runs.
-fn buttons(pending: bool, waiting: bool, allowed: bool, cx: &Context<StatusView>) -> Div {
+fn buttons(pending: bool, allowed: bool, cx: &Context<StatusView>) -> Div {
     let create: Stateful<Div> = div()
         .id("new-branch-create")
         .px_3()
@@ -641,9 +434,7 @@ fn buttons(pending: bool, waiting: bool, allowed: bool, cx: &Context<StatusView>
         .font_weight(FontWeight::MEDIUM)
         .when(!allowed || pending, |this| this.opacity(0.5))
         .when(allowed && !pending, gpui::Styled::cursor_pointer)
-        .child(if waiting {
-            gate_wait::WAITING
-        } else if pending {
+        .child(if pending {
             "Creating…"
         } else {
             "Create branch"
@@ -678,9 +469,6 @@ fn buttons(pending: bool, waiting: bool, allowed: bool, cx: &Context<StatusView>
                     }),
                 ),
         )
-        .when(waiting, |row| {
-            row.child(crate::shell_commit::gate_cancel_link(cx))
-        })
         .child(create)
 }
 
@@ -688,35 +476,8 @@ fn buttons(pending: bool, waiting: bool, allowed: bool, cx: &Context<StatusView>
 mod tests {
     use super::*;
 
-    fn child_form(name: &str, parent: &str, checkout: bool) -> Form {
-        Form {
-            parent: Some(parent.to_owned()),
-            ..form(name, "ignored", checkout)
-        }
-    }
-
-    #[test]
-    fn a_child_form_creates_a_child_of_its_parent() {
-        assert_eq!(
-            build(&child_form(" api ", "base", false)),
-            Ok(CommandKind::CreateChildBranch {
-                name: "api".into(),
-                parent: "base".into(),
-                checkout: false,
-            })
-        );
-        assert_eq!(build(&child_form("", "base", true)), Err(NO_NAME));
-        let line = command_line(&child_form("api", "base", true));
-        assert!(
-            line.starts_with("git checkout -b api <tip of base>"),
-            "{line}"
-        );
-        assert!(line.contains("git config --local branch.api.stackParent base"));
-    }
-
     fn form(name: &str, start: &str, checkout: bool) -> Form {
         Form {
-            parent: None,
             name: name.into(),
             start: start.into(),
             checkout,

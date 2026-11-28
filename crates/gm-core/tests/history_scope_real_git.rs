@@ -1,15 +1,12 @@
-//! The scope of the history list (H6, D139) and the own commits of a stack
-//! branch, through the engine, against real repositories in temporary
-//! directories. Each test removes its directory when it ends.
+//! The scope of the history list (H6, D139), through the engine, against real
+//! repositories in temporary directories. Each test removes its directory when it ends.
 
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
-use gm_schema::{
-    Actor, Command, CommandKind, Event, HistoryScope, OperationId, OperationState, StackSnapshot,
-};
+use gm_schema::{Actor, Command, CommandKind, Event, HistoryScope, OperationId, OperationState};
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
     let output = Process::new("git")
@@ -50,7 +47,7 @@ struct Repo {
 impl Repo {
     /// main (init, m2 after the stack forked) <- base (b1) <- top (t1), on
     /// `top`; plus `side` (s1) off main, in no stack, and a tag `v1` on init.
-    fn stack() -> Self {
+    fn branches() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("repo");
         std::fs::create_dir(&root).unwrap();
@@ -66,17 +63,9 @@ impl Repo {
         repo.run(CommandKind::OpenRepo {
             path: repo.root.to_string_lossy().into_owned(),
         });
-        repo.run(CommandKind::CreateChildBranch {
-            name: "base".into(),
-            parent: "main".into(),
-            checkout: true,
-        });
+        repo.git(&["checkout", "-q", "-b", "base"]);
         commit_file(&repo.root, "b1");
-        repo.run(CommandKind::CreateChildBranch {
-            name: "top".into(),
-            parent: "base".into(),
-            checkout: false,
-        });
+        repo.git(&["branch", "top"]);
         repo.git(&["checkout", "-q", "main"]);
         commit_file(&repo.root, "m2");
         repo.git(&["checkout", "-q", "-b", "side"]);
@@ -136,16 +125,6 @@ impl Repo {
         subjects.sort();
         subjects
     }
-
-    fn stacks(&mut self) -> StackSnapshot {
-        self.run(CommandKind::LoadStacks)
-            .into_iter()
-            .find_map(|e| match e {
-                Event::StacksLoaded { stacks, .. } => Some(stacks),
-                _ => None,
-            })
-            .expect("LoadStacks answers")
-    }
 }
 
 fn sorted(list: &[&str]) -> Vec<String> {
@@ -156,7 +135,7 @@ fn sorted(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_current_branch_is_the_history_of_head() {
-    let mut repo = Repo::stack();
+    let mut repo = Repo::branches();
     assert_eq!(
         repo.subjects(HistoryScope::CurrentBranch),
         sorted(&["init", "b1", "t1"])
@@ -164,28 +143,8 @@ fn the_current_branch_is_the_history_of_head() {
 }
 
 #[test]
-fn the_current_stack_adds_its_branches_and_the_default_branch() {
-    let mut repo = Repo::stack();
-    // m2 is main's, which base is behind; s1 is on a branch in no stack.
-    assert_eq!(
-        repo.subjects(HistoryScope::CurrentStack),
-        sorted(&["init", "b1", "t1", "m2"])
-    );
-}
-
-#[test]
-fn the_current_stack_of_a_branch_in_no_stack_is_head() {
-    let mut repo = Repo::stack();
-    repo.git(&["checkout", "-q", "side"]);
-    assert_eq!(
-        repo.subjects(HistoryScope::CurrentStack),
-        sorted(&["init", "m2", "s1"])
-    );
-}
-
-#[test]
 fn all_refs_reads_every_branch_and_tag() {
-    let mut repo = Repo::stack();
+    let mut repo = Repo::branches();
     repo.git(&["checkout", "-q", "--orphan", "lonely"]);
     commit_file(&repo.root, "orphan");
     repo.git(&["checkout", "-q", "top"]);
@@ -197,7 +156,7 @@ fn all_refs_reads_every_branch_and_tag() {
 
 #[test]
 fn one_ref_reads_a_branch_even_when_a_tag_has_its_name() {
-    let mut repo = Repo::stack();
+    let mut repo = Repo::branches();
     // A tag named like the branch, on another commit: the branch wins.
     repo.git(&["tag", "side", "v1"]);
     assert_eq!(
@@ -214,7 +173,7 @@ fn one_ref_reads_a_branch_even_when_a_tag_has_its_name() {
 
 #[test]
 fn one_ref_reads_a_range_as_git_does() {
-    let mut repo = Repo::stack();
+    let mut repo = Repo::branches();
     // The companion lists a branch's own commits as `base..tip` (D243).
     assert_eq!(
         repo.subjects(HistoryScope::Ref {
@@ -226,7 +185,7 @@ fn one_ref_reads_a_range_as_git_does() {
 
 #[test]
 fn one_ref_refuses_a_name_read_as_an_option() {
-    let mut repo = Repo::stack();
+    let mut repo = Repo::branches();
     repo.next += 1;
     let events = repo.engine.handle(
         OperationId(repo.next),
@@ -246,18 +205,4 @@ fn one_ref_refuses_a_name_read_as_an_option() {
             ..
         }
     )));
-}
-
-#[test]
-fn each_stack_branch_lists_its_own_commits_newest_first() {
-    let mut repo = Repo::stack();
-    let t2 = commit_file(&repo.root, "t2");
-    let t1 = repo.git(&["rev-parse", "top~1"]);
-    let b1 = repo.git(&["rev-parse", "base"]);
-    let snapshot = repo.stacks();
-    assert_eq!(snapshot.branch("top").unwrap().commits, [t2, t1]);
-    assert_eq!(snapshot.branch("base").unwrap().commits, [b1]);
-    assert!(snapshot.branch("main").unwrap().commits.is_empty());
-    // base is behind main by m2.
-    assert_eq!(snapshot.branch("base").unwrap().behind, 1);
 }

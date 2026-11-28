@@ -10,30 +10,12 @@ pub const AHEAD: &str = "\u{f062}";
 pub const BEHIND: &str = "\u{f063}";
 /// `nf-fa-folder`
 pub const FOLDER: &str = "\u{f07b}";
-/// `nf-fa-comments`: the threads on a file.
-pub const THREADS: &str = "\u{f086}";
 /// `nf-fa-caret_right`: a line of the selection.
 pub const SELECTED: &str = "\u{f0da}";
-/// `nf-fa-circle_o`: an open thread.
-pub const OPEN: &str = "\u{f10c}";
-/// `nf-fa-check`: a thread the agent handled.
-pub const HANDLED: &str = "\u{f00c}";
-/// `nf-fa-check_circle`: a resolved thread.
-pub const RESOLVED: &str = "\u{f058}";
-/// `nf-fa-exclamation_triangle`: an outdated thread.
-pub const OUTDATED: &str = "\u{f071}";
-/// `nf-md-robot`: what an agent wrote.
-pub const AGENT: &str = "\u{f06a9}";
-/// `nf-fa-check`: a tool call that ended well.
-pub const CALL_DONE: &str = "\u{f00c}";
 /// `nf-fa-lightbulb_o`: a tip in the banner.
 pub const TIP: &str = "\u{f0eb}";
 /// `nf-fa-times`: the banner's close button.
 pub const CLOSE: &str = "\u{f00d}";
-/// `nf-fa-times`: a tool call that failed.
-pub const CALL_FAILED: &str = "\u{f00d}";
-/// `nf-fa-clock_o`: a tool call with no result recorded.
-pub const CALL_PENDING: &str = "\u{f017}";
 /// `nf-fa-chevron_right`: something folded that a click unfolds.
 pub const FOLDED: &str = "\u{f054}";
 /// `nf-fa-chevron_down`: something unfolded.
@@ -79,24 +61,7 @@ mod tests {
                 ('\u{e000}'..='\u{f8ff}').contains(&c) || ('\u{f0000}'..='\u{fffff}').contains(&c)
             })
         };
-        for icon in [
-            BRANCH,
-            AHEAD,
-            BEHIND,
-            FOLDER,
-            THREADS,
-            SELECTED,
-            OPEN,
-            HANDLED,
-            RESOLVED,
-            OUTDATED,
-            AGENT,
-            CALL_DONE,
-            CALL_FAILED,
-            CALL_PENDING,
-            FOLDED,
-            UNFOLDED,
-        ] {
+        for icon in [BRANCH, AHEAD, BEHIND, FOLDER, SELECTED, FOLDED, UNFOLDED] {
             assert!(private(icon), "{icon:?}");
         }
         for name in ["a.rs", "b.py", "x.unknown", "Makefile", "c.toml", "d.md"] {

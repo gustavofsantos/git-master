@@ -5,10 +5,7 @@
 
 use std::collections::HashSet;
 
-use gm_schema::{
-    BranchEntry, CommandKind, CommitFile, OperationId, RangeMode, RevisionRange, StackSnapshot,
-    StackState,
-};
+use gm_schema::{BranchEntry, CommandKind, CommitFile, OperationId, RangeMode, RevisionRange};
 
 use crate::fuzzy::fuzzy_match;
 
@@ -525,45 +522,24 @@ pub fn base_label(base: Option<&str>, shown_from: Option<&str>) -> String {
     base.or(shown_from).unwrap_or("default branch").to_owned()
 }
 
-/// The stack parent of the checked-out branch, for the Base picker (D231 (2)). A
-/// parent that is gone is no branch to compare with, so it is not offered.
-#[must_use]
-pub fn stack_parent(snapshot: Option<&StackSnapshot>, head: Option<&str>) -> Option<String> {
-    let branch = snapshot?.branch(head?)?;
-    if branch.state == StackState::ParentGone {
-        return None;
-    }
-    branch.parent.clone()
-}
-
 /// One row of the Base picker: the default branch (`name` `None`), or a branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BaseRow {
     pub name: Option<String>,
-    /// The stack parent, marked **parent**.
-    pub parent: bool,
 }
 
 /// The rows of the Base picker: **Default branch** first, then `base_options`.
 #[must_use]
-pub fn base_rows(
-    branches: &[BranchEntry],
-    stack_parent: Option<&str>,
-    current: Option<&str>,
-) -> Vec<BaseRow> {
-    std::iter::once(BaseRow {
-        name: None,
-        parent: false,
-    })
-    .chain(
-        base_options(branches, stack_parent, current)
-            .into_iter()
-            .map(|option| BaseRow {
-                name: Some(option.name),
-                parent: option.parent,
-            }),
-    )
-    .collect()
+pub fn base_rows(branches: &[BranchEntry], current: Option<&str>) -> Vec<BaseRow> {
+    std::iter::once(BaseRow { name: None })
+        .chain(
+            base_options(branches, current)
+                .into_iter()
+                .map(|option| BaseRow {
+                    name: Some(option.name),
+                }),
+        )
+        .collect()
 }
 
 /// The rows a field's suggestion list shows at most (D231 (3)).
@@ -652,19 +628,12 @@ pub fn suggestions(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BaseOption {
     pub name: String,
-    /// The stack parent of the current branch, listed first.
-    pub parent: bool,
 }
 
-/// The bases the Base picker offers (D231 (2)): the stack parent first, marked
-/// `parent`, then the local branches and the remote ones. The current branch is
-/// never offered, and a name is listed once.
+/// The bases the Base picker offers (D231 (2)): the local branches, then the remote ones.
+/// The current branch is never offered, and a name is listed once.
 #[must_use]
-pub fn base_options(
-    branches: &[BranchEntry],
-    stack_parent: Option<&str>,
-    current: Option<&str>,
-) -> Vec<BaseOption> {
+pub fn base_options(branches: &[BranchEntry], current: Option<&str>) -> Vec<BaseOption> {
     let local = branches
         .iter()
         .filter(|branch| !branch.is_remote)
@@ -676,11 +645,10 @@ pub fn base_options(
 
     let mut seen: HashSet<&str> = current.into_iter().collect();
     let mut options = Vec::new();
-    for name in stack_parent.into_iter().chain(local).chain(remote) {
+    for name in local.chain(remote) {
         if seen.insert(name) {
             options.push(BaseOption {
                 name: name.to_owned(),
-                parent: stack_parent == Some(name),
             });
         }
     }
@@ -689,7 +657,7 @@ pub fn base_options(
 
 #[cfg(test)]
 mod tests {
-    use gm_schema::{Change, CommitFile, Stack, StackBranch};
+    use gm_schema::{Change, CommitFile};
 
     use super::*;
 
@@ -985,50 +953,15 @@ mod tests {
     }
 
     #[test]
-    fn the_base_picker_lists_the_stack_parent_first_and_skips_the_current_branch() {
-        let branches = [
-            branch("main", false),
-            branch("parent", false),
-            branch("feature", false),
-            branch("origin/main", true),
-        ];
-        let options = base_options(&branches, Some("parent"), Some("feature"));
-        let names: Vec<(&str, bool)> = options
-            .iter()
-            .map(|option| (option.name.as_str(), option.parent))
-            .collect();
-        assert_eq!(
-            names,
-            [("parent", true), ("main", false), ("origin/main", false)]
-        );
-    }
-
-    #[test]
-    fn the_base_picker_without_a_stack_has_no_parent_mark() {
+    fn the_base_picker_skips_the_current_branch() {
         let branches = [branch("main", false), branch("origin/main", true)];
-        let options = base_options(&branches, None, Some("main"));
+        let options = base_options(&branches, Some("main"));
         assert_eq!(
             options,
             [BaseOption {
                 name: "origin/main".into(),
-                parent: false
             }]
         );
-    }
-
-    fn stack_branch(name: &str, parent: Option<&str>, state: StackState) -> StackBranch {
-        StackBranch {
-            name: name.into(),
-            parent: parent.map(str::to_owned),
-            depth: 0,
-            state,
-            ahead: 0,
-            behind: 0,
-            restack: 0,
-            commits: Vec::new(),
-            base: None,
-            parent_tip: None,
-        }
     }
 
     #[test]
@@ -1118,28 +1051,6 @@ mod tests {
     }
 
     #[test]
-    fn the_stack_parent_is_offered_unless_it_is_gone() {
-        let snapshot = StackSnapshot {
-            stacks: vec![Stack {
-                branches: vec![
-                    stack_branch("parent", None, StackState::Root),
-                    stack_branch("feature", Some("parent"), StackState::Current),
-                    stack_branch("orphan", Some("deleted"), StackState::ParentGone),
-                ],
-            }],
-            looped: Vec::new(),
-        };
-        assert_eq!(
-            stack_parent(Some(&snapshot), Some("feature")),
-            Some("parent".into())
-        );
-        assert_eq!(stack_parent(Some(&snapshot), Some("parent")), None);
-        assert_eq!(stack_parent(Some(&snapshot), Some("orphan")), None);
-        assert_eq!(stack_parent(Some(&snapshot), None), None);
-        assert_eq!(stack_parent(None, Some("feature")), None);
-    }
-
-    #[test]
     fn a_field_lists_its_suggestions_while_it_has_focus() {
         let mut focus = FieldFocus::default();
         assert_eq!(focus.listed(), None);
@@ -1225,17 +1136,13 @@ mod tests {
     #[test]
     fn the_base_rows_start_with_the_default_branch() {
         let branches = [branch("main", false), branch("feature", false)];
-        let rows = base_rows(&branches, Some("main"), Some("feature"));
+        let rows = base_rows(&branches, Some("feature"));
         assert_eq!(
             rows,
             [
-                BaseRow {
-                    name: None,
-                    parent: false
-                },
+                BaseRow { name: None },
                 BaseRow {
                     name: Some("main".into()),
-                    parent: true
                 },
             ]
         );

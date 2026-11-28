@@ -3,51 +3,32 @@
 //! renders it and forwards keys to it.
 
 use gm_schema::{
-    CommitFile, CommitSummary, ConflictSite, DiffSide, Event, FileDiff, History, OperationId,
-    OperationState, RepoStatus, StatusEntry, WorktreeEntry,
+    CommitFile, CommitSummary, DiffSide, Event, FileDiff, History, OperationId, OperationState,
+    RepoStatus, StatusEntry, WorktreeEntry,
 };
 
 use crate::branch_delete::Deleting;
-use crate::branch_drag::BranchDrag;
 use crate::branches::Branches;
 use crate::changes::{Summary, summarize};
 use crate::code_page::CodePage;
-use crate::commit_threads::CommitThreads;
 use crate::compare::CompareState;
 use crate::conflict_resolver::ResolverState;
-use crate::contexts_model::ContextsModel;
 use crate::file_discard::Discarding;
-use crate::gate_wait::GateWait;
-use crate::health_page::HealthState;
-use crate::history_graph::{GraphLayout, StackMarks};
+use crate::history_graph::GraphLayout;
 use crate::history_scope::ScopeChoice;
 use crate::icon::Icon;
-use crate::label_curate::LabelWrites;
-use crate::labels_page::LabelsPage;
-use crate::local_review::LocalReview;
-use crate::memories::{MemoriesPage, MemoryPage};
 use crate::merged_branches::Merging;
 use crate::move_file::MoveFile;
 use crate::new_branch::BranchCreate;
 use crate::new_stash::StashCreate;
-use crate::provenance_view::ProvenancePanel;
 use crate::quick_open::QuickOpen;
 use crate::reflog::{DetachedCheckout, ReflogList};
 use crate::remote_op::{Outcome, RemoteOp};
-use crate::restack_dialog::{ResolutionStep, Restacking};
-use crate::review::{ReviewList, ReviewWrite};
-use crate::stacks::Stacks;
 use crate::stash_apply::Applying;
 use crate::stash_drop::Dropping;
 use crate::stashes::StashList;
 use crate::submodule::Submodules;
-use crate::suggestion::Suggestion;
 use crate::text_search::TextSearch;
-use crate::thread_curate::{LinkPicker, Outcome as ThreadOutcome, ThreadWork};
-use crate::threads::{HitPage, MarkdownCopy, ThreadsPage};
-use crate::transform_run::Transforms;
-use crate::workflow_run::Workflows;
-use crate::workflows_page::WorkflowsPage;
 use crate::workspace_branch::RepoBranches;
 use crate::workspace_clone::{CloneSuggestion, Cloning, Members};
 use crate::workspace_create::{Answer, Making, Planning};
@@ -57,7 +38,6 @@ use crate::worktree_create::Creating;
 use crate::worktree_prune::Pruning;
 use crate::worktree_remove::Removal;
 
-// Not `Eq`: the Workflows page holds a parsed definition, which is only `PartialEq`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     status: Option<RepoStatus>,
@@ -91,26 +71,8 @@ pub struct Model {
     switched: Option<Switched>,
     /// The branch picker's listing, filter and checkout in flight.
     pub branches: Branches,
-    /// The branch stacks the sidebar's By stack view draws, and the read in flight.
-    pub stacks: Stacks,
     /// The scope of the History list chosen for this window, and the one on screen.
     pub(crate) history_scope: ScopeChoice,
-    /// The branch dragged onto another to set its parent, while the drag runs.
-    pub(crate) branch_drag: BranchDrag,
-    /// The message a workflow offered for the commit box, until the person uses or drops it.
-    pub suggestion: Suggestion,
-    /// The `prepare-commit` sections of the Git config, for Convert Hooks to Workflows (`WF3e`).
-    pub hook_sections: Vec<String>,
-    /// The transform in flight (`WF3d`): the field it fills and the text it was sent with.
-    pub transforms: Transforms,
-    /// The gated operation that waits for its workflow gates now, if any (`WF3c`, D157).
-    pub gate_wait: GateWait,
-    /// The working-copy `ResolveConflict` the resolver sent last; its note shows the wait (`WF3c`).
-    pub conflict_sent: Option<OperationId>,
-    /// The manual workflows: what is listed and the runs the engine reported.
-    pub workflows: Workflows,
-    /// The Workflows page: the open file, its buffer, its runs and its saves.
-    pub workflows_page: WorkflowsPage,
     /// The worktrees of the open repository, main checkout first.
     pub worktrees: Vec<WorktreeEntry>,
     /// The fetch, pull or push with lease in flight, if any.
@@ -141,32 +103,10 @@ pub struct Model {
     pub reflog_checkout: DetachedCheckout,
     /// The submodules of the status: the state each read answered, and the reads in flight (D175).
     pub submodules: Submodules,
-    /// The Threads page: the list, the search, the selected thread and its entries (T5).
-    pub threads: ThreadsPage,
-    /// The Memories tab of the Threads page: its memories, filters and detail (D190).
-    pub memories: MemoriesPage,
-    /// The Manage Contexts dialog's contexts, the one selected and the writes in flight (D191).
-    pub contexts: ContextsModel,
-    /// The threads linked to the commit the history page shows (H3).
-    pub commit_threads: CommitThreads,
-    /// The Link to Thread picker's threads and choice, while its dialog is open (D143).
-    pub link_picker: LinkPicker,
-    /// The Labels page: the labels, the filter and the selected label's attachments (P4).
-    pub labels: LabelsPage,
-    /// The provenance panel of the Code page: the question, the read in flight and its answer (P4, D144).
-    pub provenance: ProvenancePanel,
-    /// The copy of a thread as Markdown in flight, and its outcome for the window (T6).
-    pub thread_copy: MarkdownCopy,
-    /// The write of a thread's curation in flight, and its outcome (T6).
-    pub thread_work: ThreadWork,
-    /// The write of a label in flight, and its outcome (P4).
-    pub label_writes: LabelWrites,
     /// Quick Open: its query, the search in flight and the last answer (N1).
     pub quick_open: QuickOpen,
     /// The Code page: the folder tree and the file viewer (N2).
     pub code: CodePage,
-    /// The code health of HEAD (D225): the report, the index progress and the heat lookups.
-    pub health: HealthState,
     /// The text search page: the query, the options and the last answer (N3).
     pub text_search: TextSearch,
     /// Folders the Code page needs listed next; the window asks the engine.
@@ -207,18 +147,6 @@ pub struct Model {
     pub stash_drop: Dropping,
     /// The delete-merged-branches dialog's listing, delete in flight and outcome.
     pub merging: Merging,
-    /// The restack dialog's plan, operation in flight, and the record Undo uses.
-    pub restacking: Restacking,
-    /// The review comments the engine listed, and the read in flight (B4c).
-    pub review: ReviewList,
-    /// The composer's comment write in flight, and its outcome (B4c).
-    pub review_write: ReviewWrite,
-    /// The Local review page: its filter, the selected comment and its texts (B4d).
-    pub local_review: LocalReview,
-    /// The Review page's continuous diff and its Viewed marks (UI redesign, slice 4).
-    pub(crate) review_files: crate::review_files::ReviewFiles,
-    /// The recent scorecards of the checked-out branch, for the Review page's table (S5, D219).
-    pub(crate) scorecards: crate::review_scorecards::ScorecardsList,
     /// The conflict resolver of the file read last: its panes, choices and staged note (C3b).
     pub conflict: Option<ResolverState>,
     /// The read that opened the resolver, until the view takes it and shows the page.
@@ -490,13 +418,6 @@ impl HistoryList {
         }
     }
 
-    /// Lays the graph out again with the stack `marks` of a new snapshot (D139).
-    pub fn remark(&mut self, marks: StackMarks) {
-        if let Self::Shown(listing) = self {
-            listing.graph.remark(marks, &listing.history.commits);
-        }
-    }
-
     /// Records the request for the next page.
     pub fn request_page(&mut self, id: OperationId) {
         if let Self::Shown(listing) = self {
@@ -513,8 +434,7 @@ impl HistoryList {
         if listing.top == Some(id) {
             listing.top = None;
             listing.loaded = true;
-            let marks = listing.graph.marks().clone();
-            listing.graph = GraphLayout::with_marks(marks, &history.commits);
+            listing.graph = GraphLayout::from_commits(&history.commits);
             listing.history = history;
         } else if listing.page == Some(id) {
             listing.page = None;
@@ -662,49 +582,18 @@ impl Model {
         }
     }
 
-    /// Whether the commit waits for its workflow gates (`WF3c`): the operation that waits is not one
-    /// that a dialog or the resolver shows.
-    #[must_use]
-    pub fn commit_waits_for_gates(&self) -> bool {
-        let Some(id) = self.gate_wait.current() else {
-            return false;
-        };
-        let shown_elsewhere = self.restacking.owns(id)
-            || self.restacking.awaits_resolution(id)
-            || self.branch_create.owns(id)
-            || self.conflict_sent == Some(id);
-        !shown_elsewhere
-    }
-
-    /// Whether the resolver's last `ResolveConflict` waits for its workflow gates (`WF3c`).
-    #[must_use]
-    pub fn conflict_waits_for_gates(&self) -> bool {
-        self.conflict_sent
-            .is_some_and(|id| self.gate_wait.waits(id))
-    }
-
     /// Folds one engine event into the state. Returns both diffs once the
     /// selected file's two loads have both finished (succeeded or failed).
     #[must_use]
     #[allow(clippy::too_many_lines)] // one arm per event; the create's arm adds one more
     pub fn apply(&mut self, event: Event) -> Option<Diffs> {
-        if self
-            .floor
-            .is_some_and(|floor| event_id(&event).is_some_and(|id| id < floor))
-        {
+        if self.floor.is_some_and(|floor| event_id(&event) < floor) {
             return None;
         }
         if let Event::OperationChanged { id, state, .. } = &event
             && state.is_terminal()
         {
             self.end_refresh(*id);
-            self.stacks.settled(*id);
-        }
-        // A gate of an operation, and the operation's moves on from it (`WF3c`).
-        match &event {
-            Event::GateStarted { id, workflow } => self.gate_wait.started(*id, workflow),
-            Event::OperationChanged { id, state, .. } => self.gate_wait.changed(*id, *state),
-            _ => {}
         }
         match event {
             Event::StatusLoaded { id, status } => {
@@ -858,42 +747,11 @@ impl Model {
                 self.stash_drop.settle(state, detail);
                 None
             }
-            // A thread write's outcome belongs to its dialog, or to the status bar (T6).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.thread_work.owns(id) => {
-                self.thread_work.settle(state, detail);
-                None
-            }
-            // A label write's outcome belongs to its dialog, or to the status bar (P4).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.label_writes.owns(id) => {
-                self.label_writes.settle(state, detail);
-                None
-            }
             // A detached checkout's outcome belongs to its message, not to the status bar (B3).
             Event::OperationChanged {
                 id, state, detail, ..
             } if self.reflog_checkout.owns(id) => {
                 self.reflog_checkout.settle(state, detail);
-                None
-            }
-            // A comment write's outcome belongs to the composer, not to the status bar (B4c).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.review_write.owns(id) => {
-                self.review_write.settle(state, detail);
-                None
-            }
-            // A failed comments read is the window's error, as any failed read is (B4c).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.review.owns(id) => {
-                self.review.ended(id, state, detail);
-                if let Some(message) = self.review.failure() {
-                    self.error = Some(message.to_owned());
-                }
                 None
             }
             // A failed list read belongs to the Stashes page, which shows it there.
@@ -910,74 +768,6 @@ impl Model {
                 self.reflog.ended(id, state, detail);
                 None
             }
-            // A failed read or write of the Memories tab is shown on the tab (D190).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.memories.owns(id) && state.is_terminal() => {
-                self.memories.ended(id, state, detail);
-                None
-            }
-            // A failed read or write of the Manage Contexts dialog is shown in it (D191).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.contexts.owns(id) && state.is_terminal() => {
-                self.contexts.ended(id, state, detail);
-                None
-            }
-            // A failed read of the Threads page is shown on the page (T5).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.threads.owns(id) => {
-                self.threads.ended(id, state, detail);
-                None
-            }
-            // A provenance read that failed shows its reason in the panel; any other end is quiet (P4).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.provenance.owns(id) && state.is_terminal() => {
-                self.provenance.ended(id, state, detail.as_deref());
-                None
-            }
-            // A commit's threads that could not be read are simply not shown (H3).
-            Event::OperationChanged { id, state, .. }
-                if self.commit_threads.owns(id) && state.is_terminal() =>
-            {
-                self.commit_threads.ended(id);
-                None
-            }
-            // The picker's threads that could not be read leave the picker with none to choose (D143).
-            Event::OperationChanged { id, state, .. }
-                if self.link_picker.owns(id) && state.is_terminal() =>
-            {
-                self.link_picker.ended(id);
-                None
-            }
-            // A label read that failed is shown on the Labels page; a cancelled one simply ends (P4).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.labels.owns(id) && state.is_terminal() => {
-                match detail {
-                    Some(message) if state == OperationState::Failed => {
-                        self.labels.failed(id, message);
-                    }
-                    _ => self.labels.ended(id),
-                }
-                None
-            }
-            // A copy of a thread as Markdown that failed says why, in the notice (T6).
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.thread_copy.owns(id)
-                && state.is_terminal()
-                && state != OperationState::Done =>
-            {
-                if matches!(state, OperationState::Failed | OperationState::Vetoed) {
-                    self.thread_copy.failed(id, detail);
-                } else {
-                    self.thread_copy.cancelled(id);
-                }
-                None
-            }
             Event::PrunableListed { id, candidates } if self.pruning.owns(id) => {
                 self.pruning.listed(candidates);
                 None
@@ -992,52 +782,6 @@ impl Model {
                 failures,
             } if self.merging.owns(id) => {
                 self.merging.reported(deleted.len(), failures);
-                None
-            }
-            Event::RestackPlanned { id, plan } if self.restacking.owns(id) => {
-                self.restacking.planned(plan);
-                None
-            }
-            // The restack conflict's worktree opened: the resolver takes it (D154).
-            Event::RestackResolutionStarted { id, resolution }
-                if self.restacking.owns_resolution(id, ResolutionStep::Start) =>
-            {
-                self.conflict = None;
-                self.restacking.resolution_started(resolution);
-                None
-            }
-            // Finish answers with the plan of the stack, now holding the resolved commit.
-            Event::RestackPlanned { id, plan }
-                if self.restacking.owns_resolution(id, ResolutionStep::Finish) =>
-            {
-                self.restacking.resolution_finished(plan);
-                None
-            }
-            Event::RestackResolutionCancelled { id }
-                if self.restacking.owns_resolution(id, ResolutionStep::Cancel) =>
-            {
-                self.restacking.resolution_cancelled();
-                None
-            }
-            // A refused or failed resolution command; Done is left to the result event.
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.restacking.awaits_resolution(id)
-                && state.is_terminal()
-                && state != OperationState::Done =>
-            {
-                self.restacking.settle_resolution(id, state, detail);
-                None
-            }
-            // An apply, an undo and the resume at open all report the record Undo uses.
-            Event::RestackFinished { record, .. } => {
-                self.restacking.recorded(record);
-                None
-            }
-            Event::OperationChanged {
-                id, state, detail, ..
-            } if self.restacking.owns(id) => {
-                self.restacking.settle(state, detail);
                 None
             }
             Event::OperationChanged {
@@ -1063,15 +807,6 @@ impl Model {
                     Some(Outcome::Failed(message)) => self.error = Some(message),
                     None => {}
                 }
-                None
-            }
-            // A read of the Review page's diff that failed leaves its file unread, quietly.
-            Event::OperationChanged { id, state, .. }
-                if state.is_terminal()
-                    && state != OperationState::Done
-                    && self.review_files.owns(id) =>
-            {
-                self.review_files.settled(id);
                 None
             }
             Event::OperationChanged {
@@ -1117,17 +852,11 @@ impl Model {
                     self.pending_open = None;
                 }
                 let message = detail.unwrap_or_else(|| "the operation failed".to_owned());
-                // A failed health read shows under the tree, not in the status bar: it is asked
-                // again on every refresh, as in a repository with no commit yet.
-                if !inline && !self.health.failed(id, message.clone()) {
+                if !inline {
                     self.error = Some(message);
                 }
                 self.loading = false;
                 self.settle(id, None, None)
-            }
-            Event::DiffLoaded { id, diff, .. } if self.review_files.owns(id) => {
-                self.review_files.loaded(id, diff);
-                None
             }
             Event::DiffLoaded { id, side, diff } => self.settle(id, Some(side), Some(diff)),
             Event::Committed { oid, .. } => {
@@ -1138,11 +867,6 @@ impl Model {
             }
             Event::BranchesLoaded { id, branches, .. } => {
                 let _ = self.branches.listed(id, branches);
-                None
-            }
-            Event::StacksLoaded { id, stacks } => {
-                self.history.remark(StackMarks::from_snapshot(&stacks));
-                self.stacks.loaded(id, stacks);
                 None
             }
             Event::WorktreesLoaded { worktrees, .. } => {
@@ -1224,10 +948,6 @@ impl Model {
             }
             Event::HistoryLoaded { id, history } => {
                 self.history.received(id, history);
-                // A list made before the first snapshot has no marks yet.
-                if let Some(snapshot) = self.stacks.snapshot() {
-                    self.history.remark(StackMarks::from_snapshot(snapshot));
-                }
                 None
             }
             Event::CommitDetailLoaded { id, detail } => {
@@ -1267,175 +987,8 @@ impl Model {
                 }
                 None
             }
-            // The label answers are kept by the Labels page; a change re-reads what it shows (P4).
-            Event::LabelsListed { id, labels } => {
-                self.labels.listed(id, labels);
-                None
-            }
-            Event::LabelRead { id, detail } => {
-                self.labels.detail_read(id, detail);
-                None
-            }
-            Event::LabelsChanged { .. } => {
-                // The reads the page needs after a change are sent by its view.
-                let _ = self.labels.changed();
-                None
-            }
-            Event::MemoriesListed {
-                id,
-                memories,
-                next_cursor,
-                contexts_read,
-                note,
-                proposed_total,
-                accepted_total,
-                accepted_characters,
-            } => {
-                self.memories.listed(
-                    id,
-                    MemoryPage {
-                        memories,
-                        next_cursor,
-                        contexts_read,
-                        note,
-                        proposed_total,
-                        accepted_total,
-                        accepted_characters,
-                    },
-                );
-                None
-            }
-            Event::MemoryRead {
-                id,
-                memory,
-                mark_history,
-            } => {
-                self.memories.read(id, memory, mark_history);
-                None
-            }
-            Event::MemoryChanged { id, memory, .. } => {
-                self.memories.changed(id, memory);
-                None
-            }
-            Event::ContextsListed {
-                id,
-                contexts,
-                repo_id,
-                clash,
-            } => {
-                // The memories' read and the dialog's read each take only their own answer.
-                self.contexts
-                    .listed(id, contexts.clone(), repo_id.clone(), clash);
-                if self.memories.contexts_listed(id, contexts) {
-                    self.memories.set_repo_id(repo_id);
-                }
-                None
-            }
-            Event::ContextsChanged {
-                id,
-                context,
-                deleted_memories,
-            } => {
-                self.contexts.changed(id, context, deleted_memories);
-                None
-            }
-            Event::ThreadsListed { id, threads, total } => {
-                if self.link_picker.owns(id) {
-                    self.link_picker.listed(id, threads);
-                } else if self.commit_threads.owns(id) {
-                    self.commit_threads.listed(id, threads);
-                } else {
-                    self.threads.listed(id, threads, total);
-                }
-                None
-            }
-            Event::ThreadSearchResults {
-                id,
-                hits,
-                next_cursor,
-                diagnosis,
-                ..
-            } => {
-                self.threads.searched(
-                    id,
-                    HitPage {
-                        hits,
-                        next_cursor,
-                        diagnosis,
-                    },
-                );
-                None
-            }
-            Event::ThreadRead { id, detail } => {
-                self.threads.read(id, *detail);
-                None
-            }
-            // The code health keeps the answers to its read in flight; the tree's dots read them (D225).
-            Event::HealthProgress { id, progress } => {
-                self.health.progress(id, progress);
-                None
-            }
-            Event::HealthLoaded { id, report } => {
-                self.health.loaded(id, report);
-                None
-            }
-            // The provenance panel keeps the answer to its read in flight; any other is dropped (P4).
-            Event::ThreadProvenance { id, provenance } => {
-                self.provenance.answered(id, provenance);
-                None
-            }
-            Event::ThreadEditRead { id, edit, state } => {
-                self.threads.edit_read(id, edit.id, state);
-                None
-            }
-            // The Markdown of a copy is kept for the window to put on the clipboard (T6).
-            Event::ThreadMarkdown { id, markdown, .. } => {
-                self.thread_copy.answered(id, markdown);
-                None
-            }
-            // The payload of an export or a scrub ends its write (T6). The view asks for the list again on a change.
-            Event::ThreadExported { id, path } => {
-                self.thread_work.payload(id, ThreadOutcome::Exported(path));
-                None
-            }
-            Event::ThreadsScrubbed { id, changed } => {
-                self.thread_work.payload(id, ThreadOutcome::Scrubbed(changed));
-                None
-            }
             Event::StashesListed { id, stashes } => {
                 self.list_stashes(id, stashes);
-                None
-            }
-            Event::RecentScorecardsListed { id, scorecards } => {
-                let _ = self.scorecards.listed(id, scorecards);
-                None
-            }
-            Event::ReviewCommentsListed { id, comments } => {
-                let _ = self.review.listed(id, comments);
-                if let Some(listed) = self.review.comments() {
-                    self.local_review.keep_listed(listed);
-                }
-                None
-            }
-            Event::ReviewSnapshotText {
-                id, comment, lines, ..
-            } => {
-                self.local_review.received_before(id, comment, lines);
-                None
-            }
-            Event::ReviewCurrentText {
-                id, comment, lines, ..
-            } => {
-                self.local_review.received_after(id, comment, lines);
-                None
-            }
-            Event::ReviewChange {
-                id,
-                comment,
-                change,
-                ..
-            } => {
-                self.local_review.received_change(id, comment, change);
                 None
             }
             // The conflict resolver's view is not built yet (D114, slice C3).
@@ -1485,13 +1038,6 @@ impl Model {
                 detail,
                 ..
             } => {
-                self.workflows.operation_changed(id);
-                self.workflows_page
-                    .operation_ended(id, state);
-                // A gate that vetoed the operation says why, where the operation's errors show (`WF3c`).
-                if let (OperationState::Vetoed, Some(text)) = (state, &detail) {
-                    self.error = Some(text.clone());
-                }
                 if matches!(
                     state,
                     OperationState::Done | OperationState::Vetoed | OperationState::Cancelled
@@ -1515,7 +1061,6 @@ impl Model {
                         .file_failed(id, detail.as_deref().unwrap_or("the file could not be read"));
                 }
                 if state == OperationState::Cancelled {
-                    self.health.cancelled(id);
                     self.commit.cancelled(id);
                     self.stash_commit.cancelled(id);
                     self.reflog_commit.cancelled(id);
@@ -1524,154 +1069,19 @@ impl Model {
                 }
                 None
             }
-            Event::HookSectionsListed { sections, .. } => {
-                self.hook_sections = sections;
-                None
-            }
-            Event::WorkflowsListed {
-                workflows,
-                ignored,
-                user_dir,
-                templates,
-                ..
-            } => {
-                self.workflows_page.listed(&workflows);
-                self.workflows.listed(workflows, ignored, user_dir, templates);
-                None
-            }
-            Event::WorkflowRunsListed { id, workflow, runs } => {
-                self.workflows_page.runs_listed(id, &workflow, runs);
-                None
-            }
-            Event::WorkflowRunLoaded { id, detail } => {
-                self.workflows_page.run_loaded(id, *detail);
-                None
-            }
-            Event::WorkflowDryRun { id, dry_run } => {
-                self.workflows_page.dry_run_answered(id, *dry_run);
-                None
-            }
-            Event::WorkflowChecked { id, diagnostics } => {
-                self.workflows_page.checked(id, diagnostics);
-                None
-            }
-            Event::WorkflowFileDeleted { path, .. } => {
-                self.workflows_page.deleted(&path);
-                None
-            }
-            Event::WorkflowOpenedInEditor { path, program, .. } => {
-                // The editor is another program: the status bar says it was started.
-                let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
-                let program = program.rsplit(['/', '\\']).next().unwrap_or(&program);
-                self.set_notice(format!("Opened {file} with {program}."));
-                self.notice_icon = Some(Icon::CheckCircle);
-                None
-            }
-            Event::WorkflowCreated { path, .. } | Event::WorkflowCopied { path, .. } => {
-                self.workflows.created(path);
-                None
-            }
-            Event::WorkflowReviewRequested {
-                name,
-                hash,
-                source,
-                inputs,
-                ..
-            } => {
-                self.workflows.review_requested(name, hash, source, inputs);
-                None
-            }
-            Event::WorkflowWantsReview {
-                workflow,
-                hash,
-                trigger,
-            } => {
-                self.workflows.wants_review(workflow, hash, trigger);
-                None
-            }
-            Event::WorkflowRequestDropped { workflow } => {
-                self.workflows.request_dropped(&workflow);
-                None
-            }
-            Event::WorkflowGateUnreviewed {
-                id,
-                workflow,
-                hash,
-            } => {
-                self.workflows.gate_unreviewed(id, workflow, hash);
-                None
-            }
-            Event::WorkflowRunChanged {
-                run,
-                workflow,
-                status,
-                state,
-            } => {
-                self.workflows.run_changed(run, workflow, status, state);
-                None
-            }
-            Event::WorkflowApprovalRequested {
-                run,
-                state,
-                summary,
-                plan,
-            } => {
-                self.workflows.approval_requested(run, state, summary, plan);
-                None
-            }
-            Event::WorkflowRestackConflict {
-                run,
-                workflow,
-                plan,
-            } => {
-                self.workflows.restack_conflicted(run, workflow, plan);
-                None
-            }
-            Event::WorkflowNotice { run, text } => {
-                self.workflows.notice(run, text);
-                None
-            }
-            Event::WorkflowRunFinished { run, end, reason } => {
-                self.workflows.finished(run, end, reason);
-                None
-            }
             // The failure reason arrives on the operation's own event; a cancel has no text.
             // An inspection nobody asked for is dropped; pruning's preview is shown by its
             // dialog (W6), not here yet.
-            // A plan nobody asked for in this window. The restack resolver is not shown yet (D154).
             // The app does not start Update Workspace yet (D269 (6)).
             | Event::WorkspaceUpdated { .. }
-            | Event::RestackPlanned { .. }
-            | Event::RestackResolutionStarted { .. }
-            | Event::RestackResolutionFinished { .. }
-            | Event::RestackResolutionCancelled { .. }
             | Event::WorktreeInspected { .. }
             | Event::PrunableListed { .. }
             | Event::MergedBranchesListed { .. }
             | Event::MergedBranchesDeleted { .. }
-            // A suggested message is the composer's to place; the window does that.
-            | Event::WorkflowMessageSuggested { .. }
-            // A transform's answer is the composer's or the dialog's to place (`WF3d`).
-            | Event::TransformFinished { .. }
-            // The view opens the conversion's dialog from the event (`WF3e`).
-            | Event::HooksConverted { .. }
-            // The wait is kept by `gate_wait` above; each surface reads it.
-            | Event::GateStarted { .. }
-            // The list is read again by the view on a change, so the status bar has nothing to say.
-            // The label and link answers are read by the Labels page (P4); the rows follow `ThreadsChanged`.
-            | Event::ThreadRelationChanged { .. }
-            | Event::ThreadsChanged
             // The removal's outcome is the settled operation's, which the dialog takes (D183).
             | Event::WorkspaceRemoved { .. }
             // The member dialogs read these from the view as they come (D256).
             | Event::WorkspaceMemberRemoved { .. }
-        // The delete preview is read by the Manage Contexts dialog from the view, which asks the
-        // delete's question from it; the model keeps no preview (D191).
-        | Event::ContextDeletePreview { .. }
-        // Scorecards are read by the agent's tools and the Review page from S5 on; the model keeps
-        // none yet (D219).
-        | Event::ScorecardPublished { .. }
-        | Event::ScorecardsListed { .. }
         // A branch intent is read by the window from S5 on; the model keeps none yet (D215).
         | Event::BranchDescriptionRead { .. }
         // Images are drawn by the terminal companion; the window does not ask (D268).
@@ -1680,46 +1090,26 @@ impl Model {
         // not ask (D236 (8), D247).
         | Event::ChangeStatsLoaded { .. }
         | Event::BlameLoaded { .. } => None,
-            // A suggestion for a hunk of the file the resolver shows; the card offers it (D168).
-            Event::HunkSuggested { .. } => {
-                if let Some(conflict) = self.conflict.as_mut() {
-                    conflict.on_event(&event);
-                }
-                None
-            }
             // The read opens the resolver; the staged note is the resolver's own.
             Event::ConflictRead { id, read } => {
-                // A read after a forget keeps the note that says so. A read while a restack
-                // conflict is open is of its resolution worktree (D154).
+                // A read after a forget keeps the note that says so.
                 let after_forget = self
                     .conflict
                     .as_ref()
                     .is_some_and(|conflict| conflict.needs_reread() && conflict.path() == read.path);
-                let site = if self.restacking.resolving().is_some() {
-                    ConflictSite::Restack
-                } else {
-                    ConflictSite::WorkingCopy
-                };
                 self.conflict = Some(
                     if after_forget {
                         ResolverState::reread_after_forget(&read)
                     } else {
                         ResolverState::new(&read)
-                    }
-                    .with_site(site)
-                    .with_read(id),
+                    },
                 );
                 self.conflict_opened = Some(id);
                 None
             }
-            // A file applied in a restack conflict is marked in the restack's list (D154).
-            Event::ConflictResolved { ref path, .. } => {
-                let in_restack = self
-                    .conflict
-                    .as_mut()
-                    .is_some_and(|conflict| conflict.on_event(&event) && conflict.site() == ConflictSite::Restack);
-                if in_restack {
-                    self.restacking.mark_resolved(path);
+            Event::ConflictResolved { .. } => {
+                if let Some(conflict) = self.conflict.as_mut() {
+                    conflict.on_event(&event);
                 }
                 None
             }
@@ -1814,33 +1204,18 @@ impl Model {
         self.move_file = MoveFile::default();
         self.history = HistoryList::default();
         self.commit = CommitPane::Empty;
-        self.stacks.clear();
-        self.restacking = Restacking::default();
         self.history_scope.reset();
         self.stashes = StashList::default();
         self.stash_commit = CommitPane::Empty;
         self.stash_stack = OpenStack::default();
         self.compare.reset_for_new_repo();
         self.compare_stack = OpenStack::default();
-        self.review = ReviewList::default();
-        self.local_review = LocalReview::default();
-        self.review_files.clear();
-        self.scorecards.clear();
         self.reflog = ReflogList::default();
         self.reflog_commit = CommitPane::Empty;
         self.reflog_stack = OpenStack::default();
         self.submodules = Submodules::default();
-        self.threads = ThreadsPage::default();
-        self.memories = MemoriesPage::default();
-        self.contexts = ContextsModel::default();
-        self.commit_threads = CommitThreads::default();
-        self.link_picker = LinkPicker::default();
-        self.labels = LabelsPage::default();
-        self.provenance = ProvenancePanel::default();
-        self.thread_copy = MarkdownCopy::default();
         self.quick_open = QuickOpen::default();
         self.code.reset();
-        self.health.clear();
         self.text_search = TextSearch::default();
         self.wanted_listings.clear();
         self.files_indexed = false;
@@ -2075,25 +1450,17 @@ fn checkout_message(detail: Option<&str>) -> String {
         .to_owned()
 }
 
-/// The operation an event answers; `None` for an event of a workflow run, which
-/// belongs to the run, not to an operation.
+/// The operation an event answers.
 #[allow(clippy::too_many_lines)] // one arm per event
-fn event_id(event: &Event) -> Option<OperationId> {
+fn event_id(event: &Event) -> OperationId {
     match event {
         Event::StatusLoaded { id, .. }
         | Event::OperationChanged { id, .. }
-        | Event::GateStarted { id, .. }
         | Event::DiffLoaded { id, .. }
         | Event::ChangeStatsLoaded { id, .. }
         | Event::BlameLoaded { id, .. }
         | Event::Committed { id, .. }
         | Event::BranchesLoaded { id, .. }
-        | Event::StacksLoaded { id, .. }
-        | Event::RestackPlanned { id, .. }
-        | Event::RestackFinished { id, .. }
-        | Event::RestackResolutionStarted { id, .. }
-        | Event::RestackResolutionFinished { id, .. }
-        | Event::RestackResolutionCancelled { id }
         | Event::HistoryLoaded { id, .. }
         | Event::CommitDetailLoaded { id, .. }
         | Event::CommitStackLoaded { id, .. }
@@ -2129,69 +1496,18 @@ fn event_id(event: &Event) -> Option<OperationId> {
         | Event::WorkspaceUpdated { id, .. }
         | Event::MemberRemovalInspected { id, .. }
         | Event::WorkspaceMemberRemoved { id, .. }
-        | Event::HookSectionsListed { id, .. }
-        | Event::HooksConverted { id, .. }
-        | Event::WorkflowsListed { id, .. }
-        | Event::WorkflowCreated { id, .. }
-        | Event::WorkflowCopied { id, .. }
-        | Event::WorkflowReviewRequested { id, .. }
-        | Event::WorkflowRunsListed { id, .. }
-        | Event::WorkflowRunLoaded { id, .. }
-        | Event::WorkflowDryRun { id, .. }
-        | Event::WorkflowChecked { id, .. }
-        | Event::WorkflowOpenedInEditor { id, .. }
-        | Event::WorkflowFileDeleted { id, .. }
-        | Event::ReviewCommentsListed { id, .. }
-        | Event::ReviewSnapshotText { id, .. }
-        | Event::ReviewCurrentText { id, .. }
-        | Event::ReviewChange { id, .. }
-        | Event::ThreadsListed { id, .. }
-        | Event::ThreadSearchResults { id, .. }
-        | Event::ThreadRead { id, .. }
-        | Event::ThreadProvenance { id, .. }
-        | Event::HealthProgress { id, .. }
-        | Event::HealthLoaded { id, .. }
-        | Event::ThreadEditRead { id, .. }
-        | Event::ThreadMarkdown { id, .. }
-        | Event::ThreadExported { id, .. }
-        | Event::ThreadsScrubbed { id, .. }
-        | Event::LabelsListed { id, .. }
-        | Event::LabelRead { id, .. }
-        | Event::LabelsChanged { id, .. }
-        | Event::ThreadRelationChanged { id, .. }
-        | Event::MemoriesListed { id, .. }
-        | Event::MemoryRead { id, .. }
-        | Event::MemoryChanged { id, .. }
-        | Event::ContextsListed { id, .. }
-        | Event::ContextDeletePreview { id, .. }
-        | Event::ContextsChanged { id, .. }
         | Event::ConflictRead { id, .. }
         | Event::ConflictResolved { id, .. }
         | Event::RecordedResolutionForgotten { id, .. }
-        | Event::TransformFinished { id, .. }
-        | Event::WorkflowGateUnreviewed { id, .. }
-        | Event::ScorecardPublished { id, .. }
-        | Event::ScorecardsListed { id, .. }
-        | Event::RecentScorecardsListed { id, .. }
         | Event::BranchDescriptionRead { id, .. }
-        | Event::ImageRead { id, .. } => Some(*id),
-        Event::ThreadsChanged
-        | Event::WorkflowRunChanged { .. }
-        | Event::WorkflowMessageSuggested { .. }
-        | Event::WorkflowNotice { .. }
-        | Event::WorkflowApprovalRequested { .. }
-        | Event::WorkflowRestackConflict { .. }
-        | Event::WorkflowWantsReview { .. }
-        | Event::WorkflowRequestDropped { .. }
-        | Event::WorkflowRunFinished { .. }
-        | Event::HunkSuggested { .. } => None,
+        | Event::ImageRead { id, .. } => *id,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gm_schema::{Actor, BranchInfo, Change, HealthProgress, HealthReport};
+    use gm_schema::{Actor, BranchInfo, Change};
 
     fn entry(path: &str) -> StatusEntry {
         StatusEntry {
@@ -2282,54 +1598,6 @@ mod tests {
         let _ = model.apply(failed(2, Some("not supported")));
         assert_eq!(model.error.as_deref(), Some("not supported"));
         assert!(!model.loading);
-    }
-
-    #[test]
-    fn a_failed_health_read_shows_its_own_text_and_leaves_the_status_bar_alone() {
-        let mut model = Model::default();
-        model.health.requested(OperationId(12));
-        let _ = model.apply(failed(12, Some("fatal: bad object")));
-        assert_eq!(model.error, None);
-        assert_eq!(
-            model.health.status_text().as_deref(),
-            Some("Code health failed: fatal: bad object")
-        );
-    }
-
-    #[test]
-    fn health_answers_reach_the_state_only_for_the_read_in_flight() {
-        let mut model = Model::default();
-        model.health.requested(OperationId(13));
-        let _ = model.apply(Event::HealthProgress {
-            id: OperationId(14),
-            progress: HealthProgress {
-                indexed: 1,
-                total: 2,
-            },
-        });
-        let _ = model.apply(Event::HealthLoaded {
-            id: OperationId(14),
-            report: Box::new(HealthReport {
-                rev: "a1b2".to_owned(),
-                config_hash: "3fa9".to_owned(),
-                complete: true,
-                files: Vec::new(),
-                removed_churn: Vec::new(),
-            }),
-        });
-        assert!(model.health.pending());
-        assert_eq!(model.health.status_text(), None);
-        let _ = model.apply(Event::HealthProgress {
-            id: OperationId(13),
-            progress: HealthProgress {
-                indexed: 1,
-                total: 2,
-            },
-        });
-        assert_eq!(
-            model.health.status_text().as_deref(),
-            Some("Reading history: 1 of 2 commits")
-        );
     }
 
     #[test]
@@ -2714,75 +1982,6 @@ mod tests {
             worktrees: vec![entry("/a")],
         });
         assert_eq!(model.worktrees, vec![entry("/a")]);
-    }
-
-    #[test]
-    fn a_gate_makes_the_commit_wait_until_it_moves_on() {
-        let mut model = Model::default();
-        let _ = model.apply(Event::GateStarted {
-            id: OperationId(9),
-            workflow: "freeze".into(),
-        });
-        assert!(model.commit_waits_for_gates());
-        let _ = model.apply(Event::OperationChanged {
-            id: OperationId(9),
-            actor: Actor::Human,
-            state: OperationState::Executing,
-            detail: None,
-        });
-        assert!(!model.commit_waits_for_gates());
-    }
-
-    #[test]
-    fn a_gate_of_the_resolvers_note_is_not_the_commits_wait() {
-        let mut model = Model {
-            conflict_sent: Some(OperationId(9)),
-            ..Model::default()
-        };
-        let _ = model.apply(Event::GateStarted {
-            id: OperationId(9),
-            workflow: "resolve".into(),
-        });
-        assert!(!model.commit_waits_for_gates());
-        assert!(model.conflict_waits_for_gates());
-    }
-
-    #[test]
-    fn a_veto_of_an_operation_no_dialog_shows_is_the_status_error() {
-        let mut model = Model::default();
-        let _ = model.apply(Event::GateStarted {
-            id: OperationId(9),
-            workflow: "freeze".into(),
-        });
-        let _ = model.apply(Event::OperationChanged {
-            id: OperationId(9),
-            actor: Actor::Human,
-            state: OperationState::Vetoed,
-            detail: Some("freeze blocked the commit: Commits are frozen".into()),
-        });
-        assert_eq!(
-            model.error.as_deref(),
-            Some("freeze blocked the commit: Commits are frozen")
-        );
-        assert!(!model.commit_waits_for_gates());
-    }
-
-    #[test]
-    fn a_cancelled_gate_ends_the_wait_without_an_error() {
-        let mut model = Model::default();
-        let _ = model.apply(Event::GateStarted {
-            id: OperationId(9),
-            workflow: "hold".into(),
-        });
-        let _ = model.apply(Event::OperationChanged {
-            id: OperationId(9),
-            actor: Actor::Human,
-            state: OperationState::Cancelled,
-            detail: None,
-        });
-        assert!(!model.commit_waits_for_gates());
-        assert_eq!(model.gate_wait.cancel_target(), None);
-        assert_eq!(model.error, None);
     }
 
     #[test]
@@ -3557,137 +2756,6 @@ mod stash_tests {
         assert_eq!(model.reflog_commit, CommitPane::Empty);
         assert!(!model.reflog.has_selection());
     }
-
-    fn listed_comment(id: i64, text: &str) -> gm_schema::ReviewComment {
-        gm_schema::ReviewComment {
-            id,
-            path: "a.txt".into(),
-            body: "note".into(),
-            status: gm_schema::ReviewStatus::Open,
-            anchor: gm_schema::ReviewAnchor {
-                text: text.into(),
-                before: Vec::new(),
-                after: Vec::new(),
-                start_line: 2,
-                revision: None,
-            },
-            created_at: 0,
-            resolved_at: None,
-            replies: Vec::new(),
-            snapshot: Some("abc".into()),
-            after_snapshot: None,
-            author: None,
-            kind: None,
-            severity: None,
-            needs_answer: false,
-            suggested_fix: None,
-            label: None,
-            decorations: Vec::new(),
-            scorecard: None,
-            location: Some(gm_schema::ReviewLocation {
-                start_line: 2,
-                end_line: 2,
-            }),
-            outdated: false,
-            workspace: None,
-        }
-    }
-
-    #[test]
-    fn the_local_review_texts_are_kept_for_the_selection_and_a_listing_without_it_ends_it() {
-        use crate::local_review::Version;
-        let mut model = Model::default();
-        let _ = model.apply(Event::ReviewCommentsListed {
-            id: OperationId(1),
-            comments: vec![listed_comment(7, "b")],
-        });
-        let comment = model.review.comment(7).cloned().expect("listed");
-        assert!(model.local_review.select(&comment));
-        model.local_review.expect(OperationId(5), OperationId(6));
-
-        let _ = model.apply(Event::ReviewSnapshotText {
-            id: OperationId(4),
-            comment: 7,
-            path: "a.txt".into(),
-            lines: vec!["stale".into()],
-        });
-        assert_eq!(model.local_review.lines(Version::Before), None);
-        let _ = model.apply(Event::ReviewSnapshotText {
-            id: OperationId(5),
-            comment: 7,
-            path: "a.txt".into(),
-            lines: vec!["b".into()],
-        });
-        let _ = model.apply(Event::ReviewCurrentText {
-            id: OperationId(6),
-            comment: 7,
-            path: "a.txt".into(),
-            lines: vec!["B".into()],
-        });
-        assert_eq!(
-            model.local_review.lines(Version::Before),
-            Some(["b".to_owned()].as_slice())
-        );
-        assert_eq!(
-            model.local_review.lines(Version::After),
-            Some(["B".to_owned()].as_slice())
-        );
-
-        let _ = model.apply(Event::ReviewCommentsListed {
-            id: OperationId(9),
-            comments: vec![listed_comment(8, "other")],
-        });
-        assert_eq!(model.local_review.selected_id(), None);
-    }
-
-    #[test]
-    fn a_handled_comment_takes_both_texts_from_its_change_and_drops_a_late_one() {
-        use crate::local_review::{self, Version};
-        let mut handled = listed_comment(7, "b");
-        handled.status = gm_schema::ReviewStatus::Handled;
-        handled.after_snapshot = Some("def".into());
-        let mut model = Model::default();
-        let _ = model.apply(Event::ReviewCommentsListed {
-            id: OperationId(1),
-            comments: vec![handled],
-        });
-        let comment = model.review.comment(7).cloned().expect("listed");
-        assert!(local_review::reads_change(&comment));
-        assert!(model.local_review.select(&comment));
-        model.local_review.expect_change(OperationId(5));
-
-        let change = |before: &str, after: &str| {
-            Some(gm_schema::ReviewChange {
-                before: vec![before.into()],
-                after: vec![after.into()],
-                changed: before != after,
-                before_start_line: 1,
-                after_start_line: 1,
-            })
-        };
-        let _ = model.apply(Event::ReviewChange {
-            id: OperationId(4),
-            comment: 7,
-            path: "a.txt".into(),
-            change: change("stale", "stale"),
-        });
-        assert_eq!(model.local_review.lines(Version::Before), None);
-        assert_eq!(model.local_review.lines(Version::After), None);
-        let _ = model.apply(Event::ReviewChange {
-            id: OperationId(5),
-            comment: 7,
-            path: "a.txt".into(),
-            change: change("b", "B"),
-        });
-        assert_eq!(
-            model.local_review.lines(Version::Before),
-            Some(["b".to_owned()].as_slice())
-        );
-        assert_eq!(
-            model.local_review.lines(Version::After),
-            Some(["B".to_owned()].as_slice())
-        );
-    }
 }
 
 #[cfg(test)]
@@ -4013,244 +3081,6 @@ mod move_file_tests {
         assert_eq!(model.take_conflict_reread(), None);
         let conflict = model.conflict.as_ref().expect("the resolver is open");
         assert!(conflict.recorded_banner().is_some());
-    }
-}
-
-#[cfg(test)]
-mod thread_copy_tests {
-    use super::*;
-    use gm_schema::{Actor, OperationState, ThreadSummary};
-
-    fn changed(id: u64, state: OperationState, detail: Option<&str>) -> Event {
-        Event::OperationChanged {
-            id: OperationId(id),
-            actor: Actor::Human,
-            state,
-            detail: detail.map(str::to_owned),
-        }
-    }
-
-    fn summary(uid: &str) -> ThreadSummary {
-        ThreadSummary {
-            uid: uid.to_owned(),
-            harness: "claude-code".to_owned(),
-            harness_version: None,
-            session_id: "s".to_owned(),
-            worktree: "/repo".to_owned(),
-            branch: None,
-            model: None,
-            title: "T".to_owned(),
-            note: String::new(),
-            starred: false,
-            tags: Vec::new(),
-            started_at: 0,
-            last_event_at: 1,
-            ended_at: None,
-            entry_count: 0,
-            edit_count: 0,
-            redaction_count: 0,
-            workspace: None,
-        }
-    }
-
-    #[test]
-    fn a_copied_thread_is_kept_for_the_window_once_its_answer_comes() {
-        let mut model = Model::default();
-        model.thread_copy.sent(OperationId(4));
-        let _ = model.apply(Event::ThreadMarkdown {
-            id: OperationId(4),
-            uid: "u".to_owned(),
-            markdown: "# T\n".to_owned(),
-        });
-        // The success that follows the answer changes nothing.
-        let _ = model.apply(changed(4, OperationState::Done, None));
-        assert_eq!(model.thread_copy.take(), Some(Ok("# T\n".to_owned())));
-        assert_eq!(model.thread_copy.take(), None);
-    }
-
-    #[test]
-    fn a_failed_copy_keeps_the_engines_message_and_leaves_the_status_bar_alone() {
-        let mut model = Model::default();
-        model.thread_copy.sent(OperationId(5));
-        let _ = model.apply(changed(
-            5,
-            OperationState::Failed,
-            Some("invalid redaction pattern"),
-        ));
-        assert_eq!(model.error, None);
-        assert_eq!(
-            model.thread_copy.take(),
-            Some(Err("invalid redaction pattern".to_owned()))
-        );
-    }
-
-    #[test]
-    fn a_cancelled_copy_says_nothing() {
-        let mut model = Model::default();
-        model.thread_copy.sent(OperationId(6));
-        let _ = model.apply(changed(6, OperationState::Cancelled, None));
-        assert_eq!(model.thread_copy.take(), None);
-        assert_eq!(model.error, None);
-    }
-
-    #[test]
-    fn a_commit_threads_answer_goes_to_the_commit_panel_and_not_to_the_page() {
-        let mut model = Model::default();
-        model.commit_threads.request("abc", OperationId(7));
-        let _ = model.apply(Event::ThreadsListed {
-            id: OperationId(7),
-            threads: vec![summary("t1")],
-            total: 3,
-        });
-        assert_eq!(model.commit_threads.threads_of("abc").len(), 1);
-        assert_eq!(model.threads.total(), None, "the page's list is untouched");
-    }
-
-    #[test]
-    fn a_label_answer_goes_to_the_labels_page_and_a_failed_read_is_shown_there() {
-        let mut model = Model::default();
-        model.labels.request_list(OperationId(8));
-        let _ = model.apply(Event::LabelsListed {
-            id: OperationId(8),
-            labels: vec![gm_schema::threads::Label {
-                id: 1,
-                name: "flaky".to_owned(),
-                description: String::new(),
-                color: None,
-                origin: "human".to_owned(),
-                created_at: 0,
-                attachments: 0,
-            }],
-        });
-        assert_eq!(model.labels.labels().len(), 1);
-        model.labels.request_list(OperationId(9));
-        let _ = model.apply(changed(9, OperationState::Failed, Some("git died")));
-        assert_eq!(model.labels.failure(), Some("git died"));
-        assert_eq!(
-            model.error, None,
-            "the label read's failure is not a notice"
-        );
-    }
-
-    #[test]
-    fn a_provenance_answer_goes_to_the_panel_and_a_failed_read_is_shown_there() {
-        use crate::provenance_view::{NO_THREAD, Row};
-        let mut model = Model::default();
-        model.provenance.request("src/a.rs", 3, 5, OperationId(20));
-        let answer = gm_schema::threads::ProvenanceResult {
-            path: "src/a.rs".to_owned(),
-            from_line: 3,
-            to_line: 5,
-            commits: Vec::new(),
-            cuts: Vec::new(),
-        };
-        let _ = model.apply(Event::ThreadProvenance {
-            id: OperationId(19),
-            provenance: answer.clone(),
-        });
-        assert!(
-            model.provenance.is_pending(),
-            "an answer to another read is dropped"
-        );
-        let _ = model.apply(Event::ThreadProvenance {
-            id: OperationId(20),
-            provenance: answer,
-        });
-        assert_eq!(
-            model.provenance.rows(),
-            vec![Row::Note(NO_THREAD.to_owned())]
-        );
-        model.provenance.request("src/a.rs", 3, 5, OperationId(21));
-        let _ = model.apply(changed(21, OperationState::Failed, Some("git blame died")));
-        assert_eq!(
-            model.provenance.rows(),
-            vec![Row::Failure("git blame died".to_owned())]
-        );
-        assert_eq!(
-            model.error, None,
-            "the panel shows the failure, not the status bar"
-        );
-    }
-
-    #[test]
-    fn a_provenance_answer_that_follows_done_is_kept() {
-        use crate::provenance_view::{NO_THREAD, Row};
-        let mut model = Model::default();
-        model.provenance.request("src/a.rs", 3, 5, OperationId(30));
-        // The engine sends `Done` first and the answer after it.
-        let _ = model.apply(changed(30, OperationState::Done, None));
-        assert!(model.provenance.is_pending(), "the answer is still due");
-        let _ = model.apply(Event::ThreadProvenance {
-            id: OperationId(30),
-            provenance: gm_schema::threads::ProvenanceResult {
-                path: "src/a.rs".to_owned(),
-                from_line: 3,
-                to_line: 5,
-                commits: Vec::new(),
-                cuts: Vec::new(),
-            },
-        });
-        assert_eq!(
-            model.provenance.rows(),
-            vec![Row::Note(NO_THREAD.to_owned())]
-        );
-    }
-
-    #[test]
-    fn a_repository_change_closes_the_provenance_panel() {
-        let mut model = Model::default();
-        model.provenance.request("src/a.rs", 3, 5, OperationId(30));
-        model.reset_for_repo();
-        assert!(!model.provenance.is_open());
-    }
-
-    /// A restack plan that blocks `feat` on a conflict, for the workflow events.
-    fn blocked_plan() -> gm_schema::RestackPlan {
-        use gm_schema::{PlannedBranch, RestackBlock};
-        gm_schema::RestackPlan {
-            plan_id: "p".into(),
-            from: "main".into(),
-            branches: vec![PlannedBranch {
-                name: "feat".into(),
-                parent: "main".into(),
-                old_tip: "old".into(),
-                old_base: None,
-                onto: "onto".into(),
-                commits: Vec::new(),
-                new_tip: None,
-                block: Some(RestackBlock::Conflict {
-                    commit: "c".into(),
-                    onto: "onto".into(),
-                }),
-            }],
-            stopped: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_workflows_restack_conflict_and_its_approval_plan_reach_the_workflow_state() {
-        let mut model = Model::default();
-        let _ = model.apply(Event::WorkflowApprovalRequested {
-            run: 3,
-            state: "restack.apply".into(),
-            summary: "Allow ctx.restack.apply?".into(),
-            plan: Some(blocked_plan()),
-        });
-        assert_eq!(model.workflows.approval_plan(3), Some(&blocked_plan()));
-        let _ = model.apply(Event::WorkflowRestackConflict {
-            run: 3,
-            workflow: "restack-children-on-parent-move".into(),
-            plan: blocked_plan(),
-        });
-        let notice = model.workflows.restack_conflict.clone().expect("a notice");
-        assert_eq!(notice.run, 3);
-        assert_eq!(notice.branch(), Some("feat"));
-        let _ = model.apply(Event::WorkflowRunFinished {
-            run: 3,
-            end: gm_schema::WorkflowEnd::Done,
-            reason: None,
-        });
-        assert_eq!(model.workflows.restack_conflict, None, "the run ended");
     }
 }
 

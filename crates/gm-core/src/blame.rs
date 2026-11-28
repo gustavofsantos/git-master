@@ -111,6 +111,29 @@ pub fn is_uncommitted(commit: &str) -> bool {
     commit.bytes().all(|byte| byte == b'0')
 }
 
+/// A whole-file blame started by `LoadBlame` (D247). It runs on a thread of its own and stops
+/// like a search once `stop` is set; its answer is dropped by `id`.
+pub struct BlameJob {
+    pub id: gm_schema::OperationId,
+    pub read: crate::port::BlameRead,
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The lines blame gave for a `BlameJob`, or Git's message.
+pub struct BlameReport {
+    pub id: gm_schema::OperationId,
+    pub lines: Result<Vec<BlameLine>, String>,
+}
+
+impl BlameJob {
+    /// Runs the blame to its end or to the stop request.
+    #[must_use]
+    pub fn run(self) -> BlameReport {
+        let lines = (self.read)(&self.stop).map_err(|error| error.0);
+        BlameReport { id: self.id, lines }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,11 +1,11 @@
-//! The terminal companion, `gitmaster tui [PATH]` (D235): `GitMaster` in a terminal pane next
-//! to a coding agent. A third front end of the engine: it dispatches the same commands as the
+//! The terminal companion, `gitmaster tui [PATH]` (D235): `GitMaster` in a terminal pane. A
+//! second front end of the engine: it dispatches the same commands as the
 //! app, as the person, and reads the same store. It opens no window and starts no GPUI code.
 
-mod agent_screen;
 mod blame_screens;
 mod color;
 mod commands;
+mod composer;
 mod data;
 mod diff_screen;
 mod draw;
@@ -17,13 +17,10 @@ mod kitty;
 mod nav;
 mod palette;
 mod picker;
-mod review_screens;
-mod reviews;
 mod scrollbar;
 mod spinner;
 mod status;
 mod terminal;
-mod threads;
 mod tips;
 mod ui;
 
@@ -276,7 +273,6 @@ fn run(opened: Opened) -> io::Result<()> {
                     screen.terminal.clear()?;
                     app.redraw();
                 }
-                Request::Copy(text) => copy(&text)?,
                 Request::Graphics(text) => graphics(&text)?,
                 Request::Edit { path, line } => {
                     // The editor takes the terminal; the companion takes it back after.
@@ -375,38 +371,6 @@ fn cell_pixels() -> (u16, u16) {
         })
 }
 
-/// Puts `text` on the clipboard with OSC 52, which terminals and tmux pass on.
-fn copy(text: &str) -> io::Result<()> {
-    use std::io::Write;
-    let mut out = io::stdout();
-    write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()))?;
-    out.flush()
-}
-
-/// Standard base64, for OSC 52.
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for (at, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            if at <= chunk.len() {
-                out.push(char::from(
-                    TABLE[usize::try_from((n >> shift) & 63).unwrap_or(0)],
-                ));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod edit_tests {
     use std::collections::BTreeMap;
@@ -439,16 +403,6 @@ mod edit_tests {
     fn a_broken_opener_is_an_error_not_the_editor() {
         let openers = BTreeMap::from([("csv".to_owned(), "pln 'x".to_owned())]);
         assert!(edit_argv("/r/a.csv", 1, &openers, Some("nvim")).is_err());
-    }
-}
-
-#[cfg(test)]
-mod copy_tests {
-    #[test]
-    fn base64_matches_the_standard() {
-        assert_eq!(super::base64(b"@src/a.rs:4-8"), "QHNyYy9hLnJzOjQtOA==");
-        assert_eq!(super::base64(b"ab"), "YWI=");
-        assert_eq!(super::base64(b"abc"), "YWJj");
     }
 }
 
@@ -508,7 +462,7 @@ mod remote_real_git {
     }
 
     #[test]
-    fn finds_a_file_opens_it_at_the_line_and_comments_on_that_line() {
+    fn finds_a_file_and_opens_it_at_the_line() {
         let dir = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "-q", "-b", "main"]);
         git(dir.path(), &["config", "user.email", "test@example.com"]);
@@ -545,142 +499,6 @@ mod remote_real_git {
                 matches!(section.item, crate::status::Item::FileLine { index: 2, .. })
             })
         });
-
-        press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE, later());
-        press(&mut app, KeyCode::Char('c'), KeyModifiers::NONE, later());
-        app.on_paste("Name this better.");
-        press(
-            &mut app,
-            KeyCode::Char('s'),
-            KeyModifiers::CONTROL,
-            later() + Duration::from_secs(2),
-        );
-        pump(&mut app, &opened, |app| {
-            app.overlays.is_empty()
-                && app.repo.comments.iter().any(|comment| {
-                    comment.path == "src/parser.rs"
-                        && comment
-                            .location
-                            .is_some_and(|l| (l.start_line, l.end_line) == (3, 3))
-                })
-        });
-        // The thread is drawn under line 3, on the File screen.
-        let rows = app.view().tree.rows();
-        let line = rows
-            .iter()
-            .position(|row| {
-                matches!(
-                    row.section.item,
-                    crate::status::Item::FileLine { index: 2, .. }
-                )
-            })
-            .unwrap();
-        assert!(
-            matches!(
-                rows[line + 1].section.item,
-                crate::status::Item::Card { .. }
-            ),
-            "{:?}",
-            rows[line + 1].section.item
-        );
-    }
-
-    /// The row of the top screen showing line `new` (new side) or `old` (removed) of the
-    /// commit's `path`.
-    fn commit_row(app: &App, path: &str, new: Option<u32>, old: Option<u32>) -> usize {
-        use crate::data::Group;
-        let rows = app.view().tree.rows();
-        rows.iter()
-            .position(|row| match &row.section.item {
-                crate::status::Item::Line {
-                    group: Group::Commit,
-                    path: p,
-                    row,
-                } if p == path => crate::status::line_of(&app.repo, Group::Commit, p, *row)
-                    .is_some_and(|line| {
-                        line.new_no == new && (old.is_none() || line.old_no == old)
-                    }),
-                _ => false,
-            })
-            .unwrap_or_else(|| panic!("no row for {new:?}/{old:?}"))
-    }
-
-    /// D259: on a commit's diff, lines whose text repeats in the file now take a comment,
-    /// placed by their context, and removed lines alone take one on the commit's parent.
-    #[test]
-    fn comments_on_a_commit_s_lines_whose_text_repeats_and_on_its_removed_lines() {
-        let dir = tempfile::tempdir().unwrap();
-        git(dir.path(), &["init", "-q", "-b", "main"]);
-        git(dir.path(), &["config", "user.email", "test@example.com"]);
-        git(dir.path(), &["config", "user.name", "Test"]);
-        std::fs::write(dir.path().join("f.clj"), "(a)\n(old)\n(b)\n").unwrap();
-        git(dir.path(), &["add", "."]);
-        git(dir.path(), &["commit", "-q", "-m", "first"]);
-        let parent = git(dir.path(), &["rev-parse", "HEAD"]);
-        let text = "(a)\n(fact 1\n  )\n(b)\n(fact 2\n  )\n";
-        std::fs::write(dir.path().join("f.clj"), text).unwrap();
-        git(dir.path(), &["commit", "-q", "-am", "second"]);
-        let head = git(dir.path(), &["rev-parse", "HEAD"]);
-
-        let opened = super::open(dir.path()).unwrap();
-        let mut app = App::new(opened.status.clone());
-        let later = || Instant::now() + Duration::from_secs(2);
-        app.open_diff(crate::diff_screen::DiffKind::Commit(head.clone()));
-        pump(&mut app, &opened, |app| {
-            app.repo
-                .files
-                .get(&(crate::data::Group::Commit, "f.clj".to_owned()))
-                .is_some_and(|file| file.diff.is_some())
-        });
-        app.run("fold.open_all", later());
-
-        // Line 6, "  )": the same text is line 3 too.
-        let at = commit_row(&app, "f.clj", Some(6), None);
-        app.view_mut().tree.move_to(at);
-        press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE, later());
-        press(&mut app, KeyCode::Char('c'), KeyModifiers::NONE, later());
-        app.on_paste("Why a second fact?");
-        press(
-            &mut app,
-            KeyCode::Char('s'),
-            KeyModifiers::CONTROL,
-            later() + Duration::from_secs(2),
-        );
-        pump(&mut app, &opened, |app| {
-            app.overlays.is_empty() && !app.repo.comments.is_empty()
-        });
-        let comment = &app.repo.comments[0];
-        assert_eq!(comment.anchor.text, "  )");
-        assert_eq!(comment.anchor.revision.as_deref(), Some(head.as_str()));
-        assert_eq!(
-            comment.location.map(|l| (l.start_line, l.end_line)),
-            Some((6, 6))
-        );
-
-        // The removed "(old)" alone: on the parent, gone from the working tree.
-        let at = commit_row(&app, "f.clj", None, Some(2));
-        app.view_mut().tree.move_to(at);
-        press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE, later());
-        press(&mut app, KeyCode::Char('c'), KeyModifiers::NONE, later());
-        app.on_paste("Why was this removed?");
-        press(
-            &mut app,
-            KeyCode::Char('s'),
-            KeyModifiers::CONTROL,
-            later() + Duration::from_secs(2),
-        );
-        pump(&mut app, &opened, |app| {
-            app.overlays.is_empty() && app.repo.comments.len() == 2
-        });
-        let removed = app
-            .repo
-            .comments
-            .iter()
-            .find(|c| c.anchor.text == "(old)")
-            .expect("the comment on the removed line");
-        assert_eq!(removed.anchor.revision.as_deref(), Some(parent.as_str()));
-        assert_eq!(removed.anchor.start_line, 2);
-        assert!(removed.location.is_none());
     }
 
     #[test]

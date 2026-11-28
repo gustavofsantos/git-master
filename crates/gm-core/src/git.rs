@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use git2::{BranchType, ConfigLevel, ErrorCode, ObjectType, Oid, Repository};
+use git2::{BranchType, ErrorCode, ObjectType, Oid, Repository};
 use gm_schema::{
     BranchEntry, BranchInfo, Change, ChangeStats, CommitFile, ConflictFileRead, ConflictOperation,
-    DiffSide, FileDiff, Hunk, HunkId, LineCounts, MergedBranch, OWN_COMMITS_LIMIT, PruneCandidate,
-    RangeMode, RecordedResolution, ReflogEntry, RepoStatus, RevisionRange, StageTarget, StashEntry,
+    DiffSide, FileDiff, Hunk, HunkId, LineCounts, MergedBranch, PruneCandidate, RangeMode,
+    RecordedResolution, ReflogEntry, RepoStatus, RevisionRange, StageTarget, StashEntry,
     StatusEntry, SubmoduleDetail, WorktreeEntry, WorktreeMode,
 };
 
@@ -32,16 +32,12 @@ use crate::grep::{self, Collector, Flow, GrepRequest};
 use crate::history::{self as log_parse, Canceller, HistoryPage, HistoryStream};
 use crate::port::{
     BlameRead, CommitPresence, CommitSnapshot, DetailRead, FileListRead, GrepRead, HistoryRevs,
-    RangeRead, RemoteRun, Rewrite, ScriptRemote, StackRead, TagsRead,
+    RangeRead, RemoteRun, Rewrite, StackRead, TagsRead,
 };
-use crate::port::{
-    ConfigScope, ConfigValue, DiscardOutcome, FileMerge, RefMove, ReviewSide, TreeMerge,
-};
+use crate::port::{ConfigValue, DiscardOutcome, FileMerge, RefMove, TreeMerge};
 use crate::reflog;
 use crate::remote;
-use crate::restack::{ReplayKind, Replayed};
 use crate::revision_range;
-use crate::stack::{self, EdgeFacts, StackLink};
 use crate::stage_math;
 use crate::stash;
 use crate::worktree;
@@ -92,65 +88,6 @@ impl SubprocessGit {
         command.args(["worktree", "list", "--porcelain"]);
         let out = Self::run(command)?;
         worktree::parse(&out, false)
-    }
-
-    /// The commit's parents, author, dates and message, as a replay keeps them (D142).
-    fn replay_metadata(&self, root: &Path, commit: &str) -> Result<ReplayMetadata, GitError> {
-        // One read: parents, author, author date (raw keeps the offset) and message.
-        let mut command = self.git(root);
-        command.args([
-            "log",
-            "-1",
-            "--no-show-signature",
-            "--date=raw",
-            "--format=%P%x00%an%x00%ae%x00%ad%x00%cd%x00%B",
-            commit,
-        ]);
-        let out = Self::run(command)?;
-        let text = String::from_utf8_lossy(&out);
-        let mut fields = text.splitn(6, '\0');
-        let mut next = || fields.next().unwrap_or_default().to_owned();
-        let (parents, name, email, date, committed, message) =
-            (next(), next(), next(), next(), next(), next());
-        Ok(ReplayMetadata {
-            parents: parents.split_whitespace().map(str::to_owned).collect(),
-            name,
-            email,
-            date,
-            committed,
-            message,
-        })
-    }
-
-    /// Writes `tree` as a commit on `parent` with the metadata of `meta`: the author and both
-    /// dates are kept, the committer is the user's own identity (D142). Only an object is
-    /// written: no ref moves.
-    fn commit_replayed(
-        &self,
-        dir: &Path,
-        tree: &str,
-        parent: &str,
-        meta: &ReplayMetadata,
-    ) -> Result<String, GitError> {
-        let mut command = self.git(dir);
-        command
-            .args(["commit-tree", tree, "-p", parent])
-            .env("GIT_AUTHOR_NAME", &meta.name)
-            .env("GIT_AUTHOR_EMAIL", &meta.email)
-            .env("GIT_AUTHOR_DATE", &meta.date)
-            .env("GIT_COMMITTER_DATE", &meta.committed);
-        let output = Self::execute(&mut command, Some(meta.message.as_bytes()))
-            .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-        let new = Self::checked(output, &[0])?;
-        Ok(String::from_utf8_lossy(&new).trim().to_owned())
-    }
-
-    /// The worktree that resolves a restack conflict (D154), inside the common dir.
-    fn resolution_worktree(&self, root: &Path) -> Result<PathBuf, GitError> {
-        Ok(self
-            .common_dir(root)?
-            .join("gitmaster")
-            .join("restack-resolve"))
     }
 
     /// The paths that differ between `from` and `to`, or `None` when there are more than `limit`
@@ -484,89 +421,6 @@ impl SubprocessGit {
         })
     }
 
-    /// One remote command for a script run (`WF4a`). The run thread starts Git and polls it, so
-    /// `stop` can kill it while it waits on the network. The process is logged when it ends. Git
-    /// never prompts: a credential or host question fails the command with Git's text.
-    fn stoppable_remote(&self, root: &Path, args: &[&str]) -> ScriptRemote {
-        let mut command = self.git(root);
-        command
-            .args(args)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
-        let stopped = Arc::new(AtomicBool::new(false));
-        let stop = {
-            let slot = Arc::clone(&slot);
-            let stopped = Arc::clone(&stopped);
-            Box::new(move || {
-                stopped.store(true, Ordering::SeqCst);
-                if let Some(child) = slot.lock().unwrap().as_mut() {
-                    let _ = child.kill();
-                }
-            })
-        };
-        let log = self.log.clone();
-        let dir = root.to_path_buf();
-        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        let run = Box::new(move || {
-            let started = Instant::now();
-            let mut child = command
-                .spawn()
-                .map_err(|e| GitError(format!("cannot run git: {e}")))?;
-            let stdout = child.stdout.take();
-            let stderr = child.stderr.take();
-            let out = std::thread::spawn(move || read_pipe(stdout));
-            let err = std::thread::spawn(move || read_pipe(stderr));
-            *slot.lock().unwrap() = Some(child);
-            // A stop that came before the child was stored kills it now.
-            if stopped.load(Ordering::SeqCst)
-                && let Some(child) = slot.lock().unwrap().as_mut()
-            {
-                let _ = child.kill();
-            }
-            let status = loop {
-                let mut guard = slot.lock().unwrap();
-                let Some(child) = guard.as_mut() else {
-                    return Err(GitError("the git command was stopped".into()));
-                };
-                match child.try_wait() {
-                    Ok(Some(status)) => break status,
-                    Ok(None) => {}
-                    Err(e) => return Err(GitError(format!("cannot wait for git: {e}"))),
-                }
-                drop(guard);
-                std::thread::sleep(Duration::from_millis(5));
-            };
-            if stopped.load(Ordering::SeqCst) {
-                // The readers are not joined: a helper of Git may keep the pipes open.
-                return Err(GitError("cancelled".into()));
-            }
-            let stdout = out.join().unwrap_or_default();
-            let stderr = err.join().unwrap_or_default();
-            if let Some(log) = &log {
-                log.record(CommandRecord {
-                    source: Source::Git,
-                    program: "git".to_owned(),
-                    dir,
-                    args,
-                    code: status.code(),
-                    stdout_bytes: stdout.len(),
-                    stdout: bounded_text(stdout.as_bytes()),
-                    stderr: bounded_text(stderr.as_bytes()),
-                    took: started.elapsed(),
-                });
-            }
-            if status.success() {
-                Ok(())
-            } else {
-                Err(GitError(stderr.trim().to_owned()))
-            }
-        });
-        ScriptRemote { run, stop }
-    }
-
     /// One logged `git` write of `path` for `discard_file`. The path comes after
     /// `--` and the run is `--literal-pathspecs`, so a name such as `:(glob)*`
     /// is never read as a pattern.
@@ -697,8 +551,8 @@ impl SubprocessGit {
         if !root.join(".gitmodules").exists() {
             return Ok(());
         }
-        let members = crate::threads::members::checked_out(root);
-        let Some(member) = crate::threads::members::member_of(path, &members) else {
+        let members = crate::members::checked_out(root);
+        let Some(member) = crate::members::member_of(path, &members) else {
             return Ok(());
         };
         let mut remove = self.git(root);
@@ -1550,29 +1404,6 @@ impl GitPort for SubprocessGit {
         }
         self.discard_file(root, path, true)?;
         Ok(DiscardOutcome::Discarded)
-    }
-
-    fn set_review_ref(
-        &self,
-        root: &Path,
-        comment: i64,
-        side: ReviewSide,
-        oid: &str,
-    ) -> Result<(), GitError> {
-        let mut command = self.git(root);
-        command.args(["update-ref", &review_ref(comment, side), oid]);
-        self.logged(command, None).map(drop)
-    }
-
-    fn delete_review_ref(
-        &self,
-        root: &Path,
-        comment: i64,
-        side: ReviewSide,
-    ) -> Result<(), GitError> {
-        let mut command = self.git(root);
-        command.args(["update-ref", "-d", &review_ref(comment, side)]);
-        self.logged(command, None).map(drop)
     }
 
     fn diff_commits(
@@ -2576,76 +2407,6 @@ impl GitPort for SubprocessGit {
         self.logged(command, None).map(drop)
     }
 
-    fn stack_links(&self, root: &Path) -> Result<Vec<StackLink>, GitError> {
-        let repo = open(root)?;
-        let config = repo.config().map_err(|e| git_err(&e))?;
-        // Only the repository's own file holds stack links (D13).
-        let local = match config.open_level(ConfigLevel::Local) {
-            Ok(local) => local,
-            Err(e) if e.code() == ErrorCode::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(git_err(&e)),
-        };
-        let mut entries = Vec::new();
-        let mut iter = local
-            .entries(Some(r"^branch\..*\.stackparent(base)?$"))
-            .map_err(|e| git_err(&e))?;
-        while let Some(entry) = iter.next() {
-            let entry = entry.map_err(|e| git_err(&e))?;
-            if let (Ok(name), Ok(value)) = (entry.name(), entry.value()) {
-                entries.push((name.to_owned(), value.to_owned()));
-            }
-        }
-        Ok(stack::links_from_config(&entries))
-    }
-
-    fn stack_edge(
-        &self,
-        root: &Path,
-        branch: &str,
-        parent: &str,
-        base: Option<&str>,
-    ) -> Result<EdgeFacts, GitError> {
-        let repo = open(root)?;
-        let tip = local_tip(&repo, branch)?
-            .ok_or_else(|| GitError(format!("there is no local branch {branch}")))?;
-        let parent_tip = local_tip(&repo, parent)?
-            .ok_or_else(|| GitError(format!("there is no local branch {parent}")))?;
-        let (ahead, behind) = repo
-            .graph_ahead_behind(tip, parent_tip)
-            .map_err(|e| git_err(&e))?;
-        let merge_base = optional_merge_base(&repo, tip, parent_tip)?;
-        // A base that is not a commit of this repository any more is not in the branch.
-        let base = base
-            .and_then(|text| Oid::from_str(text).ok())
-            .filter(|oid| repo.find_commit(*oid).is_ok());
-        let own = match base {
-            Some(base) => commits_between(&repo, tip, base, OWN_COMMITS_LIMIT)?
-                .into_iter()
-                .map(|oid| oid.to_string())
-                .collect(),
-            None => Vec::new(),
-        };
-        let (base_in_branch, merge_base_past_base) = match base {
-            None => (false, false),
-            Some(base) => {
-                let in_branch = base == tip || descends(&repo, tip, base)?;
-                let past = match merge_base {
-                    Some(merge_base) if merge_base != base => descends(&repo, merge_base, base)?,
-                    _ => false,
-                };
-                (in_branch, past)
-            }
-        };
-        Ok(EdgeFacts {
-            parent_tip: parent_tip.to_string(),
-            ahead: u32::try_from(ahead).unwrap_or(u32::MAX),
-            behind: u32::try_from(behind).unwrap_or(u32::MAX),
-            base_in_branch,
-            merge_base_past_base,
-            own,
-        })
-    }
-
     fn branch_landed(
         &self,
         root: &Path,
@@ -2755,150 +2516,6 @@ impl GitPort for SubprocessGit {
         self.logged(command, None).map(drop)
     }
 
-    fn restack_replay(&self, root: &Path, onto: &str, commit: &str) -> Result<Replayed, GitError> {
-        require_commit_id(onto)?;
-        require_commit_id(commit)?;
-        let meta = self.replay_metadata(root, commit)?;
-        let subject = meta.message.lines().next().unwrap_or_default().to_owned();
-        let [parent] = meta.parents.as_slice() else {
-            return Ok(Replayed {
-                subject,
-                kind: ReplayKind::NotLinear,
-            });
-        };
-        let kind = match self.merge_trees(root, parent, onto, commit)? {
-            TreeMerge::Conflict { paths } => ReplayKind::Conflict { paths },
-            TreeMerge::Clean { tree } => {
-                let mut command = self.git(root);
-                command.args(["rev-parse", &format!("{onto}^{{tree}}")]);
-                let onto_tree = String::from_utf8_lossy(&Self::run(command)?)
-                    .trim()
-                    .to_owned();
-                if tree == onto_tree {
-                    ReplayKind::Dropped
-                } else {
-                    ReplayKind::Clean {
-                        new: self.commit_replayed(root, &tree, onto, &meta)?,
-                    }
-                }
-            }
-        };
-        Ok(Replayed { subject, kind })
-    }
-
-    fn restack_resolution_open(
-        &self,
-        root: &Path,
-        onto: &str,
-        commit: &str,
-    ) -> Result<PathBuf, GitError> {
-        require_commit_id(onto)?;
-        require_commit_id(commit)?;
-        let path = self.resolution_worktree(root)?;
-        // A worktree left by an earlier resolution is replaced, not reused.
-        self.restack_resolution_close(root)?;
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| GitError(format!("cannot create {}: {e}", parent.display())))?;
-        }
-        let mut command = self.git(root);
-        command
-            .args(["worktree", "add", "--detach", "--"])
-            .arg(&path)
-            .arg(onto);
-        self.logged(command, None)?;
-        // Exit 1 is a conflict, which is what this is for; the index keeps the stages.
-        let mut command = self.git(&path);
-        command.args([
-            "-c",
-            "rerere.enabled=true",
-            "cherry-pick",
-            "--no-commit",
-            commit,
-        ]);
-        let picked = self
-            .logged_output(command, None)
-            .and_then(|output| Self::checked(output, &[0, 1]).map(drop));
-        if let Err(error) = picked {
-            let _ = self.restack_resolution_close(root);
-            return Err(error);
-        }
-        Ok(path)
-    }
-
-    fn restack_resolution_unmerged(&self, worktree: &Path) -> Result<Vec<String>, GitError> {
-        let mut command = self.git(worktree);
-        command.args(["ls-files", "-u", "-z"]);
-        // Each record is `mode oid stage<TAB>path`; a path repeats once per stage.
-        let out = Self::run(command)?;
-        let mut paths: Vec<String> = out
-            .split(|byte| *byte == 0)
-            .filter_map(|record| {
-                String::from_utf8_lossy(record)
-                    .split_once('\t')
-                    .map(|(_, path)| path.to_owned())
-            })
-            .collect();
-        paths.sort();
-        paths.dedup();
-        Ok(paths)
-    }
-
-    fn restack_resolution_commit(
-        &self,
-        root: &Path,
-        worktree: &Path,
-        onto: &str,
-        commit: &str,
-    ) -> Result<String, GitError> {
-        require_commit_id(onto)?;
-        require_commit_id(commit)?;
-        let unmerged = self.restack_resolution_unmerged(worktree)?;
-        if !unmerged.is_empty() {
-            return Err(GitError(format!(
-                "resolve the conflicts first: {}",
-                unmerged.join(", ")
-            )));
-        }
-        let mut command = self.git(worktree);
-        command.arg("write-tree");
-        let tree = String::from_utf8_lossy(&Self::run(command)?)
-            .trim()
-            .to_owned();
-        let meta = self.replay_metadata(root, commit)?;
-        self.commit_replayed(worktree, &tree, onto, &meta)
-    }
-
-    fn restack_resolution_close(&self, root: &Path) -> Result<(), GitError> {
-        let path = self.resolution_worktree(root)?;
-        let wanted = canonical_for_missing(&path);
-        let registered = self
-            .all_worktrees(root)?
-            .iter()
-            .any(|entry| canonical_for_missing(Path::new(&entry.path)) == wanted);
-        if registered {
-            let mut command = self.git(root);
-            command
-                .args(["worktree", "remove", "--force", "--"])
-                .arg(&path);
-            let removed = self.logged(command, None).map(drop);
-            // A folder deleted by hand leaves nothing to remove; that is not a failure.
-            if removed.is_err() && path.exists() {
-                return removed;
-            }
-        }
-        if path.exists() {
-            std::fs::remove_dir_all(&path)
-                .map_err(|e| GitError(format!("cannot remove {}: {e}", path.display())))?;
-        }
-        if registered {
-            // Only this worktree's record: a blanket `git worktree prune` would also
-            // drop the records of other worktrees whose folders are missing.
-            forget_worktree_record(&self.common_dir(root)?, &path)?;
-        }
-        Ok(())
-    }
-
     fn set_ref(&self, root: &Path, name: &str, oid: &str) -> Result<(), GitError> {
         ref_under_refs(name)?;
         require_commit_id(oid)?;
@@ -2912,38 +2529,6 @@ impl GitPort for SubprocessGit {
         let mut command = self.git(root);
         command.args(["update-ref", "-d", name]);
         self.logged(command, None).map(drop)
-    }
-
-    fn write_stack_link(
-        &self,
-        root: &Path,
-        branch: &str,
-        link: Option<(&str, &str)>,
-    ) -> Result<(), GitError> {
-        if let Some(problem) = branch::name_problem(branch) {
-            return Err(GitError(problem.into()));
-        }
-        let parent_key = format!("branch.{branch}.{}", stack::PARENT_KEY);
-        let base_key = format!("branch.{branch}.{}", stack::BASE_KEY);
-        match link {
-            Some((parent, base)) => {
-                for (key, value) in [(&parent_key, parent), (&base_key, base)] {
-                    let mut command = self.git(root);
-                    command.args(["config", "--local", key.as_str(), value]);
-                    self.logged(command, None)?;
-                }
-            }
-            None => {
-                for key in [&parent_key, &base_key] {
-                    let mut command = self.git(root);
-                    command.args(["config", "--local", "--unset-all", key.as_str()]);
-                    // Exit 5 is git's answer for a key that is not set.
-                    let output = self.logged_output(command, None)?;
-                    Self::checked(output, &[0, 5])?;
-                }
-            }
-        }
-        Ok(())
     }
 
     fn changed_paths(
@@ -3137,54 +2722,6 @@ impl GitPort for SubprocessGit {
         Ok(self.remote_run(root, args))
     }
 
-    fn fetch_remote(&self, root: &Path, remote: &str) -> Result<ScriptRemote, GitError> {
-        Ok(self.stoppable_remote(root, &["fetch", remote, "--prune"]))
-    }
-
-    fn push_branch_with_lease(
-        &self,
-        root: &Path,
-        branch: &str,
-        remote: &str,
-    ) -> Result<ScriptRemote, GitError> {
-        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
-        Ok(self.stoppable_remote(
-            root,
-            &[
-                "push",
-                "--no-follow-tags",
-                "--force-with-lease",
-                remote,
-                &refspec,
-            ],
-        ))
-    }
-
-    fn prepare_commit_config(
-        &self,
-        root: &Path,
-        scope: ConfigScope,
-    ) -> Result<Vec<ConfigValue>, GitError> {
-        // `--includes` follows `includeIf` and `include`: for the user scope that is the point
-        // (D17). The sections are read for the convert action only (`WF3e`, D160).
-        let flag = match scope {
-            ConfigScope::Global => "--global",
-            ConfigScope::Local => "--local",
-        };
-        let mut command = self.git(root);
-        command.args([
-            "config",
-            flag,
-            "--includes",
-            "--null",
-            "--get-regexp",
-            PREPARE_COMMIT_KEYS,
-        ]);
-        // Exit 1 means no key matches.
-        let bytes = Self::run_allowing(command, &[0, 1])?;
-        Ok(parse_null_config(&bytes))
-    }
-
     fn staged_diff(&self, root: &Path) -> Result<String, GitError> {
         let mut command = self.git(root);
         command.args([
@@ -3206,36 +2743,6 @@ impl GitPort for SubprocessGit {
     /// working tree: edits already made in the file are not in it.
     fn read_conflict(&self, root: &Path, path: &str) -> Result<ConflictFileRead, GitError> {
         self.read_conflict_labelled(root, path, None)
-    }
-
-    /// The restack conflict is read as a rebase: the sides are the new parent `parent`
-    /// on `onto` and the commit being replayed (D154, D22).
-    fn read_restack_conflict(
-        &self,
-        worktree: &Path,
-        path: &str,
-        parent: &str,
-        onto: &str,
-        commit: &str,
-    ) -> Result<ConflictFileRead, GitError> {
-        require_commit_id(onto)?;
-        require_commit_id(commit)?;
-        let onto_side = SideCommit {
-            branch: Some(parent.to_owned()),
-            short: short_id(onto),
-            subject: self.subject(worktree, onto)?,
-        };
-        let facts = SideFacts {
-            operation: ConflictOperation::Rebase,
-            head: onto_side.clone(),
-            incoming: Some(SideCommit {
-                branch: None,
-                short: short_id(commit),
-                subject: self.subject(worktree, commit)?,
-            }),
-            onto: Some(onto_side),
-        };
-        self.read_conflict_labelled(worktree, path, Some(facts))
     }
 
     /// Refuses text that still holds conflict markers, then writes it into the
@@ -3856,9 +3363,6 @@ fn check_worktree_path(root: &Path, path: &str) -> Result<(), GitError> {
     Ok(())
 }
 
-/// Keys of every prepare-commit section, as a regular expression (`WF3e`, D160).
-const PREPARE_COMMIT_KEYS: &str = r"^gitmaster\.prepare-commit\.";
-
 /// `git config --null --get-regexp` output: each record is `key\nvalue`, or
 /// just `key` for a bare key.
 #[must_use]
@@ -3886,17 +3390,6 @@ pub fn parse_null_config(bytes: &[u8]) -> Vec<ConfigValue> {
 /// commands run with `LC_ALL=C`).
 const NOTHING_TO_STASH: &str = "No local changes to save";
 
-/// The revision of `stash@{index}`.
-/// The private ref that keeps the `side` snapshot of review comment `comment`
-/// alive (D97, D140).
-fn review_ref(comment: i64, side: ReviewSide) -> String {
-    let side = match side {
-        ReviewSide::Before => "before",
-        ReviewSide::After => "after",
-    };
-    format!("refs/gitmaster/review/{comment}/{side}")
-}
-
 /// The identity of snapshot commits: they are the engine's, not the user's work.
 const SNAPSHOT_NAME: &str = "GitMaster";
 const SNAPSHOT_EMAIL: &str = "gitmaster@localhost";
@@ -3923,13 +3416,6 @@ fn stash_failure(output: &Output) -> GitError {
 
 fn git_err(error: &git2::Error) -> GitError {
     GitError(error.message().to_owned())
-}
-
-fn parse_count(out: &[u8]) -> Result<u32, GitError> {
-    String::from_utf8_lossy(out)
-        .trim()
-        .parse()
-        .map_err(|_| GitError("unexpected rev-list output".into()))
 }
 
 fn branch_name(branch: &git2::Branch<'_>) -> Result<String, GitError> {
@@ -4420,72 +3906,9 @@ impl Drop for LogStream {
     }
 }
 
-/// A full or abbreviated id is hex; anything else never reaches git's arguments.
-/// What a replay keeps of a commit (D142): its parents, author, dates and message.
-struct ReplayMetadata {
-    parents: Vec<String>,
-    name: String,
-    email: String,
-    date: String,
-    committed: String,
-    message: String,
-}
-
 /// `path` canonicalized, or as given when it cannot be (a folder that is gone).
 fn canonical_or_as_is(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-/// Deletes the administrative record (`<common dir>/worktrees/<id>`) of the worktree
-/// whose folder is `path`, and no other. Git names a record's folder by an id and keeps the
-/// worktree's `.git` file path in its `gitdir` file, which is what is matched.
-fn forget_worktree_record(common: &Path, path: &Path) -> Result<(), GitError> {
-    let records = common.join("worktrees");
-    let entries = match std::fs::read_dir(&records) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(GitError(format!(
-                "cannot read {}: {error}",
-                records.display()
-            )));
-        }
-    };
-    let wanted = canonical_for_missing(&path.join(".git"));
-    for entry in entries {
-        let record = entry
-            .map_err(|e| GitError(format!("cannot read {}: {e}", records.display())))?
-            .path();
-        let Ok(gitdir) = std::fs::read_to_string(record.join("gitdir")) else {
-            continue;
-        };
-        let linked = PathBuf::from(gitdir.trim_end_matches(['\n', '\r']));
-        if canonical_for_missing(&linked) == wanted {
-            std::fs::remove_dir_all(&record)
-                .map_err(|e| GitError(format!("cannot remove {}: {e}", record.display())))?;
-        }
-    }
-    Ok(())
-}
-
-/// `path` canonicalized, or, when it is gone, its parent canonicalized with the last name
-/// joined back on, so a missing folder under a symlinked directory still compares equal.
-fn canonical_for_missing(path: &Path) -> PathBuf {
-    if let Ok(canonical) = std::fs::canonicalize(path) {
-        return canonical;
-    }
-    match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) => canonical_for_missing(parent).join(name),
-        _ => path.to_path_buf(),
-    }
-}
-
-/// A ref name under `refs/`, with no spaces or line breaks that would break `update-ref`.
-fn ref_under_refs(name: &str) -> Result<(), GitError> {
-    if !name.starts_with("refs/") || name.contains(['\n', '\0', ' ']) {
-        return Err(GitError(format!("{name} is not a ref under refs/")));
-    }
-    Ok(())
 }
 
 /// The config key of a branch's description (D215 (1)), after the branch name is checked.
@@ -4496,20 +3919,26 @@ fn description_key(branch: &str) -> Result<String, GitError> {
     Ok(format!("branch.{branch}.description"))
 }
 
+fn parse_count(out: &[u8]) -> Result<u32, GitError> {
+    String::from_utf8_lossy(out)
+        .trim()
+        .parse()
+        .map_err(|_| GitError("unexpected rev-list output".into()))
+}
+
+/// A ref name under `refs/`, with no spaces or line breaks that would break `update-ref`.
+fn ref_under_refs(name: &str) -> Result<(), GitError> {
+    if !name.starts_with("refs/") || name.contains(['\n', '\0', ' ']) {
+        return Err(GitError(format!("{name} is not a ref under refs/")));
+    }
+    Ok(())
+}
+
 fn require_commit_id(oid: &str) -> Result<(), GitError> {
     if oid.is_empty() || !oid.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(GitError(format!("not a commit id: {oid:?}")));
     }
     Ok(())
-}
-
-/// Everything a pipe of a child process holds, as text. Empty when there is no pipe.
-fn read_pipe<R: Read>(pipe: Option<R>) -> String {
-    let mut bytes = Vec::new();
-    if let Some(mut pipe) = pipe {
-        let _ = pipe.read_to_end(&mut bytes);
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 #[cfg(test)]

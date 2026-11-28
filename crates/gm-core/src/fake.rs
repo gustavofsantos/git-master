@@ -18,7 +18,6 @@ use crate::port::{
     BlameRead, CommitPresence, DetailRead, FileListRead, GrepRead, HistoryRevs, RangeRead, Rewrite,
     StackRead, TagsRead,
 };
-use crate::stack::{EdgeFacts, StackLink};
 use crate::{GitError, GitPort};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -56,11 +55,6 @@ pub struct FakeGit {
     reflog: Arc<Mutex<Result<Vec<ReflogEntry>, GitError>>>,
     submodule: Arc<Mutex<Result<SubmoduleDetail, GitError>>>,
     conflict: Arc<Mutex<Result<ConflictFileRead, GitError>>>,
-    /// The stack links of the config; `write_stack_link` changes them.
-    links: Arc<Mutex<Vec<StackLink>>>,
-    /// The graph facts of each stack edge, by child branch. A missing one reads
-    /// as a current edge whose parent tip is the recorded base.
-    edges: Arc<Mutex<HashMap<String, EdgeFacts>>>,
     /// The tip of each branch `branch_tip` and `branch_merge_base` know.
     tips: Arc<Mutex<HashMap<String, String>>>,
     /// The lines `blame_lines` answers with.
@@ -101,8 +95,6 @@ impl FakeGit {
             reflog: Arc::new(Mutex::new(Ok(Vec::new()))),
             submodule: Arc::new(Mutex::new(Err(GitError("no submodule set".into())))),
             conflict: Arc::new(Mutex::new(Err(GitError("no conflict is set".into())))),
-            links: Arc::new(Mutex::new(Vec::new())),
-            edges: Arc::new(Mutex::new(HashMap::new())),
             tips: Arc::new(Mutex::new(HashMap::new())),
             blame: Arc::new(Mutex::new(Ok(Vec::new()))),
             blob: Arc::new(Mutex::new(Ok(None))),
@@ -342,29 +334,6 @@ impl FakeGit {
     /// If another thread panicked while holding the created lock.
     pub fn created(&self) -> Vec<(String, WorktreeMode)> {
         self.created.lock().unwrap().clone()
-    }
-
-    /// # Panics
-    ///
-    /// If another thread panicked while holding the lock.
-    pub fn set_stack_links(&self, links: Vec<StackLink>) {
-        *self.links.lock().unwrap() = links;
-    }
-
-    /// The stack links as the last write left them.
-    ///
-    /// # Panics
-    ///
-    /// If another thread panicked while holding the lock.
-    pub fn stack_links_now(&self) -> Vec<StackLink> {
-        self.links.lock().unwrap().clone()
-    }
-
-    /// # Panics
-    ///
-    /// If another thread panicked while holding the lock.
-    pub fn set_stack_edge(&self, branch: &str, facts: EdgeFacts) {
-        self.edges.lock().unwrap().insert(branch.to_owned(), facts);
     }
 
     /// Sets the tip of `branch`; two branches with tips share the first one's tip
@@ -736,30 +705,6 @@ impl GitPort for FakeGit {
         })))
     }
 
-    fn stack_links(&self, _root: &Path) -> Result<Vec<StackLink>, GitError> {
-        Ok(self.links.lock().unwrap().clone())
-    }
-
-    fn stack_edge(
-        &self,
-        _root: &Path,
-        branch: &str,
-        _parent: &str,
-        base: Option<&str>,
-    ) -> Result<EdgeFacts, GitError> {
-        Ok(self
-            .edges
-            .lock()
-            .unwrap()
-            .get(branch)
-            .cloned()
-            .unwrap_or_else(|| EdgeFacts {
-                parent_tip: base.unwrap_or_default().to_owned(),
-                base_in_branch: true,
-                ..EdgeFacts::default()
-            }))
-    }
-
     fn branch_landed(
         &self,
         _root: &Path,
@@ -794,25 +739,6 @@ impl GitPort for FakeGit {
     ) -> Result<Option<String>, GitError> {
         let tips = self.tips.lock().unwrap();
         Ok(tips.get(two).and(tips.get(one)).cloned())
-    }
-
-    fn write_stack_link(
-        &self,
-        _root: &Path,
-        branch: &str,
-        link: Option<(&str, &str)>,
-    ) -> Result<(), GitError> {
-        self.writes.lock().unwrap().push("stack link");
-        let mut links = self.links.lock().unwrap();
-        links.retain(|existing| existing.branch != branch);
-        if let Some((parent, base)) = link {
-            links.push(StackLink {
-                branch: branch.to_owned(),
-                parent: parent.to_owned(),
-                base: Some(base.to_owned()),
-            });
-        }
-        Ok(())
     }
 }
 

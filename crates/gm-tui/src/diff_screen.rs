@@ -1,10 +1,8 @@
 //! The Diff and File screens (D241, M4). Diff shows the branch against its base (D237) or
-//! one commit, read-only, with the review threads under their lines as on Status. File
-//! shows a whole file of the working tree, colored, with the lines not yet committed marked
-//! and the review threads under their lines (D258).
+//! one commit, read-only, as on Status. File shows a whole file of the working tree, colored,
+//! with the lines not yet committed marked (D258).
 
 use gm_schema::{FileDiff, Hunk, LineKind};
-use gm_view::review::{self, Entry, Opened};
 
 use crate::data::{Group, Repo};
 use crate::nav::sections::Section;
@@ -36,7 +34,7 @@ impl DiffKind {
 }
 
 /// The Diff screen's sections: what it compares, then each file unfolded into its hunks.
-pub fn diff(repo: &Repo, kind: &DiffKind, opened: Opened<'_>, split: bool) -> Vec<Section<Item>> {
+pub fn diff(repo: &Repo, kind: &DiffKind, split: bool) -> Vec<Section<Item>> {
     let header = |label, text: String| Section::leaf(label, Item::Header { label, text });
     let note = |id: &str, text: &str| Section::leaf(id, Item::Note(text.to_owned()));
     let mut out = Vec::new();
@@ -90,9 +88,8 @@ pub fn diff(repo: &Repo, kind: &DiffKind, opened: Opened<'_>, split: bool) -> Ve
                 path: path.clone(),
                 letter,
                 counts,
-                threads: 0,
             },
-            file_children(repo, group, &path, file, opened, split),
+            file_children(repo, group, &path, file, split),
         ));
     }
     out
@@ -251,10 +248,9 @@ fn marks(repo: &Repo, path: &str, count: usize) -> Vec<Mark> {
     marks
 }
 
-/// The File screen's sections: every line of the file, none folded away, with the threads
-/// ending on a line as its children and the outdated ones above (D258 (8)). The path is on
-/// the mode line, so there is no header.
-pub fn file(repo: &Repo, path: &str, opened: Opened) -> Vec<Section<Item>> {
+/// The File screen's sections: every line of the file, none folded away (D258 (8)). The path
+/// is on the mode line, so there is no header.
+pub fn file(repo: &Repo, path: &str) -> Vec<Section<Item>> {
     let note = |text: &str| Section::leaf("note", Item::Note(text.to_owned()));
     let Some(file) = repo.file.as_ref().filter(|file| file.path == path) else {
         return vec![note("Reading the file…")];
@@ -269,35 +265,16 @@ pub fn file(repo: &Repo, path: &str, opened: Opened) -> Vec<Section<Item>> {
         return vec![note(text)];
     }
     let marks = marks(repo, path, file.lines.len());
-    let notes = review::file_notes(file.lines.len(), &repo.comments, path, opened);
-    let mut cards = 0usize;
-    // A file's notes hold cards and headings only; a diff row has no place here.
-    let mut section = |entry: Entry| {
-        cards += 1;
-        match entry {
-            Entry::Card { id, part } => Some(Section::leaf(
-                format!("card/{id}/{cards}"),
-                Item::Card { id, part },
-            )),
-            Entry::Heading(heading) => Some(Section::leaf(
-                format!("heading/{heading:?}"),
-                Item::Heading(heading),
-            )),
-            Entry::Diff(_) => None,
-        }
-    };
-    let mut out: Vec<Section<Item>> = notes.top.into_iter().filter_map(&mut section).collect();
-    for (index, &mark) in marks.iter().enumerate() {
-        let mut row = Section::leaf(
-            format!("line/{}", index + 1),
-            Item::FileLine { index, mark },
-        );
-        // The threads ending on a line are its children, so `Tab` folds them (D258 (7)).
-        if let Some(entries) = notes.after.get(&index) {
-            row.children = entries.iter().cloned().filter_map(&mut section).collect();
-        }
-        out.push(row);
-    }
+    let mut out: Vec<Section<Item>> = marks
+        .iter()
+        .enumerate()
+        .map(|(index, &mark)| {
+            Section::leaf(
+                format!("line/{}", index + 1),
+                Item::FileLine { index, mark },
+            )
+        })
+        .collect();
     if file.truncated {
         out.push(Section::leaf(
             "truncated",

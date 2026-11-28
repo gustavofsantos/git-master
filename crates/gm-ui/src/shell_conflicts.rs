@@ -6,14 +6,12 @@
 //! the engine, the way the other commands are sent.
 
 use gm_core::conflict::Resolution;
-use gm_schema::{Actor, CommandKind, ConflictSite};
+use gm_schema::{Actor, CommandKind};
 use gpui::{
-    ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, Stateful, div,
-    prelude::*, px,
+    Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, Stateful, div, prelude::*, px,
 };
 
-use crate::conflict_resolver::{HunkView, ResolverState, RestackConflicts, Side, SuggestionView};
-use crate::gate_wait;
+use crate::conflict_resolver::{HunkView, ResolverState, Side};
 use crate::theme;
 use crate::view::{Screen, StatusView};
 
@@ -74,24 +72,6 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Chooses the workflow's suggestion for the conflict `index` (D168).
-    pub(crate) fn choose_suggestion(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(conflict) = self.model.conflict.as_mut() {
-            conflict.select(index);
-            conflict.choose_suggestion(index);
-        }
-        self.sync_conflict_result(cx);
-        cx.notify();
-    }
-
-    /// Shows the whole of the long suggestion of the conflict `index`, or its preview again.
-    pub(crate) fn toggle_suggestion(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(conflict) = self.model.conflict.as_mut() {
-            conflict.toggle_suggestion(index);
-        }
-        cx.notify();
-    }
-
     /// Takes the choice back from the conflict `index`, so it shows its markers again.
     pub(crate) fn clear_conflict(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(conflict) = self.model.conflict.as_mut() {
@@ -135,49 +115,16 @@ impl StatusView {
         if let Some(conflict) = self.model.conflict.as_mut()
             && let Some((path, text, origins)) = conflict.apply()
         {
-            let site = conflict.site();
-            let id = self.engine.dispatch(
+            self.engine.dispatch(
                 Actor::Human,
                 CommandKind::ResolveConflict {
                     path,
                     text,
                     origins,
-                    site,
                 },
             );
-            self.model.conflict_sent = Some(id);
         }
         cx.notify();
-    }
-
-    /// Reads the conflicted file `path` of the open restack conflict, in its resolution
-    /// worktree (D154). The resolver shows it when the engine answers.
-    pub(crate) fn read_restack_file(&mut self, path: &str, cx: &mut Context<Self>) {
-        self.engine.dispatch(
-            Actor::Human,
-            CommandKind::ReadConflict {
-                path: path.to_owned(),
-                site: ConflictSite::Restack,
-            },
-        );
-        cx.notify();
-    }
-
-    /// Next file: reads the next conflicted file still to resolve after the open one.
-    pub(crate) fn next_restack_file(&mut self, cx: &mut Context<Self>) {
-        let next = self
-            .model
-            .conflict
-            .as_ref()
-            .zip(self.model.restacking.resolving())
-            .and_then(|(conflict, restack)| {
-                restack
-                    .next_unresolved_after(conflict.path())
-                    .map(str::to_owned)
-            });
-        if let Some(path) = next {
-            self.read_restack_file(&path, cx);
-        }
     }
 
     /// Review: loads the recorded resolution into the Result pane. The text stays
@@ -194,37 +141,28 @@ impl StatusView {
     /// engine has restored its markers, so the read shows them.
     pub(crate) fn reread_forgotten_conflict(&mut self) {
         if let Some(path) = self.model.take_conflict_reread() {
-            let site = self
-                .model
-                .conflict
-                .as_ref()
-                .map_or(ConflictSite::WorkingCopy, ResolverState::site);
             self.engine
-                .dispatch(Actor::Human, CommandKind::ReadConflict { path, site });
+                .dispatch(Actor::Human, CommandKind::ReadConflict { path });
         }
     }
 
     /// Forget: asks the engine to drop the recorded resolution. The file is read
     /// again when the engine confirms it.
     pub(crate) fn forget_recorded(&mut self, cx: &mut Context<Self>) {
-        let request = self.model.conflict.as_ref().and_then(|conflict| {
-            conflict
-                .forget_request()
-                .map(|path| (path, conflict.site()))
-        });
-        if let Some((path, site)) = request {
-            self.engine.dispatch(
-                Actor::Human,
-                CommandKind::ForgetRecordedResolution { path, site },
-            );
+        let request = self
+            .model
+            .conflict
+            .as_ref()
+            .and_then(ResolverState::forget_request);
+        if let Some(path) = request {
+            self.engine
+                .dispatch(Actor::Human, CommandKind::ForgetRecordedResolution { path });
         }
         cx.notify();
     }
 
-    /// The whole page: in a restack, its header with the files; then the header, the note,
-    /// then the three panes.
+    /// The whole page: the header, the note, then the three panes.
     pub(crate) fn conflicts_page(&self, cx: &Context<Self>) -> Div {
-        let restack = self.model.restacking.resolving();
         let page = div()
             .flex_1()
             .min_w(px(0.))
@@ -233,34 +171,26 @@ impl StatusView {
             .flex_col()
             .bg(theme::ground());
         let Some(conflict) = self.model.conflict.as_ref() else {
-            let message = restack.map_or(NO_CONFLICT_OPEN, RestackConflicts::empty_message);
-            return page
-                .children(restack.map(|restack| restack_header(restack, None, cx)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h(px(0.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(theme::muted())
-                        .child(message),
-                );
+            return page.child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(theme::muted())
+                    .child(NO_CONFLICT_OPEN),
+            );
         };
         let hunks = conflict.hunk_views();
         let selected = conflict.selected();
-        page.children(restack.map(|restack| restack_header(restack, Some(conflict.path()), cx)))
-            .child(Self::conflict_header(conflict, restack, cx))
+        page.child(Self::conflict_header(conflict, cx))
             .children(
                 conflict
                     .recorded_banner()
                     .map(|text| recorded_banner_row(text, cx)),
             )
-            .children(conflict_note(
-                conflict,
-                self.model.conflict_waits_for_gates(),
-                cx,
-            ))
+            .children(conflict_note(conflict))
             .child(
                 div()
                     .flex_1()
@@ -275,11 +205,7 @@ impl StatusView {
 
     /// The file, its operation and counter on the left; the base toggle, the
     /// steps, Back once staged and Apply on the right. Apply is never disabled.
-    fn conflict_header(
-        conflict: &ResolverState,
-        restack: Option<&RestackConflicts>,
-        cx: &Context<Self>,
-    ) -> Div {
+    fn conflict_header(conflict: &ResolverState, cx: &Context<Self>) -> Div {
         let base_label = if conflict.show_base() {
             "Hide base"
         } else {
@@ -349,7 +275,7 @@ impl StatusView {
                         cx,
                         |this, cx| this.step_conflict(true, cx),
                     ))
-                    .children(after_apply_button(conflict, restack, cx))
+                    .children(after_apply_button(conflict, cx))
                     .child(header_button("conflict-apply", "Apply", cx, |this, cx| {
                         this.apply_conflict(cx);
                     })),
@@ -392,166 +318,30 @@ impl StatusView {
     }
 }
 
-/// The button after a file is applied: Back to the working copy, or in a restack the next
-/// file still to resolve. Once every file is applied there is none, and Continue restack
-/// goes on from the restack header.
-fn after_apply_button(
-    conflict: &ResolverState,
-    restack: Option<&RestackConflicts>,
-    cx: &Context<StatusView>,
-) -> Option<Stateful<Div>> {
-    if !conflict.is_staged() {
-        return None;
-    }
-    match restack {
-        None => Some(header_button("conflict-back", "Back", cx, |this, cx| {
+/// The button after a file is applied: Back to the working copy.
+fn after_apply_button(conflict: &ResolverState, cx: &Context<StatusView>) -> Option<Stateful<Div>> {
+    conflict.is_staged().then(|| {
+        header_button("conflict-back", "Back", cx, |this, cx| {
             this.show_working_copy(cx);
-        })),
-        Some(restack) => (restack.unresolved() > 0).then(|| {
-            header_button("conflict-next-file", "Next file", cx, |this, cx| {
-                this.next_restack_file(cx);
-            })
-        }),
-    }
-}
-
-/// The restack header (D154): the branch being resolved, the commit being replayed and the new
-/// parent, the conflicted files (the open one is highlighted, an applied one says Resolved),
-/// Cancel and Continue restack, and the line that says why Continue did not run.
-fn restack_header(
-    restack: &RestackConflicts,
-    current: Option<&str>,
-    cx: &Context<StatusView>,
-) -> Div {
-    let files = restack.files().iter().enumerate().map(|(index, file)| {
-        let path = file.path.clone();
-        let open = current == Some(file.path.as_str());
-        div()
-            .id(("restack-file", index))
-            .flex_none()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .h(px(24.))
-            .rounded_sm()
-            .cursor_pointer()
-            .when(open, |row| row.bg(theme::selected_row()))
-            .child(
-                div()
-                    .font_family(theme::code_font())
-                    .text_xs()
-                    .text_color(theme::text())
-                    .child(file.path.clone()),
-            )
-            .children(file.resolved.then(|| {
-                div()
-                    .text_xs()
-                    .text_color(theme::added_fg())
-                    .child("Resolved")
-            }))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.read_restack_file(&path, cx);
-            }))
-    });
-    let title = div()
-        .flex()
-        .flex_col()
-        .min_w(px(0.))
-        .child(
-            div()
-                .font_weight(FontWeight::MEDIUM)
-                .font_family(theme::code_font())
-                .child(restack.resolution().conflicted.clone()),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(theme::muted())
-                .child(restack.header()),
-        );
-    let actions = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .flex_none()
-        .child(header_button(
-            "restack-cancel",
-            "Cancel",
-            cx,
-            StatusView::cancel_restack_resolution,
-        ))
-        .child(header_button(
-            "restack-continue",
-            "Continue restack",
-            cx,
-            StatusView::continue_restack_resolution,
-        ));
-    div()
-        .px_4()
-        .py_2()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .border_b_1()
-        .border_color(theme::hairline())
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(title)
-                .child(actions),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .flex_wrap()
-                .gap_1p5()
-                .children(files),
-        )
-        .children(restack.note().map(|note| {
-            div()
-                .text_sm()
-                .text_color(theme::warn_fg())
-                .child(note.to_owned())
-        }))
+        })
+    })
 }
 
 /// The line under the header: what the last Apply or choice said, or that the file
 /// was staged. Nothing when there is nothing to say.
-fn conflict_note(conflict: &ResolverState, waiting: bool, cx: &Context<StatusView>) -> Option<Div> {
-    let note = if waiting {
-        gate_wait::WAITING
-    } else {
-        conflict.applied_note()?
-    };
-    let colour = if !waiting && conflict.is_staged() {
+fn conflict_note(conflict: &ResolverState) -> Option<Div> {
+    let note = conflict.applied_note()?;
+    let colour = if conflict.is_staged() {
         theme::added_fg()
     } else {
         theme::warn_fg()
     };
-    let text = div().text_sm().text_color(colour).child(note.to_owned());
-    Some(if waiting {
+    Some(
         div()
             .px_4()
             .py_1p5()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(text)
-            .child(crate::shell_commit::gate_cancel_link(cx))
-    } else {
-        div().px_4().py_1p5().child(text)
-    })
+            .child(div().text_sm().text_color(colour).child(note.to_owned())),
+    )
 }
 
 /// One side's pane: its title and subtitle, then each conflict's text of that side.
@@ -634,12 +424,12 @@ fn hunk_card(
     cx: &Context<StatusView>,
 ) -> Stateful<Div> {
     let index = hunk.index;
-    let [left_id, right_id, both_id, clear_id, suggest_id, show_id] = side_ids(side);
+    let [left_id, right_id, both_id, clear_id] = side_ids(side);
     let lines = match side {
         Side::Left => hunk.left.as_str(),
         Side::Right => hunk.right.as_str(),
     };
-    // The buttons wrap under the heading when the card is narrow, so the suggestion's label is never cut.
+    // The buttons wrap under the heading when the card is narrow.
     let mut buttons = div()
         .flex()
         .flex_row()
@@ -665,14 +455,6 @@ fn hunk_card(
             cx,
             move |this, cx| this.choose_conflict(index, Resolution::Both, cx),
         ));
-    if let Some(suggestion) = &hunk.suggestion {
-        buttons = buttons.child(hunk_button(
-            (suggest_id, index),
-            suggestion.label.clone(),
-            cx,
-            move |this, cx| this.choose_suggestion(index, cx),
-        ));
-    }
     if hunk.resolved {
         buttons = buttons.child(hunk_button(
             (clear_id, index),
@@ -714,11 +496,6 @@ fn hunk_card(
                 )
                 .child(buttons),
         )
-        .children(
-            hunk.suggestion
-                .as_ref()
-                .map(|suggestion| suggestion_text(suggestion, (show_id, index), cx)),
-        )
         .children(hunk.base.as_deref().map(|base| {
             div()
                 .pb_1()
@@ -726,27 +503,6 @@ fn hunk_card(
                 .child(code_lines(base))
         }))
         .child(code_lines(lines))
-}
-
-/// The text a workflow suggested for a hunk, under the card's header, with Show or Hide when it is
-/// long (D168). The text is for reading: it is applied only by the Script suggestion option.
-fn suggestion_text(
-    suggestion: &SuggestionView,
-    toggle: (&'static str, usize),
-    cx: &Context<StatusView>,
-) -> Div {
-    let toggle_label = if suggestion.expanded { "Hide" } else { "Show" };
-    div()
-        .pb_1()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(code_lines(&suggestion.text))
-        .children(suggestion.long.then(|| {
-            hunk_button(toggle, toggle_label, cx, move |this, cx| {
-                this.toggle_suggestion(toggle.1, cx);
-            })
-        }))
 }
 
 /// The heading of a conflict's card: its number, its choice and who made it, for
@@ -799,23 +555,19 @@ fn recorded_banner_row(text: &'static str, cx: &Context<StatusView>) -> Div {
 
 /// The element ids of one side's buttons: Left, Right, Both, Clear, the Script suggestion and its
 /// Show toggle. Ids must be unique among the siblings, and the two panes hold the same conflict indexes.
-fn side_ids(side: Side) -> [&'static str; 6] {
+fn side_ids(side: Side) -> [&'static str; 4] {
     match side {
         Side::Left => [
             "conflict-left-pick-left",
             "conflict-left-pick-right",
             "conflict-left-pick-both",
             "conflict-left-clear",
-            "conflict-left-pick-suggestion",
-            "conflict-left-suggestion-show",
         ],
         Side::Right => [
             "conflict-right-pick-left",
             "conflict-right-pick-right",
             "conflict-right-pick-both",
             "conflict-right-clear",
-            "conflict-right-pick-suggestion",
-            "conflict-right-suggestion-show",
         ],
     }
 }

@@ -15,10 +15,6 @@ pub const COMMIT_DEFAULT: f32 = 77.;
 
 /// The Code file tree's width before the user drags it.
 pub const CODE_TREE_DEFAULT: f32 = 300.;
-/// The Workflows list's width before the user drags it.
-pub const WORKFLOW_LIST_DEFAULT: f32 = 260.;
-/// The Threads list's width before the user drags it.
-pub const THREAD_LIST_DEFAULT: f32 = 360.;
 
 /// The narrowest the main area is kept while the columns beside it are
 /// dragged wider. Below this the left column gives way first.

@@ -5,10 +5,7 @@
 //! while the engine cannot run one, it shows disabled with the reason as a
 //! hint. The pure parts (labels, the path shown, the targets) are tested here.
 
-use gm_schema::Feature;
-use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, Pixels, SharedString, Stateful, div, prelude::*, px,
-};
+use gpui::{Context, Div, MouseButton, MouseDownEvent, Pixels, SharedString, div, prelude::*, px};
 
 use crate::action_registry::{self, Action, ArgKind, Args};
 use crate::context_actions::{self, ContextActions};
@@ -61,44 +58,18 @@ impl StatusView {
 
     /// What is selected on the page on screen, with its context menu read from the registry.
     pub(crate) fn context_actions(&self) -> Option<ContextActions> {
-        if self.screen == Screen::Inbox {
-            return self.inbox_context_actions();
-        }
         let (kind, target) = self.selection_target()?;
         let subject = match &target {
             Target::Commit { oid, subject } => {
                 format!("{} {subject}", oid.get(..7).unwrap_or(oid))
             }
-            Target::Thread { title, .. } => title.clone(),
-            Target::Label { name, .. } => name.clone(),
             Target::Stash { index, .. } => crate::stashes::label(*index),
             Target::ReflogEntry { index, .. } => crate::reflog::label(*index),
-            Target::ReviewComment { place, .. } => place.clone(),
-            Target::File(path) | Target::CodeViewer { path, .. } => path.clone(),
+            Target::File(path) => path.clone(),
             _ => String::new(),
         };
         let items = self.menu_items(&target);
         Some(context_actions::for_items(kind, subject, &items))
-    }
-
-    /// The Inbox item selected, with its own actions ranked as a menu's are (slice 6).
-    fn inbox_context_actions(&self) -> Option<ContextActions> {
-        let item = self.inbox_selected_item()?;
-        let ctx = self.action_context("");
-        let ranked = item
-            .actions
-            .iter()
-            .filter(|(action, args)| action.enabled(args, &ctx).is_ok())
-            .filter(|(action, _)| !action.destructive() && !action.asks_first())
-            .take(context_actions::SHOWN)
-            .map(|(action, args)| (*action, args.clone(), action.spec().title))
-            .collect();
-        Some(ContextActions {
-            kind: "Item",
-            subject: item.what.clone(),
-            ranked,
-            all: item.actions,
-        })
     }
 
     /// The selection of the page on screen as a menu target, with the kind the top bar names.
@@ -136,54 +107,6 @@ impl StatusView {
                     },
                 )
             }),
-            Screen::Threads => self.model.threads.selected_summary().map(|thread| {
-                (
-                    "Thread",
-                    Target::Thread {
-                        uid: thread.uid.clone(),
-                        title: thread.title.clone(),
-                        starred: thread.starred,
-                    },
-                )
-            }),
-            Screen::Labels => self.model.labels.selected_label().map(|label| {
-                (
-                    "Label",
-                    Target::Label {
-                        id: label.id,
-                        name: label.name.clone(),
-                        attachments: label.attachments,
-                    },
-                )
-            }),
-            Screen::LocalReview => {
-                let id = self.model.local_review.selected_id()?;
-                let comment = self
-                    .model
-                    .review
-                    .comments()?
-                    .iter()
-                    .find(|comment| comment.id == id)?;
-                Some((
-                    "Comment",
-                    Target::ReviewComment {
-                        id,
-                        place: comment.path.clone(),
-                    },
-                ))
-            }
-            Screen::Code => {
-                let code = self.code_ctx();
-                code.file.map(|path| {
-                    (
-                        "File",
-                        Target::CodeViewer {
-                            path: path.to_owned(),
-                            lines: code.lines,
-                        },
-                    )
-                })
-            }
             _ => None,
         }
     }
@@ -274,20 +197,13 @@ impl StatusView {
         )
     }
 
-    /// The right zone: the sync button, its menu, and Restack while the stack of HEAD is behind.
+    /// The right zone: the sync button and its menu.
     pub(crate) fn toolbar(&self, cx: &Context<Self>) -> Div {
-        let head = self.head_name();
-        let behind = if self.features.is_enabled(Feature::Stacks) {
-            sync_state::stack_behind(self.model.stacks.snapshot(), head.as_deref())
-        } else {
-            0
-        };
         div()
             .flex()
             .flex_row()
             .items_center()
             .gap_1()
-            .children(sync_state::restack_label(behind).map(|label| self.restack_button(label, cx)))
             .child(self.sync_button(cx))
     }
 
@@ -376,45 +292,12 @@ impl StatusView {
             .child(main)
             .child(caret)
     }
-
-    fn restack_button(&self, label: String, cx: &Context<Self>) -> Stateful<Div> {
-        let head = self.head_name();
-        let args = toolbar_args(Action::Restack, head.as_deref());
-        let reason = Action::Restack
-            .enabled(&args, &self.action_context(""))
-            .err();
-        let button = div()
-            .id(Action::Restack.id())
-            .h(px(26.))
-            .px_2()
-            .flex()
-            .flex_row()
-            .items_center()
-            .rounded_sm()
-            .border_1()
-            .border_color(theme::hairline())
-            .text_color(theme::warn_fg())
-            .bg(theme::warn_bg())
-            .child(label);
-        let button = match reason {
-            None => button.cursor_pointer(),
-            Some(reason) => button.cursor_default().tooltip(window_chrome::hint(reason)),
-        };
-        button.on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                let head = this.head_name();
-                let args = toolbar_args(Action::Restack, head.as_deref());
-                this.run_action(Action::Restack, &args, window, cx);
-            }),
-        )
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::action_registry::{Context as RuleContext, MessageCtx, WorkflowCtx};
+    use crate::action_registry::Context as RuleContext;
 
     #[test]
     fn branch_actions_target_the_checked_out_branch() {
@@ -423,26 +306,20 @@ mod tests {
             Args::Branch("main".into())
         );
         assert_eq!(
-            toolbar_args(Action::Restack, None),
+            toolbar_args(Action::PushWithLease, None),
             Args::Branch(String::new())
         );
         assert_eq!(toolbar_args(Action::Fetch, Some("main")), Args::None);
     }
 
     #[test]
-    fn the_remote_buttons_are_enabled_on_a_branch_and_restack_needs_the_stacks() {
+    fn the_remote_buttons_are_enabled_on_a_branch() {
         let context = RuleContext {
             repo_open: true,
             selected_file: None,
-            selected_thread: None,
-            code: crate::action_registry::CodeCtx::default(),
             submodules: None,
-            selected_label: None,
-            selected_memory: None,
             features: gm_schema::FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             busy: None,
             worktrees: &[],
             workspaces: &[],
@@ -452,23 +329,13 @@ mod tests {
             message: "",
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: MessageCtx::default(),
-            workflows: WorkflowCtx::default(),
             remote_running: false,
             stashes: None,
-            review: crate::action_registry::ReviewCtx::default(),
         };
         for action in [Action::Fetch, Action::Pull, Action::PushWithLease] {
             let args = toolbar_args(action, Some("main"));
             assert_eq!(action.enabled(&args, &context), Ok(()), "{action:?}");
         }
-        let restack = toolbar_args(Action::Restack, Some("main"));
-        // Restack works on a branch of a stack, so it waits for the stacks.
-        assert_eq!(
-            Action::Restack.enabled(&restack, &context),
-            Err("The stacks are still being read.")
-        );
-        assert!(Action::Restack.available());
     }
 
     #[test]
@@ -476,15 +343,9 @@ mod tests {
         let context = RuleContext {
             repo_open: true,
             selected_file: None,
-            selected_thread: None,
-            code: crate::action_registry::CodeCtx::default(),
             submodules: None,
-            selected_label: None,
-            selected_memory: None,
             features: gm_schema::FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             busy: None,
             worktrees: &[],
             workspaces: &[],
@@ -493,12 +354,9 @@ mod tests {
             message: "",
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: MessageCtx::default(),
-            workflows: WorkflowCtx::default(),
             author_pictures: crate::action_registry::AuthorPictures::Hidden,
             remote_running: true,
             stashes: None,
-            review: crate::action_registry::ReviewCtx::default(),
         };
         for action in [Action::Fetch, Action::Pull, Action::PushWithLease] {
             let args = toolbar_args(action, Some("main"));

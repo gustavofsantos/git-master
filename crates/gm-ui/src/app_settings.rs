@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use gm_core::settings::{self, DiffLayout, Settings, Source};
-use gm_core::threads::config::ThreadsConfig;
 
 use crate::diff_rows::Layout;
 
@@ -26,8 +25,6 @@ pub struct AppSettings {
     /// Whether author pictures are looked up on Gravatar (D110). Off until chosen,
     /// because a lookup sends a hash of the author's email to a third party.
     pub author_pictures: bool,
-    /// Capture and redaction of threads (configuration.md).
-    pub threads: ThreadsConfig,
 }
 
 impl From<Settings> for AppSettings {
@@ -38,7 +35,6 @@ impl From<Settings> for AppSettings {
                 DiffLayout::Split => Layout::Split,
             },
             author_pictures: settings.author_pictures,
-            threads: settings.threads,
         }
     }
 }
@@ -57,7 +53,6 @@ impl From<&AppSettings> for Settings {
             images: gm_core::settings::TerminalImages::Auto,
             // Read by the terminal companion only; saving never writes the keys (D272).
             openers: std::collections::BTreeMap::new(),
-            threads: app.threads.clone(),
         }
     }
 }
@@ -139,8 +134,6 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use std::fs;
-
-    use gm_core::threads::config::{RedactConfig, UserPattern};
 
     use super::*;
 
@@ -227,23 +220,6 @@ mod tests {
         }
     }
 
-    fn threads_config() -> ThreadsConfig {
-        ThreadsConfig {
-            capture: false,
-            max_result_bytes: 2048,
-            redact: RedactConfig {
-                builtin: true,
-                disabled_builtins: vec!["jwt".into()],
-                patterns: vec![UserPattern {
-                    name: "acme-token".into(),
-                    regex: "acme_[a-z]+".into(),
-                    group: 0,
-                }],
-                paths: vec![".env".into(), "secrets/**".into()],
-            },
-        }
-    }
-
     #[test]
     fn the_defaults_are_unified_diffs_and_no_pictures() {
         let defaults = AppSettings::default();
@@ -255,7 +231,6 @@ mod tests {
     fn the_window_types_and_the_core_types_convert_both_ways() {
         let app = AppSettings {
             author_pictures: true,
-            threads: threads_config(),
             ..split()
         };
         assert_eq!(AppSettings::from(Settings::from(&app)), app);
@@ -273,7 +248,6 @@ mod tests {
         let store = scratch.store();
         let on = AppSettings {
             author_pictures: true,
-            threads: threads_config(),
             ..split()
         };
         store.save(&on, 1).unwrap();

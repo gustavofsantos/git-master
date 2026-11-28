@@ -19,7 +19,7 @@ DISPLAY_NUM=":97"
 RUN_ROOT="$HOME/.cache/gm-smoke/smoke-run"
 SMOKE_OUT="${SMOKE_OUT:-$HOME/.cache/gm-smoke/smoke-out}"
 THEMES=(light dark)
-SCENARIOS=(a-stage-lines b-stage-file c-commit d-refresh e-command-log f-open-project g-switch-branch h-welcome i-stage-chunk j-discard-chunk k-file-menu l-branch-menu m-command-palette x-convert-hooks r-title-bar s-worktrees t-create-worktree u-remove-worktree v-lock-prune-worktree h-history h-history-unborn h-history-refresh h-commit-detail h-commit-diff h-commit-diff-split h-commit-stack g-stage-split a-stage-lines-in-split i-stage-chunk-in-split j-discard-chunk-in-split w-script-editor n-code-health o-compare-tabs)
+SCENARIOS=(a-stage-lines b-stage-file c-commit d-refresh e-command-log f-open-project g-switch-branch h-welcome i-stage-chunk j-discard-chunk k-file-menu l-branch-menu m-command-palette r-title-bar s-worktrees t-create-worktree u-remove-worktree v-lock-prune-worktree h-history h-history-unborn h-history-refresh h-commit-detail h-commit-diff h-commit-diff-split h-commit-stack g-stage-split a-stage-lines-in-split i-stage-chunk-in-split j-discard-chunk-in-split o-compare-tabs)
 
 # --- Layout constants (screen coordinates; the window sits at +82+50) ---------
 # If the layout shifts, re-take a screenshot and update these. Check the rows
@@ -50,7 +50,7 @@ SIDEBAR_WORKTREES_X=120; SIDEBAR_WORKTREES_Y=459  # WORKTREES header, Worktrees 
 MENU_STAGE_X=470; MENU_STAGE_Y=163          # "Stage File" in the file row's menu, opened at NAME_X, ROW_MOD_Y
 MENU_CHECKOUT_X=190; MENU_CHECKOUT_Y=508    # "Checkout Branch" in the branch menu, opened at SIDEBAR_FEATURE_X/Y
 TITLE_BAR_H=44                              # the title bar: name row over the branch and path row
-TOOLBAR_Y=72; TOOLBAR_FETCH_X=1082; TOOLBAR_RESTACK_X=1322   # Fetch and Restack buttons, right of the title bar
+TOOLBAR_Y=72; TOOLBAR_FETCH_X=1082   # the Fetch button, right of the title bar
 SECTION_CROP="240x120+0+424"                 # the WORKTREES rows, Worktrees open alone: header y=409, rows from y=440 (window-relative)
 HISTORY_X=120; HISTORY_Y=175                 # "History" row under Repository in the sidebar
 WORKING_COPY_X=120; WORKING_COPY_Y=147       # "Working Copy" row, back from the history page
@@ -64,15 +64,6 @@ STACK_LIST_CROP="1040x520+322+222"           # the stacked diff's list, screen c
 WORK_LAYOUT_SPLIT_X=1320; WORK_LAYOUT_Y=120               # "Split" in the Working Copy diff header
 SPLIT_OLD_CHECK_X=809; SPLIT_NEW_CHECK_X=1120             # gutter checkboxes of the split cells (old, new), split view of the Working Copy
 MOD_ENTRY_Y=217                                           # src/ledger/mod.rs: the -/+ pair row (entry, ledger)
-WF_TAB_RUNS_X=694; WF_TAB_RUNS_Y=204        # the Runs tab of the Workflows page (Script tab is the default)
-WF_FIRST_RUN_X=800; WF_FIRST_RUN_Y=240      # the first row of the Runs list
-HEALTH_CODE_X=120; HEALTH_CODE_Y=227        # "Code" row in the sidebar (window y 177)
-HEALTH_TAB_X=466; HEALTH_TAB_Y=108          # "Health" tab of the Code page (window 384,58)
-HEALTH_ROW_X=420; HEALTH_ROW_Y=217          # first hotspot row, src/hot.rs (rows 24 px apart, window y 167)
-HEALTH_MAP_X=1013; HEALTH_MAP_Y=188         # "Map" with the details panel open (window 931,138)
-HEALTH_LIST_X=973; HEALTH_LIST_Y=188        # "List" with the details panel open (window 891,138)
-HEALTH_LIST_CROP="720x540+240+116"          # the hotspots list or map, window-relative, panel open
-HEALTH_DETAIL_CROP="320x660+960+116"        # the file details panel, window-relative, opens on a selection
 CMP_FILE_X=420; CMP_FILE_Y=397              # lib.rs in the Uncommitted file list
 CMP_TAB_Y=110; CMP_BRANCH_X=475; CMP_COMPARE_X=549   # the Changes tabs (Uncommitted at x 386)
 CMP_OPEN_X=1309; CMP_OPEN_Y=346             # Open File of src/lib.rs, third header of the Branch diff
@@ -577,90 +568,6 @@ scenario_history() {
   [ "$differing" -lt 2000 ] || fail "the Working Copy did not come back ($differing pixels differ)"
 }
 
-# --- 3w. A Lua workflow shown, edited outside the app and run from the Workflows page ---
-# smoke-hello.lua is written before the app starts. The app has no editor (D233): the Script
-# tab shows the file, follows an edit made by another program, and Open in Editor starts the
-# command of gitmaster.editor on it. Its trigger.key binds Ctrl+Alt+H, so the run goes through
-# the same review dialog as the palette. The script's text is checked on the screen only as
-# ink; the editor's start and the run's journal are checked with grep.
-write_script_fixture() {
-  mkdir -p "$1"
-  cat > "$1/smoke-hello.lua" <<'EOF'
-local M = {}
-
-M.meta = {
-  name = "smoke-hello",
-  description = "Say hello in the notification line",
-  trigger = { on = "manual", key = "secondary-alt-h" },
-}
-
-function M.execute(ctx, input)
-  ctx.notify("hello from smoke")
-end
-
-return M
-EOF
-}
-
-scenario_w_script_editor() {
-  local theme="$1" file differing ink
-  file="$RUN_DIR/xdg-config/gitmaster/workflows/smoke-hello.lua"
-  xdotool mousemove "$LIST_EMPTY_X" "$LIST_EMPTY_Y" click 1; sleep 1
-  shoot "$RUN_DIR/w-before-$theme.png"
-
-  # Ctrl+K, then "Show Workflows": the page opens on the first workflow, on its Script tab.
-  xdotool key ctrl+k; sleep 1
-  xdotool type --delay 20 -- "show workflows"; sleep 1
-  xdotool key Return; sleep 2
-  shoot "$SMOKE_OUT/w-script-editor-page-$theme.png"
-  differing="$(compare -metric AE "$RUN_DIR/w-before-$theme.png" "$SMOKE_OUT/w-script-editor-page-$theme.png" null: 2>&1 || true)"
-  read -r differing _ <<<"$differing"
-  [[ "$differing" =~ ^[0-9]+$ ]] || fail "could not compare screenshots: $differing"
-  [ "$differing" -gt 20000 ] || fail "the Workflows page did not open ($differing pixels changed)"
-  # The script's text is ink in the Script tab: a blank tab has none.
-  convert "$SMOKE_OUT/w-script-editor-page-$theme.png" -crop "900x260+340+200" +repage "$RUN_DIR/w-editor.png"
-  ink="$(convert "$RUN_DIR/w-editor.png" -colorspace gray -threshold 50% -negate -format '%[fx:mean]' info:)"
-  awk -v d="$ink" 'BEGIN { exit !(d > 0.0005) }' || fail "the Script tab shows no text (ink $ink)"
-
-  # Another program edits the file: nobody asks the app, and the tab shows the new lines.
-  printf -- '-- smoke edit\n-- a second line the tab must show\n' >> "$file"; sleep 3
-  shoot "$SMOKE_OUT/w-script-editor-edited-$theme.png"
-  differing="$(compare -metric AE "$SMOKE_OUT/w-script-editor-page-$theme.png" "$SMOKE_OUT/w-script-editor-edited-$theme.png" null: 2>&1 || true)"
-  read -r differing _ <<<"$differing"
-  [[ "$differing" =~ ^[0-9]+$ ]] || fail "could not compare screenshots: $differing"
-  [ "$differing" -gt 150 ] || fail "the Script tab did not follow the edit made outside the app ($differing pixels changed)"
-
-  # Ctrl+E starts the command of gitmaster.editor with the file as its last argument.
-  printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s"\n' "$RUN_DIR/smoke-editor-opened.txt" > "$RUN_DIR/smoke-editor.sh"
-  chmod +x "$RUN_DIR/smoke-editor.sh"
-  git -C "$RUN_DIR/repo" config gitmaster.editor "'$RUN_DIR/smoke-editor.sh' --smoke"
-  rm -f "$RUN_DIR/smoke-editor-opened.txt"
-  xdotool key ctrl+e; sleep 2
-  shoot "$SMOKE_OUT/w-script-editor-opened-$theme.png"
-  [ -f "$RUN_DIR/smoke-editor-opened.txt" ] || fail "Ctrl+E did not start the command of gitmaster.editor"
-  [ "$(sed -n 1p "$RUN_DIR/smoke-editor-opened.txt")" = "--smoke" ] || fail "the editor did not get its own argument first"
-  grep -qF 'smoke-hello.lua' "$RUN_DIR/smoke-editor-opened.txt" || fail "the editor did not get the workflow file"
-  git -C "$RUN_DIR/repo" config --unset gitmaster.editor
-  grep -qxF -- '-- smoke edit' "$file" || fail "opening the editor changed $file"
-
-  # The shortcut runs the version on disk. The first run of a version asks once: Enter confirms.
-  xdotool key ctrl+alt+h; sleep 1.5
-  shoot "$SMOKE_OUT/w-script-editor-review-$theme.png"
-  xdotool key Return; sleep 2
-  cat "$RUN_DIR/repo/.git/gitmaster/state.db"* 2>/dev/null | grep -aq 'hello from smoke' \
-    || fail "the run did not reach the journal in $RUN_DIR/repo/.git/gitmaster/state.db"
-  grep -qxF -- '-- smoke edit' "$file" || fail "running the workflow changed its file"
-
-  # The Runs tab lists the run; a click on its row shows its calls.
-  xdotool mousemove "$WF_TAB_RUNS_X" "$WF_TAB_RUNS_Y" click 1; sleep 1.5
-  xdotool mousemove "$WF_FIRST_RUN_X" "$WF_FIRST_RUN_Y" click 1; sleep 1.5
-  shoot "$SMOKE_OUT/w-script-editor-runs-$theme.png"
-  differing="$(compare -metric AE "$SMOKE_OUT/w-script-editor-edited-$theme.png" "$SMOKE_OUT/w-script-editor-runs-$theme.png" null: 2>&1 || true)"
-  read -r differing _ <<<"$differing"
-  [[ "$differing" =~ ^[0-9]+$ ]] || fail "could not compare screenshots: $differing"
-  [ "$differing" -gt 20000 ] || fail "the Runs tab did not replace the Script tab ($differing pixels changed)"
-}
-
 # --- 3i. Stage one hunk with its header button ---------------------------------
 scenario_i() {
   local repo="$RUN_DIR/repo" theme="$1" cached
@@ -836,20 +743,7 @@ run_from_palette() {
   xdotool key Return; sleep 1
 }
 
-# --- 3x. Convert Hooks to Workflows writes an unreviewed workflow and edits no config ---
-# The palette offers the action while a prepare-commit section is in the Git config. The file is
-# written into the user's workflows folder; the config is only read (WF3e, D160).
-scenario_x() {
-  local theme="$1" config="$RUN_DIR/gitconfig" file="$RUN_DIR/xdg-config/gitmaster/workflows/prepare-commit-llm.lua" before
-  before="$(cat "$config")"
-  run_from_palette "convert hooks to workflows"; sleep 1.5
-  shoot "$SMOKE_OUT/x-convert-hooks-$theme.png"
-  [ -f "$file" ] || fail "the conversion wrote no workflow to $file"
-  grep -qF 'transform.commit_message' "$file" || fail "the workflow does not run on transform.commit_message"
-  [ "$(cat "$config")" = "$before" ] || fail "the Git config changed: the conversion must not edit it"
-}
-
-# --- 3r. Title bar: Fetch and Restack are disabled; a click says why ----------
+# --- 3r. Title bar: Fetch is disabled; a click says why ------------------------
 scenario_r() {
   local theme="$1" differing
   shoot "$SMOKE_OUT/r-title-bar-$theme.png"
@@ -865,8 +759,6 @@ scenario_r() {
   [[ "$differing" =~ ^[0-9]+$ ]] || fail "could not compare screenshots: $differing"
   [ "$differing" -gt 300 ] || fail "Fetch did not show its reason in the status bar ($differing pixels changed)"
 
-  xdotool mousemove "$TOOLBAR_RESTACK_X" "$TOOLBAR_Y" click 1; sleep 1
-  shoot "$SMOKE_OUT/r-title-bar-clicked-$theme.png"
 }
 
 # --- 3s. Worktrees section: two worktrees, then one removed from the CLI -------
@@ -1089,9 +981,6 @@ run_scenario() {
       # A -/+ pair (entry becomes ledger) and a surplus + (audit) in mod.rs.
       printf 'pub mod total;\npub mod ledger;\npub mod audit;\n' > "$RUN_DIR/repo/src/ledger/mod.rs"
       ;;
-    x-convert-hooks)
-      printf '[gitmaster "prepare-commit.llm"]\n\tcommand = cat\n' > "$RUN_DIR/gitconfig"
-      ;;
   esac
   if [ "$base" = g-switch-branch ]; then prepare_branches "$RUN_DIR/repo"; fi
   if [ "$base" = s-worktrees ]; then git -C "$RUN_DIR/repo" worktree add -q -b feature/x "$RUN_DIR/repo-feature"; fi
@@ -1149,16 +1038,6 @@ run_scenario() {
     echo "PASS  $LABEL"
     return
   fi
-  if [ "$base" = n-code-health ]; then
-    make_health_repo "$RUN_DIR/health"
-    scenario_code_health "$theme"
-    echo "PASS  $LABEL"
-    return
-  fi
-  if [ "$base" = w-script-editor ]; then
-    # A Lua workflow in the user's folder, written before the app lists them. Its shortcut runs it.
-    write_script_fixture "$RUN_DIR/xdg-config/gitmaster/workflows"
-  fi
   if [ "$base" = h-welcome ]; then
     # Starts with no recent list at all; scenario_h makes its own launches.
     scenario_h "$theme"
@@ -1187,14 +1066,12 @@ run_scenario() {
     k-file-menu) scenario_k "$theme" ;;
     l-branch-menu) scenario_l "$theme" ;;
     m-command-palette) scenario_m "$theme" ;;
-    x-convert-hooks) scenario_x "$theme" ;;
     r-title-bar) scenario_r "$theme" ;;
     s-worktrees) scenario_s "$theme" ;;
     t-create-worktree) scenario_t "$theme" ;;
     u-remove-worktree) scenario_u "$theme" ;;
     v-lock-prune-worktree) scenario_v "$theme" ;;
     h-history) scenario_history "$theme" ;;
-    w-script-editor) scenario_w_script_editor "$theme" ;;
     o-compare-tabs)
       make_compare_repo "$RUN_DIR/compare"
       scenario_compare_tabs "$theme"
@@ -1641,44 +1518,6 @@ scenario_commit_diff_split() {
   stop_app
 }
 
-# --- 3n. Code health: the Health tab over thirty commits -----------------------
-# Thirty commits on consecutive days, ending yesterday, by two authors. src/hot.rs
-# changes in most of them, src/pair_a.rs and src/pair_b.rs change together in six,
-# docs/cold.md changes once at the start and src/deep.rs is deeply indented.
-make_health_repo() {
-  local repo="$1" i day author email
-  rm -rf "$repo"
-  mkdir -p "$repo/src" "$repo/docs"
-  git -C "$repo" init -q -b main
-  git -C "$repo" config user.name "gm smoke"
-  git -C "$repo" config user.email "smoke@example.invalid"
-  git -C "$repo" config commit.gpgsign false
-  for i in $(seq 0 29); do
-    day="$(date -d "-$((30 - i)) days" +%Y-%m-%dT12:00:00)"
-    author="gm smoke"; email="smoke@example.invalid"
-    if [ $((i % 3)) -eq 1 ]; then author="gm smoke two"; email="smoke2@example.invalid"; fi
-    if [ "$i" -eq 0 ]; then
-      printf '# cold\n' > "$repo/docs/cold.md"
-      printf 'pub fn hot() {}\n' > "$repo/src/hot.rs"
-      printf 'fn deep() {\n\tif a {\n\t\tif b {\n\t\t\tif c {\n\t\t\t\tif d {\n\t\t\t\t\tif e {\n\t\t\t\t\t\tf();\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n' > "$repo/src/deep.rs"
-    fi
-    if [ $((i % 6)) -ne 5 ]; then
-      printf 'pub fn hot_%s() {}\n' "$i" >> "$repo/src/hot.rs"
-    else
-      printf '\t\t\t\t\t\t\t// step %s\n' "$i" >> "$repo/src/deep.rs"
-    fi
-    case " 3 9 14 20 25 28 " in
-      *" $i "*)
-        printf 'pub fn pair_a_%s() {}\n' "$i" >> "$repo/src/pair_a.rs"
-        printf 'pub fn pair_b_%s() {}\n' "$i" >> "$repo/src/pair_b.rs"
-        ;;
-    esac
-    git -C "$repo" add -A
-    GIT_AUTHOR_DATE="$day" GIT_COMMITTER_DATE="$day" \
-      git -C "$repo" -c user.name="$author" -c user.email="$email" commit -q -m "change $i"
-  done
-}
-
 # How many pixels differ inside one crop of two window screenshots.
 crop_changed() {
   # $1, $2: window screenshots, $3: crop geometry (window-relative).
@@ -1689,56 +1528,6 @@ crop_changed() {
   read -r differing _ <<<"$differing"
   [[ "$differing" =~ ^[0-9]+$ ]] || fail "could not compare screenshots: $differing"
   echo "$differing"
-}
-
-scenario_code_health() {
-  local repo="$RUN_DIR/health" theme="$1" tries status differing
-  local db="$repo/.git/gitmaster/health.db"
-  local list="$SMOKE_OUT/n-health-list-$theme.png" selected="$SMOKE_OUT/n-health-selected-$theme.png"
-  launch_app "$theme" "$repo"
-  xdotool mousemove "$HEALTH_CODE_X" "$HEALTH_CODE_Y" click 1; sleep 1
-  xdotool mousemove "$HEALTH_TAB_X" "$HEALTH_TAB_Y" click 1; sleep 1.5
-
-  # Opening the tab builds the index in the background: it is on disk within 20 s.
-  tries=0
-  until [ -s "$db" ]; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 40 ] || fail "the code health index was not written to $db within 20 s"
-    sleep 0.5
-  done
-  status="$(git -C "$repo" status --porcelain)"
-  [ -z "$status" ] || fail "the Health tab wrote to the working tree:
-$status"
-
-  xdotool mousemove "$LIST_EMPTY_X" "$LIST_EMPTY_Y"; sleep 0.5
-  shoot "$list"
-
-  # The first hotspot row selects its file: the details panel fills in.
-  xdotool mousemove "$HEALTH_ROW_X" "$HEALTH_ROW_Y" click 1; sleep 1.5
-  shoot "$selected"
-  convert "$selected" -crop "$HEALTH_DETAIL_CROP" +repage "$SMOKE_OUT/n-health-detail-$theme.png"
-  differing="$(crop_changed "$list" "$selected" "$HEALTH_DETAIL_CROP")"
-  [ "$differing" -gt 2000 ] || fail "selecting the first hotspot did not fill the details panel ($differing pixels changed)"
-
-  # Map shows the same hotspots as boxes: the hotspot region must change.
-  xdotool mousemove "$HEALTH_MAP_X" "$HEALTH_MAP_Y" click 1; sleep 1.5
-  shoot "$SMOKE_OUT/n-health-map-$theme.png"
-  differing="$(crop_changed "$selected" "$SMOKE_OUT/n-health-map-$theme.png" "$HEALTH_LIST_CROP")"
-  [ "$differing" -gt 20000 ] || fail "Map did not replace the hotspot list ($differing pixels changed)"
-
-  # List comes back with the same selection; a click on the first row focuses the list,
-  # and Down selects the next file, so the details panel changes again.
-  xdotool mousemove "$HEALTH_LIST_X" "$HEALTH_LIST_Y" click 1; sleep 1.5
-  xdotool mousemove "$HEALTH_ROW_X" "$HEALTH_ROW_Y" click 1; sleep 1
-  shoot "$RUN_DIR/health-back.png"
-  differing="$(crop_changed "$selected" "$RUN_DIR/health-back.png" "$HEALTH_LIST_CROP")"
-  [ "$differing" -lt 2000 ] || fail "List did not come back to the same hotspots ($differing pixels changed)"
-
-  xdotool key Down; sleep 1
-  shoot "$RUN_DIR/health-down.png"
-  differing="$(crop_changed "$selected" "$RUN_DIR/health-down.png" "$HEALTH_DETAIL_CROP")"
-  [ "$differing" -gt 2000 ] || fail "Down did not select another file in the list ($differing pixels changed)"
-  stop_app
 }
 
 # --- o-compare-tabs. The Changes tabs (Uncommitted, Branch, Compare) and Open File ---

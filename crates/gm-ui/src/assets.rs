@@ -26,8 +26,6 @@ const ICONS: &[(&str, &[u8])] = icons![
     "caret-right-fill",
     "check",
     "check-fill",
-    "star",
-    "star-fill",
     "folder",
     "folder-fill",
     "git-branch",

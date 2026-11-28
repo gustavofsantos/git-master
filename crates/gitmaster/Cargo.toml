@@ -22,10 +22,8 @@ preview = []
 [dependencies]
 gm-core.workspace = true
 gm-schema.workspace = true
-gm-view.workspace = true
 gm-ui.workspace = true
 gm-tui.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile.workspace = true

@@ -1,9 +1,5 @@
-//! The Blame and Origin screens (D241, M5). Blame shows who last changed each line of a file
-//! in the working tree, one section per run of lines of one commit, or **not committed**.
-//! Origin answers how some lines got where they are, with the commits, the agent threads and
-//! their evidence, as the app's provenance panel words them (`gm_view::provenance_view`).
-
-use gm_view::provenance_view::Row;
+//! The Blame screen (D241, M5): who last changed each line of a file in the working tree, one
+//! section per run of lines of one commit, or **not committed**.
 
 use crate::data::Repo;
 use crate::nav::sections::Section;
@@ -53,61 +49,5 @@ pub fn blame(repo: &Repo, path: &str) -> Vec<Section<Item>> {
         ));
         first = last + 1;
     }
-    out
-}
-
-/// The Origin screen's sections: each commit, its threads under it and what each thread
-/// carries under the thread.
-pub fn origin(repo: &Repo) -> Vec<Section<Item>> {
-    let mut out = Vec::new();
-    if let Some(asked) = repo.origin.asked() {
-        let lines = if asked.from == asked.to {
-            format!("line {}", asked.from)
-        } else {
-            format!("lines {}–{}", asked.from, asked.to)
-        };
-        out.push(Section::leaf(
-            "head",
-            Item::Header {
-                label: "Origin:",
-                text: format!("{} {lines}", asked.path),
-            },
-        ));
-    }
-    // Where the next row goes: under the last commit, or under its last thread.
-    let mut commits: Vec<Section<Item>> = Vec::new();
-    let mut top: Vec<Section<Item>> = Vec::new();
-    for (index, row) in repo.origin.rows().into_iter().enumerate() {
-        let id = format!("row/{index}");
-        match &row {
-            Row::Commit { .. } => commits.push(Section::with(id, Item::Origin(row), Vec::new())),
-            Row::Thread { .. } => match commits.last_mut() {
-                Some(commit) => {
-                    commit
-                        .children
-                        .push(Section::with(id, Item::Origin(row), Vec::new()));
-                }
-                None => top.push(Section::leaf(id, Item::Origin(row))),
-            },
-            Row::Note(_) | Row::Failure(_) | Row::Cut(_) if commits.is_empty() => {
-                top.push(Section::leaf(id, Item::Origin(row)));
-            }
-            Row::Cut(_) => commits.push(Section::leaf(id, Item::Origin(row))),
-            _ => {
-                let leaf = Section::leaf(id, Item::Origin(row));
-                match commits.last_mut() {
-                    Some(commit) => match commit.children.last_mut() {
-                        Some(thread) if matches!(thread.item, Item::Origin(Row::Thread { .. })) => {
-                            thread.children.push(leaf);
-                        }
-                        _ => commit.children.push(leaf),
-                    },
-                    None => top.push(leaf),
-                }
-            }
-        }
-    }
-    out.extend(top);
-    out.extend(commits);
     out
 }

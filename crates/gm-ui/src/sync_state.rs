@@ -1,11 +1,8 @@
 //! The top bar's state group (UI redesign, slice 1): one sync button whose label is the
-//! state of the checked-out branch against its upstream, and the Restack button that shows
-//! only while the stack of HEAD is behind. Pure: the title bar draws what this says, and the
-//! button runs registry actions, so the rules are the menus' and the palette's.
+//! state of the checked-out branch against its upstream. Pure: the title bar draws what this
+//! says, and the button runs registry actions, so the rules are the menus' and the palette's.
 
 use std::time::Duration;
-
-use gm_schema::{StackSnapshot, StackState};
 
 use crate::action_registry::Action;
 
@@ -91,33 +88,6 @@ pub(crate) fn sync(standing: Standing<'_>) -> Sync {
 /// The actions of the sync button's menu, in order.
 pub(crate) const MENU: [Action; 3] = [Action::Fetch, Action::Pull, Action::PushWithLease];
 
-/// How many branches of the stack that holds `head` are behind their parent: the count the
-/// "Restack N behind" button shows. Zero when HEAD is in no stack or the stack is current.
-#[must_use]
-pub(crate) fn stack_behind(snapshot: Option<&StackSnapshot>, head: Option<&str>) -> u32 {
-    let (Some(snapshot), Some(head)) = (snapshot, head) else {
-        return 0;
-    };
-    snapshot
-        .stacks
-        .iter()
-        .find(|stack| stack.branches.iter().any(|branch| branch.name == head))
-        .map_or(0, |stack| {
-            let stale = stack
-                .branches
-                .iter()
-                .filter(|branch| branch.state == StackState::Stale)
-                .count();
-            u32::try_from(stale).unwrap_or(u32::MAX)
-        })
-}
-
-/// What the Restack button says, when it shows at all.
-#[must_use]
-pub(crate) fn restack_label(behind: u32) -> Option<String> {
-    (behind > 0).then(|| format!("Restack {behind} behind"))
-}
-
 /// Whether the background fetch may run now: a branch with an upstream, a repository open
 /// and nothing remote in flight.
 #[must_use]
@@ -127,8 +97,6 @@ pub(crate) fn background_fetch_due(standing: Standing<'_>, repo_open: bool) -> b
 
 #[cfg(test)]
 mod tests {
-    use gm_schema::{Stack, StackBranch};
-
     use super::*;
 
     fn standing(ahead: u32, behind: u32) -> Standing<'static> {
@@ -180,48 +148,5 @@ mod tests {
         assert!(!background_fetch_due(running, true));
         assert!(background_fetch_due(standing(0, 0), true));
         assert!(!background_fetch_due(standing(0, 0), false));
-    }
-
-    fn branch(name: &str, state: StackState) -> StackBranch {
-        StackBranch {
-            name: name.to_owned(),
-            parent: None,
-            depth: 0,
-            state,
-            ahead: 0,
-            behind: 0,
-            restack: 0,
-            commits: Vec::new(),
-            base: None,
-            parent_tip: None,
-        }
-    }
-
-    #[test]
-    fn restack_shows_only_while_the_stack_of_head_is_behind() {
-        let snapshot = StackSnapshot {
-            stacks: vec![
-                Stack {
-                    branches: vec![
-                        branch("main", StackState::Root),
-                        branch("a", StackState::Stale),
-                        branch("b", StackState::Stale),
-                    ],
-                },
-                Stack {
-                    branches: vec![
-                        branch("dev", StackState::Root),
-                        branch("c", StackState::Current),
-                    ],
-                },
-            ],
-            looped: Vec::new(),
-        };
-        assert_eq!(stack_behind(Some(&snapshot), Some("a")), 2);
-        assert_eq!(stack_behind(Some(&snapshot), Some("c")), 0);
-        assert_eq!(stack_behind(Some(&snapshot), Some("other")), 0);
-        assert_eq!(stack_behind(None, Some("a")), 0);
-        assert_eq!(restack_label(2), Some("Restack 2 behind".to_owned()));
-        assert_eq!(restack_label(0), None);
     }
 }

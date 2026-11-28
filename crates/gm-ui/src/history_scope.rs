@@ -4,62 +4,31 @@
 
 use gm_schema::HistoryScope;
 
-use crate::stacks::Stacks;
-
-/// Why Current stack cannot be chosen.
-pub(crate) const NO_STACK: &str = "The checked-out branch is in no stack.";
 /// Why One ref cannot be chosen from the menu.
 pub(crate) const PICK_IN_SIDEBAR: &str = "Click a branch in the sidebar.";
 
-/// The scope the person chose for this window, and the scope of the list on
-/// screen. With no choice, the scope follows HEAD (D139).
+/// The scope the person chose for this window. With no choice, the list reads the current
+/// branch (D139).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ScopeChoice {
     chosen: Option<HistoryScope>,
-    loaded: Option<HistoryScope>,
 }
 
 impl ScopeChoice {
-    /// The scope to read now: the choice, else Current stack when HEAD's branch
-    /// is in a stack, else Current branch. A choice of Current stack that no
-    /// longer applies falls back too.
+    /// The scope to read now: the choice, else Current branch.
     #[must_use]
-    pub(crate) fn effective(&self, head: Option<&str>, stacks: &Stacks) -> HistoryScope {
-        let stacked = in_stack(head, stacks);
-        match &self.chosen {
-            Some(HistoryScope::CurrentStack) if !stacked => HistoryScope::CurrentBranch,
-            Some(scope) => scope.clone(),
-            None if stacked => HistoryScope::CurrentStack,
-            None => HistoryScope::CurrentBranch,
-        }
+    pub(crate) fn effective(&self) -> HistoryScope {
+        self.chosen.clone().unwrap_or_default()
     }
 
     pub(crate) fn choose(&mut self, scope: HistoryScope) {
         self.chosen = Some(scope);
     }
 
-    /// The list now shows `scope`.
-    pub(crate) fn loaded(&mut self, scope: HistoryScope) {
-        self.loaded = Some(scope);
-    }
-
-    /// Whether the list on screen is of another scope than the one to read now:
-    /// the window then reads it again.
-    #[must_use]
-    pub(crate) fn stale(&self, head: Option<&str>, stacks: &Stacks) -> bool {
-        self.loaded
-            .as_ref()
-            .is_some_and(|loaded| *loaded != self.effective(head, stacks))
-    }
-
-    /// Another repository opened: the choice and the list belong to the old one.
+    /// Another repository opened: the choice belongs to the old one.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
-}
-
-fn in_stack(head: Option<&str>, stacks: &Stacks) -> bool {
-    head.and_then(|name| stacks.branch(name)).is_some()
 }
 
 /// The text of the pill for `scope`.
@@ -67,7 +36,6 @@ fn in_stack(head: Option<&str>, stacks: &Stacks) -> bool {
 pub(crate) fn label(scope: &HistoryScope) -> String {
     match scope {
         HistoryScope::CurrentBranch => "Scope: current branch".to_owned(),
-        HistoryScope::CurrentStack => "Scope: current stack".to_owned(),
         HistoryScope::AllRefs => "Scope: all refs".to_owned(),
         HistoryScope::Ref { name } => format!("Scope: {name}"),
     }
@@ -86,8 +54,7 @@ pub(crate) struct ScopeOption {
 
 /// The lines of the menu, in the order of the docs, for the scope `now`.
 #[must_use]
-pub(crate) fn options(now: &HistoryScope, head: Option<&str>, stacks: &Stacks) -> Vec<ScopeOption> {
-    let stacked = in_stack(head, stacks);
+pub(crate) fn options(now: &HistoryScope) -> Vec<ScopeOption> {
     let line = |title, scope: Option<HistoryScope>, state| ScopeOption {
         current: match (&scope, now) {
             (Some(scope), now) => scope == now,
@@ -100,11 +67,6 @@ pub(crate) fn options(now: &HistoryScope, head: Option<&str>, stacks: &Stacks) -
     };
     vec![
         line("Current branch", Some(HistoryScope::CurrentBranch), Ok(())),
-        line(
-            "Current stack",
-            Some(HistoryScope::CurrentStack),
-            if stacked { Ok(()) } else { Err(NO_STACK) },
-        ),
         line("All refs", Some(HistoryScope::AllRefs), Ok(())),
         line("One ref", None, Err(PICK_IN_SIDEBAR)),
     ]
@@ -113,115 +75,26 @@ pub(crate) fn options(now: &HistoryScope, head: Option<&str>, stacks: &Stacks) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gm_schema::{OperationId, Stack, StackBranch, StackSnapshot, StackState};
-
-    fn stacks() -> Stacks {
-        let entry = |name: &str, parent: Option<&str>| StackBranch {
-            name: name.into(),
-            parent: parent.map(str::to_owned),
-            depth: u32::from(parent.is_some()),
-            state: StackState::Current,
-            ahead: 0,
-            behind: 0,
-            restack: 0,
-            commits: Vec::new(),
-            base: None,
-            parent_tip: None,
-        };
-        let mut stacks = Stacks::default();
-        stacks.loaded(
-            OperationId(1),
-            StackSnapshot {
-                stacks: vec![Stack {
-                    branches: vec![entry("main", None), entry("topic", Some("main"))],
-                }],
-                looped: Vec::new(),
-            },
-        );
-        stacks
-    }
 
     #[test]
-    fn the_default_follows_whether_head_is_in_a_stack() {
-        let choice = ScopeChoice::default();
-        let stacks = stacks();
-        assert_eq!(
-            choice.effective(Some("topic"), &stacks),
-            HistoryScope::CurrentStack
-        );
-        assert_eq!(
-            choice.effective(Some("lone"), &stacks),
-            HistoryScope::CurrentBranch
-        );
-        assert_eq!(choice.effective(None, &stacks), HistoryScope::CurrentBranch);
-        // Before the first snapshot nothing is known to be stacked.
-        assert_eq!(
-            choice.effective(Some("topic"), &Stacks::default()),
-            HistoryScope::CurrentBranch
-        );
-    }
-
-    #[test]
-    fn a_choice_wins_until_another_repository_opens() {
-        let stacks = stacks();
+    fn with_no_choice_the_list_reads_the_current_branch() {
         let mut choice = ScopeChoice::default();
+        assert_eq!(choice.effective(), HistoryScope::CurrentBranch);
         choice.choose(HistoryScope::AllRefs);
-        assert_eq!(
-            choice.effective(Some("topic"), &stacks),
-            HistoryScope::AllRefs
-        );
-        choice.choose(HistoryScope::CurrentStack);
-        // Checked out elsewhere, the stack no longer applies.
-        assert_eq!(
-            choice.effective(Some("lone"), &stacks),
-            HistoryScope::CurrentBranch
-        );
+        assert_eq!(choice.effective(), HistoryScope::AllRefs);
         choice.reset();
-        assert_eq!(
-            choice.effective(Some("topic"), &stacks),
-            HistoryScope::CurrentStack
-        );
+        assert_eq!(choice.effective(), HistoryScope::CurrentBranch);
     }
 
     #[test]
-    fn the_list_is_stale_when_the_first_snapshot_changes_the_default() {
-        let mut choice = ScopeChoice::default();
-        assert!(!choice.stale(Some("topic"), &Stacks::default()));
-        choice.loaded(choice.effective(Some("topic"), &Stacks::default()));
-        assert!(!choice.stale(Some("topic"), &Stacks::default()));
-        assert!(choice.stale(Some("topic"), &stacks()));
-        choice.loaded(HistoryScope::CurrentStack);
-        assert!(!choice.stale(Some("topic"), &stacks()));
-    }
-
-    #[test]
-    fn the_menu_marks_the_scope_on_screen_and_says_why_a_line_is_off() {
-        let stacks = stacks();
-        let lines = options(&HistoryScope::CurrentStack, Some("topic"), &stacks);
+    fn the_menu_marks_the_scope_on_screen_and_one_ref_is_picked_in_the_sidebar() {
+        let lines = options(&HistoryScope::Ref {
+            name: "main".into(),
+        });
         let titles: Vec<&str> = lines.iter().map(|line| line.title).collect();
-        assert_eq!(
-            titles,
-            ["Current branch", "Current stack", "All refs", "One ref"]
-        );
-        assert!(lines[1].current && lines[1].state.is_ok());
-        assert_eq!(lines[3].state, Err(PICK_IN_SIDEBAR));
-        let off = options(&HistoryScope::CurrentBranch, Some("lone"), &stacks);
-        assert_eq!(off[1].state, Err(NO_STACK));
-        assert!(off[0].current);
-        let one = options(
-            &HistoryScope::Ref {
-                name: "topic".into(),
-            },
-            Some("lone"),
-            &stacks,
-        );
-        assert!(one[3].current);
-        assert_eq!(label(&HistoryScope::CurrentStack), "Scope: current stack");
-        assert_eq!(
-            label(&HistoryScope::Ref {
-                name: "topic".into()
-            }),
-            "Scope: topic"
-        );
+        assert_eq!(titles, ["Current branch", "All refs", "One ref"]);
+        assert!(lines[2].current);
+        assert_eq!(lines[2].state, Err(PICK_IN_SIDEBAR));
+        assert!(options(&HistoryScope::AllRefs)[1].current);
     }
 }

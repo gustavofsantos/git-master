@@ -1,30 +1,24 @@
-//! The sidebar at the window's left: the repository destinations, the switch
-//! between the two ways of grouping branches, the branch tree and the
-//! worktrees. Each of the three sections folds under its header. Every destination is a row of its own; the stack tree is a
-//! placeholder until its slice lands (design/roadmap.md). The worktrees show their state;
-//! a double-click opens one in its own window (design/roadmap.md, W4).
+//! The sidebar at the window's left: the repository destinations, the branch tree, the
+//! worktrees and the workspaces. Each section folds under its header. The worktrees show their
+//! state; a double-click opens one in its own window (design/roadmap.md, W4).
 
 use std::ops::Range;
 
-use gm_schema::{Actor, BranchEntry, CommandKind, Feature, HistoryScope, StackBranch, StackState};
+use gm_schema::{Actor, BranchEntry, CommandKind, HistoryScope};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, ElementId, Entity, FontWeight, Hsla, MouseButton,
-    MouseDownEvent, SharedString, Stateful, Subscription, Window, div, prelude::*, px,
-    uniform_list,
+    AnyElement, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent,
+    SharedString, Stateful, Subscription, Window, div, prelude::*, px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
-use crate::branch_drag::{self, BranchZone};
 use crate::branch_filter;
 use crate::icon::{self, Icon};
-use crate::local_review;
 use crate::move_file::{self, DropTarget, DropZone};
 use crate::name_fit::{self, name_label};
 use crate::resize::{self, SIDEBAR};
 use crate::resize_handle::{self, Edge};
-use crate::sidebar::{self, Grouping, Row, Section};
+use crate::sidebar::{self, Row, Section};
 use crate::sidebar_nav::{self, Footer, Page};
-use crate::stacks;
 use crate::text_area::{TextArea, TextAreaEvent};
 use crate::theme;
 use crate::view::{Screen, StatusView};
@@ -63,8 +57,6 @@ impl StatusView {
             |this: &mut StatusView, _| this.sidebar_width = resize::SIDEBAR_DEFAULT,
             cx,
         );
-        let stacks_on = self.features.is_enabled(Feature::Stacks);
-        let stack_open = stacks_on && !self.sidebar_folded.is_folded(Section::Stack);
         let branches_open = !self.sidebar_folded.is_folded(Section::Branches);
         let repo = self.model.status().map_or_default(|status| {
             crate::project_menu::folder_name(std::path::Path::new(&status.root))
@@ -88,8 +80,6 @@ impl StatusView {
             .border_r_1()
             .border_color(theme::hairline())
             .child(self.page_items(cx))
-            .children(stacks_on.then(|| self.section_header(Section::Stack, "Stack", None, cx)))
-            .children(stack_open.then(|| self.stack_tree(cx)))
             .child(self.section_header(
                 Section::Branches,
                 &branches_title,
@@ -105,23 +95,15 @@ impl StatusView {
             .child(self.worktrees_section(cx))
             .child(self.workspaces_section(cx))
             .child(div().flex_1())
-            .children(
-                sidebar::drag_hint_shown(self.features, self.sidebar_folded).then(footer_hint),
-            )
             .child(self.footer_items(cx))
             .child(width_strip)
     }
 
-    /// The pages at the top: Inbox, Changes, Review, History, Code and Agents, each with its
-    /// count when it has one.
+    /// The pages at the top: Changes, History and Code, each with its count when it has one.
     fn page_items(&self, cx: &mut Context<Self>) -> Div {
         let current = Page::of(self.screen);
         let counts = sidebar_nav::Counts {
-            inbox: Some(crate::inbox::badge_count(&self.inbox_items())),
             changed: self.model.entry_count(),
-            open_comments: local_review::open_pill(self.model.review.comments())
-                .and_then(|pill| pill.parse().ok()),
-            threads: self.model.threads.total().map(|total| total as usize),
         };
         div()
             .flex_none()
@@ -141,11 +123,11 @@ impl StatusView {
                             }
                         }),
                     )
-                    .children(sidebar_nav::badge(page, &counts).map(count_pill))
+                    .children(sidebar_nav::badge(page, counts).map(count_pill))
             }))
     }
 
-    /// The footer: Stashes, Reflog, Workflows and Settings. Settings is planned, so it shows
+    /// The footer: Stashes, Reflog and Settings. Settings is planned, so it shows
     /// disabled with the registry's reason.
     fn footer_items(&self, cx: &mut Context<Self>) -> Div {
         let current = Footer::of(self.screen);
@@ -177,28 +159,6 @@ impl StatusView {
                     .flatten()
                     .map(|count| count_pill(count.to_string()));
                 row.children(count)
-            }))
-    }
-
-    /// The Stack section's tree: the stacks of the repository, with their marks. A local
-    /// branch row is dragged onto another to set its parent, and takes a dragged file.
-    fn stack_tree(&self, cx: &mut Context<Self>) -> Div {
-        let local: Vec<&BranchEntry> = self.model.branches.known().iter().collect();
-        let rows = sidebar::stack_rows(&local, &self.model.stacks);
-        let head = self.head_name();
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .children(rows.iter().enumerate().map(|(index, row)| {
-                let zone = drop_target_of(&rows, index).map(|target| self.drop_zone(target));
-                let branch_zone = match row {
-                    Row::Branch { branch, .. } if !branch.is_remote => {
-                        Some(self.branch_zone(&branch.name))
-                    }
-                    _ => None,
-                };
-                tree_row(row, index, head.as_deref(), zone, branch_zone, cx)
             }))
     }
 
@@ -430,7 +390,7 @@ impl StatusView {
                 .flex_col()
                 .child(no_match_state(cx));
         }
-        let count = sidebar::rows(&visible, Grouping::ByName, &self.model.stacks).len();
+        let count = sidebar::rows(&visible).len();
         div()
             .flex_1()
             .min_h(px(BRANCH_LIST_MIN_H))
@@ -446,8 +406,7 @@ impl StatusView {
                          _window: &mut Window,
                          cx: &mut Context<StatusView>| {
                             let visible = this.visible_branches();
-                            let rows =
-                                sidebar::rows(&visible, Grouping::ByName, &this.model.stacks);
+                            let rows = sidebar::rows(&visible);
                             let head = this
                                 .model
                                 .status()
@@ -459,7 +418,7 @@ impl StatusView {
                                 .map(|(row, index)| {
                                     let zone = drop_target_of(&rows, index)
                                         .map(|target| this.drop_zone(target));
-                                    tree_row(row, index, head.as_deref(), zone, None, cx)
+                                    tree_row(row, index, head.as_deref(), zone, cx)
                                 })
                                 .collect()
                         },
@@ -737,14 +696,12 @@ fn drop_target_of(rows: &[Row<'_>], index: usize) -> Option<DropTarget> {
 }
 
 /// A row of the branch tree. `head` is the branch HEAD is on. `zone` is the row's
-/// target for a dragged file; `branch_zone` is set on a local branch row of the
-/// By stack view, which is dragged and takes a dragged branch.
+/// target for a dragged file.
 fn tree_row(
     row: &Row<'_>,
     index: usize,
     head: Option<&str>,
     zone: Option<DropZone>,
-    branch_zone: Option<BranchZone>,
     cx: &mut Context<StatusView>,
 ) -> AnyElement {
     match row {
@@ -758,18 +715,6 @@ fn tree_row(
                 .pt_0();
             move_file::accept_drops(header, zone, cx).into_any_element()
         }
-        Row::Note(text) => div()
-            .px_4()
-            .h(px(ROW_HEIGHT))
-            .flex()
-            .items_center()
-            .min_w(px(0.))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis()
-            .text_color(theme::faint())
-            .child(*text)
-            .into_any_element(),
         Row::Group(prefix) => {
             let text = format!("{prefix}/");
             let group = div()
@@ -789,8 +734,6 @@ fn tree_row(
             branch,
             label,
             indent,
-            stack,
-            looped,
         } => {
             let current = !branch.is_remote && head == Some(branch.name.as_str());
             let name = branch.name.clone();
@@ -822,7 +765,6 @@ fn tree_row(
                     this.tooltip(window_chrome::hint(full))
                 })
                 .child(name_label(label, &[]))
-                .children(stack_marks(*stack, *looped, index))
                 .children(current.then(|| {
                     div()
                         .flex_none()
@@ -841,7 +783,6 @@ fn tree_row(
                     }),
                 );
             let inner = move_file::accept_drops(inner, zone, cx);
-            let inner = branch_drag::branch_zone(inner, branch_zone, cx);
             // A `uniform_list` item takes no margin, so the inset is padding here.
             div()
                 .w_full()
@@ -866,100 +807,6 @@ fn show_history_of(
             this.choose_history_scope(scope, cx);
         }
     })
-}
-
-/// The stack indicators after a branch name (D138): the amber dot of a stale
-/// branch, its state tag, `↑N` against the parent and `restack N` on a parent
-/// that moved. Each says what it means on hover; the shape and the text carry
-/// the state, never the colour alone.
-fn stack_marks(stack: Option<&StackBranch>, looped: bool, index: usize) -> Vec<AnyElement> {
-    let mut marks = Vec::new();
-    if looped {
-        marks.push(
-            hinted_tag(
-                ("stack-loop", index),
-                "parent loop",
-                "The recorded parents of this branch lead back to it. Set Parent… or Remove From Stack to end the loop.",
-                theme::warn_fg(),
-                theme::warn_bg(),
-            )
-            .into_any_element(),
-        );
-    }
-    let Some(entry) = stack else {
-        return marks;
-    };
-    if entry.state == StackState::Stale {
-        marks.push(
-            div()
-                .id(("stack-stale", index))
-                .flex_none()
-                .w(px(8.))
-                .h(px(8.))
-                .rounded_full()
-                .bg(theme::warn_fg())
-                .tooltip(window_chrome::hint(stacks::stale_hint(entry)))
-                .into_any_element(),
-        );
-    }
-    if let Some((text, hint)) = stacks::state_tag(entry) {
-        marks.push(
-            hinted_tag(
-                ("stack-state", index),
-                text,
-                hint,
-                theme::warn_fg(),
-                theme::warn_bg(),
-            )
-            .into_any_element(),
-        );
-    }
-    if let Some((text, hint)) = stacks::ahead_label(entry) {
-        marks.push(
-            div()
-                .id(("stack-ahead", index))
-                .flex_none()
-                .text_xs()
-                .text_color(theme::muted())
-                .tooltip(window_chrome::hint(hint))
-                .child(text)
-                .into_any_element(),
-        );
-    }
-    if let Some((text, hint)) = stacks::restack_label(entry) {
-        marks.push(
-            hinted_tag(
-                ("stack-restack", index),
-                text,
-                hint,
-                theme::accent(),
-                theme::selection(),
-            )
-            .into_any_element(),
-        );
-    }
-    marks
-}
-
-/// A small tag that explains itself on hover.
-fn hinted_tag(
-    id: impl Into<ElementId>,
-    text: impl Into<SharedString>,
-    hint: impl Into<SharedString>,
-    text_color: Hsla,
-    background: Hsla,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px_1()
-        .rounded_sm()
-        .bg(background)
-        .text_color(text_color)
-        .text_xs()
-        .whitespace_nowrap()
-        .tooltip(window_chrome::hint(hint.into()))
-        .child(text.into())
 }
 
 /// One worktree: its colour mark, its name, and the tags that say it is the
@@ -1110,16 +957,4 @@ fn tag(text: &'static str, text_color: Hsla, background: Hsla) -> Div {
         .text_color(text_color)
         .text_xs()
         .child(text)
-}
-
-/// The hint under the stack tree, for the drag that sets a parent.
-fn footer_hint() -> Div {
-    div()
-        .flex_none()
-        .px_4()
-        .py_2()
-        .border_t_1()
-        .border_color(theme::hairline())
-        .text_color(theme::muted())
-        .child("Drag a branch onto another to set its parent.")
 }

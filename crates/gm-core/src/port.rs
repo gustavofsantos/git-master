@@ -15,27 +15,6 @@ use crate::command_log::CommandLog;
 use crate::file_index::FileIndex;
 use crate::grep::GrepRequest;
 use crate::history::HistoryStream;
-use crate::restack::Replayed;
-use crate::stack::{EdgeFacts, StackLink};
-
-/// Which Git config a read covers: `Global` is the user's config (with its includes), `Local`
-/// the repository's own config.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConfigScope {
-    Global,
-    Local,
-}
-
-impl ConfigScope {
-    /// The word `git config` takes for this scope, and the one the UI shows.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Global => "global",
-            Self::Local => "local",
-        }
-    }
-}
 
 /// One key from `git config --null --get-regexp`. `value` is `None` for a bare key, which git
 /// reads as `true`.
@@ -140,13 +119,6 @@ pub enum HistoryRevs {
 /// runs on a thread of its own, and its error is Git's own text.
 pub type RemoteRun = Box<dyn FnOnce() -> Result<(), GitError> + Send>;
 
-/// A remote command a script run waits for (`WF4a`). `run` waits for Git on a thread of its own;
-/// `stop` kills Git, so a cancelled run does not wait for the network.
-pub struct ScriptRemote {
-    pub run: RemoteRun,
-    pub stop: Box<dyn Fn() + Send + Sync>,
-}
-
 /// The result of merging two trees without a worktree (`merge_trees`): the
 /// merged tree when everything merged, or the paths that conflict.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,15 +146,6 @@ pub enum DiscardOutcome {
     Kept {
         reason: String,
     },
-}
-
-/// Which snapshot of a review comment a private ref keeps (D97, D140): the one
-/// taken when the comment was made, or the one taken when an agent marked it
-/// handled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReviewSide {
-    Before,
-    After,
 }
 
 /// What the core needs from Git. Adapters implement it; the core tests with fakes.
@@ -660,33 +623,6 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Points the private ref that keeps comment `comment`'s `side` snapshot
-    /// alive at `oid` (B4, D97, D140).
-    fn set_review_ref(
-        &self,
-        _root: &Path,
-        _comment: i64,
-        _side: ReviewSide,
-        _oid: &str,
-    ) -> Result<(), GitError> {
-        Err(GitError(
-            "snapshots are not supported by this adapter".into(),
-        ))
-    }
-
-    /// Deletes the private ref of comment `comment`'s `side` snapshot, so the
-    /// snapshot can go.
-    fn delete_review_ref(
-        &self,
-        _root: &Path,
-        _comment: i64,
-        _side: ReviewSide,
-    ) -> Result<(), GitError> {
-        Err(GitError(
-            "snapshots are not supported by this adapter".into(),
-        ))
-    }
-
     /// The content of `path` as the index holds it, or `None` when the index has no
     /// such file. A conflicted path is an error. Never records anything (D28).
     fn file_in_index(&self, _root: &Path, _path: &str) -> Result<Option<Vec<u8>>, GitError> {
@@ -807,25 +743,6 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Every stack link of the repository's own config (D13): each
-    /// `branch.<name>.stackParent`, with its `stackParentBase`. Never records
-    /// anything.
-    fn stack_links(&self, _root: &Path) -> Result<Vec<StackLink>, GitError> {
-        Err(GitError("stacks are not supported by this adapter".into()))
-    }
-
-    /// The graph facts of the link from local branch `branch` to its existing
-    /// local parent `parent`, with the recorded `base` (D138). Never records anything.
-    fn stack_edge(
-        &self,
-        _root: &Path,
-        _branch: &str,
-        _parent: &str,
-        _base: Option<&str>,
-    ) -> Result<EdgeFacts, GitError> {
-        Err(GitError("stacks are not supported by this adapter".into()))
-    }
-
     /// Whether the changes of local branch `branch`, whose own commits start at
     /// `own_base`, are already in local branch `into`: its tip is reachable from
     /// `into` and it has commits of its own, or its own commits or its whole diff
@@ -873,66 +790,6 @@ pub trait GitPort: Send {
     fn refresh_checkout(&self, _root: &Path, _old: &str, _new: &str) -> Result<(), GitError> {
         Err(GitError(
             "refresh checkout is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Replays `commit` onto `onto` the way a restack will (D142): a three-way
-    /// merge of the commit's change onto `onto`, and a new commit with the same
-    /// message, author and author date when it is clean. The new commit is not
-    /// referenced by any ref. Never recorded in the command log.
-    fn restack_replay(
-        &self,
-        _root: &Path,
-        _onto: &str,
-        _commit: &str,
-    ) -> Result<Replayed, GitError> {
-        Err(GitError("restack is not supported by this adapter".into()))
-    }
-
-    /// Opens the resolution worktree of a restack conflict (D154): a detached linked worktree at
-    /// `<common dir>/gitmaster/restack-resolve`, checked out at `onto`, with `commit` cherry-picked
-    /// into it without a commit (rerere on), so the index holds the conflict. Replaces a worktree
-    /// that is already there. Returns the worktree's path. Recorded in the command log.
-    fn restack_resolution_open(
-        &self,
-        _root: &Path,
-        _onto: &str,
-        _commit: &str,
-    ) -> Result<PathBuf, GitError> {
-        Err(GitError(
-            "restack resolution is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The paths of the resolution worktree that are still unmerged, sorted, each once (D154).
-    /// Never records anything (D28).
-    fn restack_resolution_unmerged(&self, _worktree: &Path) -> Result<Vec<String>, GitError> {
-        Err(GitError(
-            "restack resolution is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Builds the resolved commit of a restack conflict (D154): refused while any path is
-    /// unmerged; otherwise the worktree's index is written as a tree and committed on `onto`
-    /// with the message, author and dates of `commit` (as D142). Returns the new commit's id.
-    /// The worktree is not removed. Only an object is written, so nothing is recorded (D28).
-    fn restack_resolution_commit(
-        &self,
-        _root: &Path,
-        _worktree: &Path,
-        _onto: &str,
-        _commit: &str,
-    ) -> Result<String, GitError> {
-        Err(GitError(
-            "restack resolution is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Removes the resolution worktree, if it exists or is registered, and prunes the
-    /// registrations. Succeeds when there is nothing to remove. Recorded in the command log.
-    fn restack_resolution_close(&self, _root: &Path) -> Result<(), GitError> {
-        Err(GitError(
-            "restack resolution is not supported by this adapter".into(),
         ))
     }
 
@@ -992,17 +849,6 @@ pub trait GitPort: Send {
     /// most 5000 commits (D145). Never records anything (D28).
     fn renames_to_head(&self, _root: &Path) -> Result<Vec<(String, String)>, GitError> {
         Err(GitError("renames are not supported by this adapter".into()))
-    }
-
-    /// Writes the stack link of `branch` as `(parent, base)` with `git config`,
-    /// or removes both keys for `None`. Recorded in the command log.
-    fn write_stack_link(
-        &self,
-        _root: &Path,
-        _branch: &str,
-        _link: Option<(&str, &str)>,
-    ) -> Result<(), GitError> {
-        Err(GitError("stacks are not supported by this adapter".into()))
     }
 
     /// The paths that differ between commits `from` and `to`, sorted and without duplicates, a
@@ -1112,40 +958,6 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// `git fetch <remote> --prune`, as a command a workflow's `ctx.fetch` waits for (`WF4a`). It
-    /// runs off the engine thread and can be stopped. Git never prompts. Fires no trigger; the
-    /// engine checks the remote name.
-    fn fetch_remote(&self, _root: &Path, _remote: &str) -> Result<ScriptRemote, GitError> {
-        Err(GitError("fetch is not supported by this adapter".into()))
-    }
-
-    /// `git push --force-with-lease --no-follow-tags <remote> refs/heads/<branch>:refs/heads/<branch>`,
-    /// as a command a workflow's `ctx.push.lease` waits for (`WF4a`), off the engine thread and
-    /// stoppable. The lease is the remote-tracking branch, so a remote that moved since the last
-    /// fetch refuses it. The engine checks the names.
-    fn push_branch_with_lease(
-        &self,
-        _root: &Path,
-        _branch: &str,
-        _remote: &str,
-    ) -> Result<ScriptRemote, GitError> {
-        Err(GitError(
-            "push with lease is not supported by this adapter".into(),
-        ))
-    }
-
-    /// The `gitmaster.prepare-commit.*` keys of one scope, in config order. Read only by the
-    /// convert action (`WF3e`, D160). Never records anything.
-    fn prepare_commit_config(
-        &self,
-        _root: &Path,
-        _scope: ConfigScope,
-    ) -> Result<Vec<ConfigValue>, GitError> {
-        Err(GitError(
-            "prepare-commit config is not supported by this adapter".into(),
-        ))
-    }
-
     /// The staged diff, as `git diff --cached` prints it. Never records anything.
     fn staged_diff(&self, _root: &Path) -> Result<String, GitError> {
         Err(GitError(
@@ -1167,23 +979,6 @@ pub trait GitPort: Send {
     /// new conflicts and applies a recorded resolution to the working tree file:
     /// that is the only change it makes, and the answer says whether there is one.
     fn read_conflict(&self, _root: &Path, _path: &str) -> Result<ConflictFileRead, GitError> {
-        Err(GitError(
-            "conflict resolution is not supported by this adapter".into(),
-        ))
-    }
-
-    /// Reads the conflicted file `path` of the restack conflict open in the resolution
-    /// worktree `worktree` (D154), as `read_conflict` does, with the sides named as in a
-    /// rebase: `parent` (on `onto`) is the new parent, `commit` the commit being replayed.
-    /// Runs rerere in that worktree, and changes nothing else.
-    fn read_restack_conflict(
-        &self,
-        _worktree: &Path,
-        _path: &str,
-        _parent: &str,
-        _onto: &str,
-        _commit: &str,
-    ) -> Result<ConflictFileRead, GitError> {
         Err(GitError(
             "conflict resolution is not supported by this adapter".into(),
         ))

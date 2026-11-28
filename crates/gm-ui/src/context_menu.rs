@@ -9,7 +9,7 @@ use gpui::{
     div, prelude::*, px,
 };
 
-use crate::action_registry::{Action, Args, CodeCtx, Context as ActionContext, Reason};
+use crate::action_registry::{Action, Args, Context as ActionContext, Reason};
 use crate::reflog;
 use crate::stashes;
 use crate::theme;
@@ -46,38 +46,10 @@ pub(crate) enum Target {
         index: u32,
         oid: String,
     },
-    /// A thread row of the Threads page, with its title and star as the row shows them (T6).
-    Thread {
-        uid: String,
-        title: String,
-        starred: bool,
-    },
-    /// The More menu of the thread header, with the thread's title and star (T6).
-    ThreadMore {
-        uid: String,
-        title: String,
-        starred: bool,
-    },
-    /// A label row of the Labels page, with its name and attachment count (P4).
-    Label {
-        id: i64,
-        name: String,
-        attachments: u32,
-    },
-    /// The Code viewer, with the text file on screen and the lines picked in it, 1-based (P4).
-    CodeViewer {
-        path: String,
-        lines: Option<(u32, u32)>,
-    },
     /// The commit the History page shows, by its id and subject (UI redesign, slice 1).
     Commit {
         oid: String,
         subject: String,
-    },
-    /// A review comment of the Local review page, by its id and the place it names.
-    ReviewComment {
-        id: i64,
-        place: String,
     },
     /// The menu of the top bar's sync button, on the checked-out branch (UI redesign, slice 1).
     Sync {
@@ -92,15 +64,11 @@ impl Target {
             Self::Branch(name)
             | Self::File(name)
             | Self::CompareFile(name)
-            | Self::Worktree(name)
-            | Self::Label { name, .. } => name.clone(),
+            | Self::Worktree(name) => name.clone(),
             Self::Workspace(path) => workspace_list::folder_name(path),
             Self::Stash { index, .. } => stashes::label(*index),
             Self::ReflogEntry { index, .. } => reflog::label(*index),
-            Self::Thread { title, .. } | Self::ThreadMore { title, .. } => title.clone(),
-            Self::CodeViewer { path, .. } => path.clone(),
             Self::Commit { subject, .. } => subject.clone(),
-            Self::ReviewComment { place, .. } => place.clone(),
             Self::Sync { head } => head.clone().unwrap_or_default(),
         }
     }
@@ -129,12 +97,6 @@ impl Item {
             state,
             title: action.spec().title,
         }
-    }
-
-    /// The same item with another line, for a menu that words it for the state it is in.
-    fn retitled(mut self, title: &'static str) -> Self {
-        self.title = title;
-        self
     }
 
     pub(crate) fn label(&self) -> &'static str {
@@ -167,12 +129,7 @@ pub(crate) fn branch_items(name: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
         vec![
             item(Action::CheckoutBranch, 0),
             item(Action::NewBranch, 1),
-            item(Action::NewChildBranch, 1),
             item(Action::CreateWorktree, 1),
-            item(Action::SetStackParent, 2),
-            item(Action::RemoveFromStack, 2),
-            item(Action::ReparentToGrandparent, 2),
-            item(Action::Restack, 2),
             item(Action::PushWithLease, 3),
             item(Action::CopyBranchName, 4),
             item(Action::RenameBranch, 5),
@@ -195,7 +152,6 @@ pub(crate) fn file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
         item(Action::ViewFile, 2),
         item(Action::MoveFileToBranch, 2),
         item(Action::MoveFileToWorktree, 2),
-        item(Action::ShowThreadsForFile, 2),
         item(Action::CopyFilePath, 2),
         item(Action::RevealFile, 2),
     ];
@@ -237,77 +193,6 @@ pub(crate) fn compare_file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Ite
     )
 }
 
-/// The menu of a thread row: rename, note, tags and star, then the link and the
-/// export, and delete last in red. The star's line says what the click does.
-pub(crate) fn thread_items(uid: &str, starred: bool, ctx: &ActionContext<'_>) -> Vec<Item> {
-    let target = Args::Thread {
-        uid: uid.to_owned(),
-        starred,
-    };
-    let item = |action, group| Item::new(action, target.clone(), group, ctx);
-    let star = item(Action::ThreadStar, 0);
-    let star = if starred {
-        star.retitled("Unstar Thread")
-    } else {
-        star
-    };
-    vec![
-        item(Action::ThreadRename, 0),
-        item(Action::ThreadNote, 0),
-        item(Action::ThreadTags, 0),
-        star,
-        item(Action::ThreadLinkCommit, 1),
-        item(Action::ThreadLinkThread, 1),
-        item(Action::ThreadExport, 2),
-        item(Action::ThreadCopyMarkdown, 2),
-        item(Action::ThreadDelete, 3),
-    ]
-}
-
-/// The More menu of the thread header: rename, note and tags, the link and the
-/// export, the two tool-call folds, and delete last in red. The star and the copy
-/// are the header's own buttons, so they are not listed here.
-pub(crate) fn thread_more_items(uid: &str, starred: bool, ctx: &ActionContext<'_>) -> Vec<Item> {
-    let target = Args::Thread {
-        uid: uid.to_owned(),
-        starred,
-    };
-    let item = |action, group| Item::new(action, target.clone(), group, ctx);
-    vec![
-        item(Action::ThreadRename, 0),
-        item(Action::ThreadNote, 0),
-        item(Action::ThreadTags, 0),
-        item(Action::ThreadLinkCommit, 1),
-        item(Action::ThreadLinkThread, 1),
-        item(Action::ThreadExport, 1),
-        item(Action::ThreadExpandAll, 2),
-        item(Action::ThreadCollapseAll, 2),
-        item(Action::ThreadDelete, 3),
-    ]
-}
-
-/// The menu of a label row: rename, then delete in red. Delete opens its confirmation,
-/// which says how many attachments go with the label.
-pub(crate) fn label_items(
-    id: i64,
-    name: &str,
-    attachments: u32,
-    ctx: &ActionContext<'_>,
-) -> Vec<Item> {
-    let target = Args::Label {
-        id,
-        name: name.to_owned(),
-        attachments,
-    };
-    let item = |action, group| Item::new(action, target.clone(), group, ctx);
-    vec![item(Action::LabelRename, 0), item(Action::LabelDelete, 1)]
-}
-
-/// The menu of the Code viewer: the provenance question on the picked lines.
-pub(crate) fn code_items(ctx: &ActionContext<'_>) -> Vec<Item> {
-    vec![Item::new(Action::CodeProvenance, Args::None, 0, ctx)]
-}
-
 /// The menu of a stash row: apply and pop, then drop in its own group. Drop
 /// opens its dialog, which is the confirmation.
 pub(crate) fn stash_items(index: u32, oid: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
@@ -340,20 +225,6 @@ pub(crate) fn reflog_items(oid: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
 /// copy its hash. The same as a Reflog row's menu, since both name one commit.
 pub(crate) fn commit_items(oid: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     reflog_items(oid, ctx)
-}
-
-/// The actions on a review comment of the Local review page: open it in the diff, resolve or
-/// reopen it, edit it, then delete it in red.
-pub(crate) fn review_comment_items(id: i64, ctx: &ActionContext<'_>) -> Vec<Item> {
-    let target = Args::ReviewComment(id);
-    let item = |action, group| Item::new(action, target.clone(), group, ctx);
-    vec![
-        item(Action::OpenReviewComment, 0),
-        item(Action::ResolveReviewComment, 0),
-        item(Action::ReopenReviewComment, 0),
-        item(Action::EditReviewComment, 1),
-        item(Action::DeleteReviewComment, 2),
-    ]
 }
 
 /// The menu of the sync button: Fetch, Pull, Push with lease, on the checked-out branch.
@@ -390,12 +261,7 @@ fn worktree_branch_items(path: &str, name: &str, ctx: &ActionContext<'_>) -> Vec
             Item::new(Action::OpenWorktreeNewWindow, worktree.clone(), 0, ctx),
             Item::new(Action::RevealWorktree, worktree.clone(), 1, ctx),
             Item::new(Action::CopyWorktreePath, worktree.clone(), 1, ctx),
-            Item::new(Action::NewBranch, branch.clone(), 2, ctx),
-            Item::new(Action::NewChildBranch, branch.clone(), 2, ctx),
-            Item::new(Action::SetStackParent, branch.clone(), 3, ctx),
-            Item::new(Action::RemoveFromStack, branch.clone(), 3, ctx),
-            Item::new(Action::ReparentToGrandparent, branch.clone(), 3, ctx),
-            Item::new(Action::Restack, branch, 3, ctx),
+            Item::new(Action::NewBranch, branch, 2, ctx),
             Item::new(Action::RemoveWorktree, worktree, 4, ctx),
         ],
         ctx,
@@ -510,81 +376,6 @@ impl StatusView {
         );
     }
 
-    /// Opens the More menu of the thread header of `uid`, under the pointer (T6).
-    pub(crate) fn open_thread_more_menu(
-        &mut self,
-        uid: &str,
-        title: &str,
-        starred: bool,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_menu(
-            Target::ThreadMore {
-                uid: uid.to_owned(),
-                title: title.to_owned(),
-                starred,
-            },
-            position,
-            cx,
-        );
-    }
-
-    /// Opens the menu of the thread row `uid`, under the pointer (T6).
-    pub(crate) fn open_thread_menu(
-        &mut self,
-        uid: &str,
-        title: &str,
-        starred: bool,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_menu(
-            Target::Thread {
-                uid: uid.to_owned(),
-                title: title.to_owned(),
-                starred,
-            },
-            position,
-            cx,
-        );
-    }
-
-    /// Opens the menu of the label row `id`, under the pointer (P4).
-    /// The right-click menu of the Code viewer, on the text file on screen. The lines picked
-    /// are read when the menu opens, and the item says why it cannot run without them.
-    pub(crate) fn open_code_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let target = {
-            let code = self.code_ctx();
-            code.file.map(|path| Target::CodeViewer {
-                path: path.to_owned(),
-                lines: code.lines,
-            })
-        };
-        if let Some(target) = target {
-            self.open_menu(target, position, cx);
-        }
-    }
-
-    pub(crate) fn open_label_menu(
-        &mut self,
-        id: i64,
-        name: &str,
-        attachments: u32,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_menu(
-            Target::Label {
-                id,
-                name: name.to_owned(),
-                attachments,
-            },
-            position,
-            cx,
-        );
-    }
-
     /// Opens the menu of the Reflog row `index` that names the commit `oid`, under the pointer (B3).
     pub(crate) fn open_reflog_menu(
         &mut self,
@@ -662,10 +453,7 @@ impl StatusView {
                 self.close_context_menu(cx);
                 self.notify_user(reason, cx);
             }
-            Ok(())
-                if (item.destructive() || item.action.asks_first())
-                    && !item.action.opens_dialog() =>
-            {
+            Ok(()) if item.destructive() && !item.action.opens_dialog() => {
                 if let Some(open) = self.context_menu.open.as_mut() {
                     open.armed = Some(item);
                 }
@@ -680,13 +468,7 @@ impl StatusView {
 
     /// The items of the open menu, read from the registry now.
     pub(crate) fn menu_items(&self, target: &Target) -> Vec<Item> {
-        let mut ctx = self.action_context("");
-        if let Target::CodeViewer { path, lines } = target {
-            ctx.code = CodeCtx {
-                file: Some(path),
-                lines: *lines,
-            };
-        }
+        let ctx = self.action_context("");
         match target {
             Target::Branch(name) => branch_items(name, &ctx),
             Target::File(path) => file_items(path, &ctx),
@@ -695,16 +477,7 @@ impl StatusView {
             Target::Workspace(path) => workspace_items(path, &ctx),
             Target::Stash { index, oid } => stash_items(*index, oid, &ctx),
             Target::ReflogEntry { oid, .. } => reflog_items(oid, &ctx),
-            Target::Thread { uid, starred, .. } => thread_items(uid, *starred, &ctx),
-            Target::ThreadMore { uid, starred, .. } => thread_more_items(uid, *starred, &ctx),
-            Target::Label {
-                id,
-                name,
-                attachments,
-            } => label_items(*id, name, *attachments, &ctx),
-            Target::CodeViewer { .. } => code_items(&ctx),
             Target::Commit { oid, .. } => commit_items(oid, &ctx),
-            Target::ReviewComment { id, .. } => review_comment_items(*id, &ctx),
             Target::Sync { head } => sync_items(head.as_deref(), &ctx),
         }
     }
@@ -915,28 +688,19 @@ mod tests {
         ActionContext {
             repo_open: true,
             selected_file: None,
-            selected_thread: None,
-            code: crate::action_registry::CodeCtx::default(),
-            selected_label: None,
-            selected_memory: None,
             features: gm_schema::FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             busy: None,
             entries,
             staged_count: 0,
             message: "",
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: crate::action_registry::MessageCtx::default(),
-            workflows: crate::action_registry::WorkflowCtx::default(),
             worktrees: &[],
             workspaces: &[],
             author_pictures: crate::action_registry::AuthorPictures::Hidden,
             remote_running: false,
             stashes: None,
-            review: crate::action_registry::ReviewCtx::default(),
             submodules: None,
         }
     }
@@ -949,70 +713,6 @@ mod tests {
     }
 
     #[test]
-    fn every_thread_action_is_reachable_from_a_thread_menu_or_the_palette() {
-        let entries: [StatusEntry; 0] = [];
-        let context = ctx(&entries);
-        let menus: Vec<Action> = thread_items("t", false, &context)
-            .into_iter()
-            .chain(thread_more_items("t", false, &context))
-            .map(|item| item.action)
-            .collect();
-        let thread_actions = [
-            Action::ThreadStar,
-            Action::ThreadRename,
-            Action::ThreadNote,
-            Action::ThreadTags,
-            Action::ThreadLinkCommit,
-            Action::ThreadLinkThread,
-            Action::ThreadExport,
-            Action::ThreadCopyMarkdown,
-            Action::ThreadExpandAll,
-            Action::ThreadCollapseAll,
-            Action::ThreadDelete,
-            Action::ThreadScrub,
-            Action::ShowThreadsForFile,
-            Action::ThreadsSettings,
-            Action::ShowThreads,
-            Action::ShowLabels,
-            Action::LabelNew,
-            Action::LabelRename,
-            Action::LabelDelete,
-        ];
-        for action in thread_actions {
-            assert!(
-                menus.contains(&action) || action.listed_in_palette(),
-                "{action:?} is in no menu and not in the palette"
-            );
-        }
-    }
-
-    #[test]
-    fn the_more_menu_of_a_thread_lists_its_actions_in_order_and_delete_last() {
-        let items = thread_more_items("u1", true, &ctx(&[]));
-        let actions: Vec<Action> = items.iter().map(|item| item.action).collect();
-        assert_eq!(
-            actions,
-            [
-                Action::ThreadRename,
-                Action::ThreadNote,
-                Action::ThreadTags,
-                Action::ThreadLinkCommit,
-                Action::ThreadLinkThread,
-                Action::ThreadExport,
-                Action::ThreadExpandAll,
-                Action::ThreadCollapseAll,
-                Action::ThreadDelete,
-            ]
-        );
-        assert!(items.iter().all(|item| item.args
-            == Args::Thread {
-                uid: "u1".into(),
-                starred: true,
-            }));
-        assert_eq!(items.last().map(Item::label), Some("Delete Thread…"));
-    }
-
-    #[test]
     fn branch_menu_lists_the_design_items_in_order_with_registry_titles() {
         let items = branch_items("feature", &ctx(&[]));
         let labels: Vec<&str> = items.iter().map(Item::label).collect();
@@ -1021,12 +721,7 @@ mod tests {
             [
                 "Checkout Branch",
                 "New Branch…",
-                "New Child Branch",
                 "Create Worktree",
-                "Set Parent…",
-                "Remove From Stack",
-                "Reparent to Grandparent",
-                "Restack This Stack",
                 "Push With Lease",
                 "Copy Branch Name",
                 "Rename Branch",
@@ -1044,7 +739,7 @@ mod tests {
     fn branch_menu_is_split_into_groups_by_the_separators() {
         let items = branch_items("feature", &ctx(&[]));
         let sizes: Vec<usize> = sections(&items).iter().map(|s| s.len()).collect();
-        assert_eq!(sizes, [1, 3, 4, 1, 1, 2]);
+        assert_eq!(sizes, [1, 2, 1, 1, 2]);
     }
 
     #[test]
@@ -1078,11 +773,6 @@ mod tests {
                 "Reveal Worktree in File Manager",
                 "Copy Worktree Path",
                 "New Branch…",
-                "New Child Branch",
-                "Set Parent…",
-                "Remove From Stack",
-                "Reparent to Grandparent",
-                "Restack This Stack",
                 "Remove Worktree",
             ]
         );
@@ -1295,7 +985,7 @@ mod tests {
         assert_eq!(find(&items, Action::RevealFile).state, Ok(()));
         assert_eq!(find(&items, Action::ViewFile).state, Ok(()));
         let sizes: Vec<usize> = sections(&items).iter().map(|s| s.len()).collect();
-        assert_eq!(sizes, [2, 2, 6]);
+        assert_eq!(sizes, [2, 2, 5]);
     }
 
     #[test]
@@ -1358,14 +1048,8 @@ mod tests {
         let closed = ActionContext {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            code: crate::action_registry::CodeCtx::default(),
-            selected_label: None,
-            selected_memory: None,
             features: gm_schema::FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             root: None,
             ..ctx(&[])
         };
@@ -1391,7 +1075,6 @@ mod tests {
         }];
         let context = ActionContext {
             stashes: Some(&stashes[..]),
-            review: crate::action_registry::ReviewCtx::default(),
             ..ctx(&[])
         };
         let items = stash_items(0, &"a".repeat(40), &context);
@@ -1471,24 +1154,6 @@ mod tests {
         }
         // Copying the hash runs even while the repository is busy.
         assert_eq!(find(&items, Action::CopyCommitHash).state, Ok(()));
-    }
-
-    #[test]
-    fn a_label_row_menu_renames_or_deletes_that_label_and_deletes_in_red() {
-        let items = label_items(5, "flaky", 3, &ctx(&[]));
-        let labels: Vec<&str> = items.iter().map(Item::label).collect();
-        assert_eq!(labels, vec!["Rename Label…", "Delete Label…"]);
-        assert_eq!(
-            items[0].args,
-            Args::Label {
-                id: 5,
-                name: "flaky".into(),
-                attachments: 3,
-            }
-        );
-        assert_eq!(items[0].state, Ok(()));
-        assert!(items[1].destructive());
-        assert_eq!(sections(&items).len(), 2, "delete sits in its own group");
     }
 
     #[test]

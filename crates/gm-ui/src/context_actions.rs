@@ -32,7 +32,7 @@ pub(crate) fn rank(items: &[Item]) -> Vec<(Action, Args, &'static str)> {
     items
         .iter()
         .filter(|item| item.state.is_ok())
-        .filter(|item| !item.action.destructive() && !item.action.asks_first())
+        .filter(|item| !item.action.destructive())
         .take(SHOWN)
         .map(|item| (item.action, item.args.clone(), item.label()))
         .collect()
@@ -88,23 +88,14 @@ mod tests {
             message: "",
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: crate::action_registry::MessageCtx::default(),
-            workflows: crate::action_registry::WorkflowCtx::default(),
             worktrees: &[],
             workspaces: &[],
             stashes: None,
             author_pictures: crate::action_registry::AuthorPictures::Hidden,
             remote_running: false,
-            review: crate::action_registry::ReviewCtx::default(),
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            stack: crate::action_registry::StackCtx::default(),
-            code: crate::action_registry::CodeCtx::default(),
             submodules: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
         }
     }

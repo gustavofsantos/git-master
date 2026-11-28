@@ -64,8 +64,8 @@ fn blame(engine: &mut Engine, id: u64, path: &str) -> Vec<Event> {
         )),
         "{events:?}"
     );
-    let job = engine.take_provenance_jobs().pop().expect("a blame job");
-    engine.provenance_report(job.run())
+    let job = engine.take_blame_jobs().pop().expect("a blame job");
+    engine.blame_report(job.run())
 }
 
 fn lines_of(events: &[Event]) -> Vec<BlameEntry> {
@@ -179,11 +179,11 @@ fn a_new_blame_supersedes_the_one_in_flight_and_a_bad_path_is_refused() {
             ..
         }
     )));
-    let mut jobs = engine.take_provenance_jobs().into_iter();
+    let mut jobs = engine.take_blame_jobs().into_iter();
     let stale = jobs.next().unwrap();
-    assert!(engine.provenance_report(stale.run()).is_empty());
+    assert!(engine.blame_report(stale.run()).is_empty());
     let current = jobs.next().unwrap();
-    assert_eq!(lines_of(&engine.provenance_report(current.run())).len(), 1);
+    assert_eq!(lines_of(&engine.blame_report(current.run())).len(), 1);
     let refused = handle(
         &mut engine,
         4,

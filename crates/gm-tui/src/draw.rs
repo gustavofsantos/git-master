@@ -14,13 +14,8 @@ use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
 use gm_schema::{LineKind, SyntaxRole};
 use gm_view::diff_rows::Row as DiffRow;
-use gm_view::local_review::Version;
-use gm_view::provenance_view::Row as ProvenanceRow;
-use gm_view::review::{self, Badge, Heading, Part, made_label, range_label, reply_head};
-use gm_view::thread_turns::{CallStatus, PatchKind};
 use gm_view::time::relative_time;
 
-use crate::agent_screen::AgentRow;
 use crate::data::{Group, LineColors};
 use crate::icons;
 use crate::image_rows;
@@ -28,10 +23,8 @@ use crate::nav::keys::show_sequence;
 use crate::nav::prompt::Answer;
 use crate::nav::sections::Row;
 use crate::palette::{self, Tints};
-use crate::reviews::Turn;
 use crate::scrollbar::Bar;
 use crate::status::{self, Item, LineChange, Mark};
-use crate::threads::TYPES;
 use crate::ui::{App, Click, Hit, MIN_HEIGHT, MIN_WIDTH, Overlay};
 
 const DIM: Style = Style::new().fg(Color::DarkGray);
@@ -40,8 +33,6 @@ const ON: Style = Style::new().add_modifier(Modifier::REVERSED);
 /// The scroll bar's thumb (D265).
 const THUMB: Style = Style::new().fg(Color::Gray);
 const SCROLL_THUMB: &str = "█";
-/// The mark of a line a review thread covers.
-const THREAD_BAR: &str = "┃";
 /// The File screen's change signs (D258 (11)), (not staged, staged): a bar for an added or
 /// modified line, and an edge for lines removed after or before it. The staged glyph is
 /// open, so the background shows through it.
@@ -263,20 +254,13 @@ fn row_lines(
     app: &App,
     row: &Row<'_, Item>,
     on: bool,
-    covered: &std::collections::HashMap<u32, Badge>,
     width: usize,
     shown: &mut Vec<image_rows::Placed>,
 ) -> Vec<Line<'static>> {
     let wrap = app.wraps();
     match &row.section.item {
         Item::FileLine { index, mark } => {
-            let gutter = Gutter {
-                on,
-                thread: u32::try_from(index + 1)
-                    .ok()
-                    .and_then(|line| covered.get(&line).copied()),
-                folded: row.folded && !row.section.children.is_empty(),
-            };
+            let gutter = Gutter { on };
             file_line_rows(app, *index, *mark, gutter, width, wrap)
         }
         Item::Image(_) | Item::ImagePair { .. } => {
@@ -319,10 +303,6 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
     let mut backgrounds: Vec<(Rect, palette::Rgb)> = Vec::new();
     // The images drawn, to send or place once the rows are laid out (D268).
     let mut shown: Vec<image_rows::Placed> = Vec::new();
-    let covered = match (app.stack.top(), app.repo.file.as_ref()) {
-        (crate::ui::Screen::File { .. }, Some(file)) => thread_lines(app, &file.path),
-        _ => std::collections::HashMap::new(),
-    };
     for (index, row) in rows.iter().enumerate().skip(scroll) {
         if lines.len() >= height {
             break;
@@ -335,7 +315,7 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
             Span::raw(" ")
         };
         let on = index == cursor;
-        let mut drawn = row_lines(app, row, on, &covered, width.saturating_sub(1), &mut shown);
+        let mut drawn = row_lines(app, row, on, width.saturating_sub(1), &mut shown);
         drawn.truncate(height - lines.len());
         let tall = u16::try_from(drawn.len()).unwrap_or(1);
         let area = Rect::new(body.x, y, body.width, tall);
@@ -470,26 +450,12 @@ fn line_tone(app: &App, group: Group, path: &str, index: usize) -> Option<Tone> 
 /// Whether a row is a changed line, with its tone and the columns of a gutter tinted
 /// stronger (0 for one tone over the whole row: a diff line's gutter and code, D263).
 fn row_change(app: &App, row: &Row<'_, Item>) -> Option<(Tone, u16)> {
-    let tone = |added: bool| if added { Tone::Added } else { Tone::Removed };
     match &row.section.item {
         Item::Line {
             group,
             path,
             row: index,
         } => line_tone(app, *group, path, *index).map(|t| (t, 0)),
-        Item::Text {
-            version,
-            marked: true,
-            ..
-        } => Some((tone(matches!(version, Version::After)), 13)),
-        Item::Agent(AgentRow::Patch {
-            kind: PatchKind::Added,
-            ..
-        }) => Some((Tone::Added, 0)),
-        Item::Agent(AgentRow::Patch {
-            kind: PatchKind::Removed,
-            ..
-        }) => Some((Tone::Removed, 0)),
         _ => None,
     }
 }
@@ -592,7 +558,6 @@ fn file_line(row: &Row<'_, Item>) -> Line<'static> {
         path,
         letter,
         counts,
-        threads,
     } = &row.section.item
     else {
         return Line::default();
@@ -605,12 +570,6 @@ fn file_line(row: &Row<'_, Item>) -> Line<'static> {
     if let Some((added, deleted)) = counts {
         spans.push(Span::styled(format!("  +{added}"), color(Color::Green)));
         spans.push(Span::styled(format!(" -{deleted}"), color(Color::Red)));
-    }
-    if *threads > 0 {
-        spans.push(Span::styled(
-            format!("  {}{threads}", icons::THREADS),
-            color(Color::Yellow),
-        ));
     }
     Line::from(spans)
 }
@@ -665,21 +624,10 @@ fn diff_cell(
             staged: group == Group::Staged,
         });
     let number = if old_side { line.old_no } else { line.new_no };
-    // Threads sit on the new side's lines.
-    let thread = if old_side || line.kind == LineKind::Removed {
-        None
-    } else {
-        line.new_no
-            .and_then(|n| thread_lines(app, path).get(&n).copied())
-    };
     // Without tints a removed line is red, so it reads as removed (D251 (3)).
     let whole =
         (line.kind == LineKind::Removed && palette::tints().is_none()).then(|| color(Color::Red));
-    let gutter = Gutter {
-        on,
-        thread,
-        folded: false,
-    };
+    let gutter = Gutter { on };
     let colors = file.colors.get(&(hunk_index, line_index));
     Some(gutter_rows(
         mark, number, gutter, &line.text, colors, whole, fit,
@@ -778,46 +726,9 @@ fn history_line(app: &App, row: &Row<'_, Item>) -> Line<'static> {
     }
 }
 
-/// A row of the Thread and Keys screens.
+/// A row of the Keys screen.
 fn screen_line(row: &Row<'_, Item>) -> Line<'static> {
     match &row.section.item {
-        Item::Version { version, caption } => Line::from(vec![
-            Span::styled(
-                format!("{} {}", fold_icon(row), version.label()),
-                color(Color::Magenta).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!("  {caption}"), DIM),
-        ]),
-        Item::Text {
-            version,
-            number,
-            text,
-            marked,
-            colors,
-        } => {
-            let (sign, tint) = match (marked, version) {
-                (false, _) => (' ', None),
-                (true, Version::Before) => ('-', Some(Color::Red)),
-                (true, Version::After) => ('+', Some(Color::Green)),
-            };
-            let style = tint.map_or(Style::new(), color);
-            // With tints the background marks a changed line and its code keeps its colors;
-            // without them, the whole line takes the mark's color (D251 (3)).
-            let whole = tint.filter(|_| palette::tints().is_none()).map(color);
-            let mut spans = vec![
-                Span::styled(format!("    {number:>5} "), DIM),
-                Span::styled(format!("{sign} "), style),
-            ];
-            spans.extend(code_spans(text, Some(colors), whole, usize::MAX));
-            Line::from(spans)
-        }
-        Item::Messages { count } => Line::from(vec![
-            Span::styled(
-                format!("{} Messages", fold_icon(row)),
-                color(Color::Magenta).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!(" ({count})"), DIM),
-        ]),
         Item::KeyGroup { title, count } => Line::from(vec![
             Span::styled(
                 format!("{} {title}", fold_icon(row)),
@@ -847,43 +758,9 @@ struct Fit {
 struct Gutter {
     /// The cursor is on the line: its number stands out, as in an editor.
     on: bool,
-    /// The state of the strongest thread that covers the line.
-    thread: Option<Badge>,
-    /// The threads under the line are folded.
-    folded: bool,
 }
 
-const NO_GUTTER: Gutter = Gutter {
-    on: false,
-    thread: None,
-    folded: false,
-};
-
-/// The threads of the File screen's file, by line index (from 0): the strongest state of
-/// The threads of `path`, by line number (from 1): the strongest state of the threads
-/// covering each line, an open thread over a handled one over a resolved one.
-fn thread_lines(app: &App, path: &str) -> std::collections::HashMap<u32, Badge> {
-    let mut covered = std::collections::HashMap::new();
-    let rank = |badge: Badge| match badge {
-        Badge::Open => 3,
-        Badge::Handled => 2,
-        Badge::Outdated => 1,
-        Badge::Resolved => 0,
-    };
-    for comment in app.repo.comments.iter().filter(|c| c.path == path) {
-        let Some(location) = comment.location else {
-            continue;
-        };
-        let state = review::badge(comment);
-        for line in location.start_line..=location.end_line {
-            let slot = covered.entry(line).or_insert(state);
-            if rank(state) > rank(*slot) {
-                *slot = state;
-            }
-        }
-    }
-    covered
-}
+const NO_GUTTER: Gutter = Gutter { on: false };
 
 /// Columns of the File screen's gutter: the change bar, the number, the thread mark.
 const FILE_GUTTER: usize = 9;
@@ -937,8 +814,7 @@ fn file_line_rows(
 }
 
 /// A line of code in the gutter the File screen and the diffs share (D262): the change sign,
-/// the number (bold under the cursor, in a thread's color on its lines), the thread column
-/// and a space, then the code, cut at `width` or wrapped with the signs carried down. `whole`
+/// the number (bold under the cursor), a blank column and a space, then the code, cut at `width` or wrapped with the signs carried down. `whole`
 /// paints all the code in one style; `pad` fills each row to `width`.
 fn gutter_rows(
     mark: Mark,
@@ -949,18 +825,9 @@ fn gutter_rows(
     whole: Option<Style>,
     Fit { width, wrap, pad }: Fit,
 ) -> Vec<Vec<Span<'static>>> {
-    let number_style = match (gutter.on, gutter.thread) {
-        (true, _) => BOLD,
-        (false, Some(state)) => color(badge(state).2),
-        (false, None) => DIM,
-    };
-    // A thread's lines carry a bar in its color; the line its cards hang from shows a
-    // chevron while they are folded.
-    let thread = match gutter.thread {
-        Some(state) if gutter.folded => Span::styled(icons::FOLDED, color(badge(state).2)),
-        Some(state) => Span::styled(THREAD_BAR, color(badge(state).2)),
-        None => Span::raw(" "),
-    };
+    let number_style = if gutter.on { BOLD } else { DIM };
+    // The column after the number is kept blank, so the code stays where it was.
+    let thread = Span::raw(" ");
     let room = width.saturating_sub(FILE_GUTTER).max(1);
     let code = code_spans(text, colors, whole, if wrap { usize::MAX } else { room });
     let pieces = if wrap {
@@ -1142,154 +1009,7 @@ fn blame_row(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
             ));
             Line::from(spans)
         }
-        Item::Origin(origin) => origin_line(origin),
         _ => Line::default(),
-    }
-}
-
-/// A row of the Origin screen, as the app's panel words it.
-fn origin_line(row: &ProvenanceRow) -> Line<'static> {
-    match row {
-        ProvenanceRow::Note(text) => Line::styled(format!("  {text}"), DIM),
-        ProvenanceRow::Failure(text) => Line::styled(format!("  {text}"), color(Color::Red)),
-        ProvenanceRow::Cut(text) => {
-            Line::styled(format!("  {text}"), DIM.add_modifier(Modifier::ITALIC))
-        }
-        ProvenanceRow::Commit { oid, text } => {
-            let short = &oid[..oid.len().min(7)];
-            Line::from(vec![
-                Span::styled(format!("  {short}"), color(Color::Yellow)),
-                Span::raw(text.strip_prefix(short).unwrap_or(text).to_owned()),
-            ])
-        }
-        ProvenanceRow::Thread {
-            title,
-            harness,
-            evidence,
-            ambiguous,
-            ..
-        } => {
-            let mut spans = vec![
-                Span::styled(format!("    {} ", icons::AGENT), color(Color::Magenta)),
-                Span::styled(
-                    title.clone(),
-                    color(Color::Magenta).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(format!(" · {harness}"), DIM),
-            ];
-            if !evidence.is_empty() {
-                spans.push(Span::styled(
-                    format!(" · {}", evidence.join(", ")),
-                    color(Color::Cyan),
-                ));
-            }
-            if *ambiguous {
-                spans.push(Span::styled(" · ambiguous", color(Color::Yellow)));
-            }
-            Line::from(spans)
-        }
-        ProvenanceRow::Label { name, origin } => {
-            Line::styled(format!("      label {name} · {origin}"), DIM)
-        }
-        ProvenanceRow::Link {
-            relation, title, ..
-        } => Line::styled(format!("      {relation} {title}"), DIM),
-        ProvenanceRow::Edit {
-            path,
-            at,
-            evidence,
-            unverifiable,
-            ..
-        } => {
-            let mut parts = vec![format!("      edit {path}"), at.clone()];
-            if !evidence.is_empty() {
-                parts.push(evidence.join(", "));
-            }
-            parts.extend(unverifiable.map(str::to_owned));
-            let text = parts.join(" · ");
-            Line::styled(text, color(Color::Cyan))
-        }
-        ProvenanceRow::Entry { speaker, text } => Line::from(vec![
-            Span::styled(format!("        {speaker}: "), BOLD),
-            Span::styled(text.clone(), DIM),
-        ]),
-    }
-}
-
-/// A row of the Agent thread screen.
-fn agent_line(row: &Row<'_, Item>, agent: &AgentRow) -> Line<'static> {
-    let indent = "  ".repeat(row.depth + 1);
-    match agent {
-        AgentRow::Heading { title, count } => Line::from(vec![
-            Span::styled(
-                format!("{} {title}", fold_icon(row)),
-                color(Color::Magenta).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!(" ({count})"), DIM),
-        ]),
-        AgentRow::Text { text, quiet } => Line::styled(
-            format!("{indent}{text}"),
-            if *quiet { DIM } else { Style::new() },
-        ),
-        AgentRow::Call {
-            tool,
-            summary,
-            status,
-            duration,
-        } => {
-            let (mark, style) = match status {
-                CallStatus::Done => (icons::CALL_DONE, color(Color::Green)),
-                CallStatus::Failed => (icons::CALL_FAILED, color(Color::Red)),
-                CallStatus::Pending => (icons::CALL_PENDING, DIM),
-            };
-            let mut spans = vec![
-                Span::raw(format!("{indent}{} ", fold_icon(row))),
-                Span::styled(format!("{mark} "), style),
-                Span::styled(format!("{tool} "), BOLD),
-                Span::raw(summary.clone()),
-            ];
-            if let Some(duration) = duration {
-                spans.push(Span::styled(format!("  {duration}"), DIM));
-            }
-            Line::from(spans)
-        }
-        AgentRow::File {
-            path,
-            added,
-            removed,
-        } => Line::from(vec![
-            Span::raw(format!(
-                "{indent}{} {} {path}",
-                fold_icon(row),
-                icons::file(path)
-            )),
-            Span::styled(format!("  +{added}"), color(Color::Green)),
-            Span::styled(format!(" -{removed}"), color(Color::Red)),
-        ]),
-        AgentRow::Patch { kind, text, colors } => {
-            let style = match kind {
-                PatchKind::Added => color(Color::Green),
-                PatchKind::Removed => color(Color::Red),
-                PatchKind::Hunk => color(Color::Blue),
-                PatchKind::Context => Style::new(),
-            };
-            if colors.is_empty() {
-                return Line::styled(format!("{indent}{}", text.replace('\t', "    ")), style);
-            }
-            // The sign in its color; the code in its syntax colors, or whole in the sign's
-            // color when there are no tints to mark the line (D251 (3)).
-            let (sign, code) = text.split_at(text.chars().next().map_or(0, char::len_utf8));
-            let tinted = matches!(kind, PatchKind::Added | PatchKind::Removed);
-            let whole = (tinted && palette::tints().is_none()).then_some(style);
-            let mut spans = vec![Span::styled(format!("{indent}{sign}"), style)];
-            spans.extend(code_spans(code, Some(colors), whole, usize::MAX));
-            Line::from(spans)
-        }
-        AgentRow::Turn { number, prompt } => Line::from(vec![
-            Span::raw(format!("{indent}{} ", fold_icon(row))),
-            Span::styled(format!("Turn {number} "), BOLD),
-            Span::styled(prompt.clone(), DIM),
-        ]),
     }
 }
 
@@ -1351,57 +1071,14 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
             new,
             ..
         } => pair_lines(app, *group, path, (*old, *new), false, width, false).swap_remove(0),
-        Item::Card { id, part } => card_line(app, *id, part),
-        Item::Heading(Heading::Outdated { count, open }) => Line::styled(
-            format!(
-                "      {} {count} outdated {}",
-                if *open {
-                    icons::UNFOLDED
-                } else {
-                    icons::FOLDED
-                },
-                if *count == 1 { "thread" } else { "threads" }
-            ),
-            color(Color::Magenta),
-        ),
-        Item::Heading(Heading::Outside) => {
-            Line::styled("      Threads on lines this diff does not show:", DIM)
-        }
-        Item::Threads { count } => Line::from(vec![
-            Span::styled(
-                format!("{} Review threads", fold_icon(row)),
-                color(Color::Magenta).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!(" ({count})"), DIM),
-        ]),
-        Item::Turn { turn, count } => Line::from(vec![
-            Span::raw(format!("  {} ", fold_icon(row))),
-            Span::styled(
-                turn.title(),
-                if *turn == Turn::You {
-                    color(Color::Cyan)
-                } else {
-                    BOLD
-                },
-            ),
-            Span::styled(format!(" ({count})"), DIM),
-        ]),
-        Item::Thread { id } => thread_line(app, *id, width),
         Item::Commits { .. } | Item::Commit { .. } | Item::Stashes { .. } | Item::Stash { .. } => {
             history_line(app, row)
         }
         Item::FileLine { index, mark } => {
             file_line_rows(app, *index, *mark, NO_GUTTER, width, false).swap_remove(0)
         }
-        Item::BlameRun { .. } | Item::BlameLine { .. } | Item::Origin(_) => {
-            blame_row(app, row, width)
-        }
-        Item::Agent(agent) => agent_line(row, agent),
-        Item::Version { .. }
-        | Item::Text { .. }
-        | Item::Messages { .. }
-        | Item::KeyGroup { .. }
-        | Item::Binding { .. } => screen_line(row),
+        Item::BlameRun { .. } | Item::BlameLine { .. } => blame_row(app, row, width),
+        Item::KeyGroup { .. } | Item::Binding { .. } => screen_line(row),
     }
 }
 
@@ -1477,109 +1154,6 @@ pub(crate) fn role_style(role: SyntaxRole) -> Style {
     }
 }
 
-fn badge(badge: Badge) -> (&'static str, &'static str, Color) {
-    match badge {
-        Badge::Open => (icons::OPEN, "Open", Color::Yellow),
-        Badge::Handled => (icons::HANDLED, "Handled", Color::Cyan),
-        Badge::Resolved => (icons::RESOLVED, "Resolved", Color::Green),
-        Badge::Outdated => (icons::OUTDATED, "Outdated", Color::Magenta),
-    }
-}
-
-/// One row of a thread drawn under its lines.
-fn card_line(app: &App, id: i64, part: &Part) -> Line<'static> {
-    let state = app.repo.comment(id).map_or(Badge::Open, review::badge);
-    let edge = Span::styled("         │ ", color(badge(state).2));
-    let rest: Vec<Span<'static>> = match part {
-        Part::Head {
-            badge: b,
-            lines,
-            created_at,
-            chips,
-            ..
-        } => {
-            let (icon, word, tint) = badge(*b);
-            let mut spans = vec![
-                Span::styled(
-                    format!("{icon} {word}"),
-                    color(tint).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    format!(
-                        " · #{id} · {lines} · {}",
-                        made_label(now_secs(), *created_at)
-                    ),
-                    DIM,
-                ),
-            ];
-            if chips.agent {
-                spans.push(Span::styled(
-                    format!(" · {} {}", icons::AGENT, review::AGENT_WRITTEN),
-                    color(Color::Cyan),
-                ));
-            }
-            if let Some(label) = chips.label {
-                spans.push(Span::styled(
-                    format!(" · {}", label.as_str()),
-                    color(Color::Cyan),
-                ));
-            }
-            spans
-        }
-        Part::Text(text) => vec![Span::raw(text.clone())],
-        Part::Folded(summary) => vec![Span::styled(format!("{} {summary}", icons::FOLDED), DIM)],
-        Part::Reply {
-            agent,
-            author,
-            created_at,
-        } => {
-            let mut spans = vec![Span::styled(
-                reply_head(author, *created_at, now_secs()),
-                BOLD,
-            )];
-            if *agent {
-                spans.push(Span::styled(
-                    format!(" · {} {}", icons::AGENT, review::AGENT_WRITTEN),
-                    color(Color::Cyan),
-                ));
-            }
-            spans
-        }
-        Part::Toggle(toggle) => vec![Span::styled(toggle.label(), DIM)],
-    };
-    let mut spans = vec![edge];
-    spans.extend(rest);
-    Line::from(spans)
-}
-
-/// A thread in the Review threads section: its status, file and lines, and its last word.
-fn thread_line(app: &App, id: i64, width: usize) -> Line<'static> {
-    let Some(comment) = app.repo.comment(id) else {
-        return Line::default();
-    };
-    let (icon, _, tint) = badge(review::badge(comment));
-    let (start, end) = review::shown_range(comment);
-    let name = comment.path.rsplit('/').next().unwrap_or(&comment.path);
-    let head = format!("    {icon} #{id} {name} {}  ", range_label(start, end));
-    let last = comment
-        .replies
-        .iter()
-        .max_by_key(|reply| (reply.created_at, reply.id))
-        .map_or(comment.body.as_str(), |reply| reply.body.as_str());
-    let summary: String = gm_view::local_review::summary(last)
-        .chars()
-        .take(width.saturating_sub(head.chars().count()))
-        .collect();
-    Line::from(vec![
-        Span::styled(head, color(tint)),
-        Span::styled(summary, DIM),
-    ])
-}
-
-// ---- The bottom lines ----
-
-/// A chip that stands out: the terminal's background on its blue with tints (D250 (4)),
-/// reversed without.
 fn chip_style() -> Style {
     match palette::tints() {
         Some(tints) => Style::new()
@@ -1589,6 +1163,8 @@ fn chip_style() -> Style {
         None => ON.add_modifier(Modifier::BOLD),
     }
 }
+
+// ---- The bottom lines ----
 
 fn draw_mode_line(frame: &mut Frame, app: &mut App, area: Rect) {
     let mut strip = Strip::new(area);
@@ -1766,7 +1342,7 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
         return;
     };
     let width = usize::from(body.width.saturating_sub(2)).max(10);
-    let mut text: Vec<Line> = review::wrap(&composer.text, width)
+    let mut text: Vec<Line> = wrap(&composer.text, width)
         .into_iter()
         .map(Line::raw)
         .collect();
@@ -1778,24 +1354,10 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
         ])),
     }
     let shown = text.len().min(6);
-    let extra = usize::from(composer.typed()) + usize::from(composer.error.is_some());
+    let extra = usize::from(composer.error.is_some());
     let height = u16::try_from(shown + extra + 3).unwrap_or(u16::MAX);
-    let inner = panel(frame, body, height, &composer.title());
+    let inner = panel(frame, body, height, crate::composer::Composer::TITLE);
     let mut lines: Vec<Line> = Vec::new();
-    if composer.typed() {
-        let mut spans = vec![Span::styled("type ", DIM)];
-        for (index, (word, _)) in TYPES.iter().enumerate() {
-            let style = if index == composer.kind % TYPES.len() {
-                chip_style()
-            } else {
-                DIM
-            };
-            spans.push(Span::styled(format!(" {word} "), style));
-            spans.push(Span::raw(" "));
-        }
-        spans.push(Span::styled(" Tab", DIM));
-        lines.push(Line::from(spans));
-    }
     let skip = text.len() - shown;
     lines.extend(text.into_iter().skip(skip));
     if let Some(error) = &composer.error {
@@ -1803,7 +1365,7 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     }
     let open = guard.accepts(Answer::Confirm, now);
     let cancel = guard.accepts(Answer::Cancel, now);
-    let save = composer.save_label();
+    let save = crate::composer::Composer::SAVE_LABEL;
     lines.push(Line::from(vec![
         Span::styled("Ctrl+S ", guarded(open)),
         Span::styled(format!("{save}   "), DIM),
@@ -1812,6 +1374,45 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     ]));
     frame.render_widget(Paragraph::new(lines), inner);
     app.hits.retain(|hit| !inner.intersects(hit.area));
+}
+
+/// Splits a body into lines of at most `columns` characters, at spaces where it
+/// can. A word longer than a line is cut. Empty lines of the body are kept.
+fn wrap(body: &str, columns: usize) -> Vec<String> {
+    let columns = columns.max(1);
+    let mut out = Vec::new();
+    for line in body.lines() {
+        let mut current = String::new();
+        let mut width = 0;
+        for word in line.split(' ') {
+            let mut word = word.to_owned();
+            // A word wider than a line: fill the current line, then cut the word.
+            while word.chars().count() > columns {
+                if width > 0 {
+                    out.push(std::mem::take(&mut current));
+                    width = 0;
+                }
+                let head: String = word.chars().take(columns).collect();
+                word = word.chars().skip(columns).collect();
+                out.push(head);
+            }
+            let len = word.chars().count();
+            if width == 0 {
+                current = word;
+                width = len;
+            } else if width + 1 + len <= columns {
+                current.push(' ');
+                current.push_str(&word);
+                width += 1 + len;
+            } else {
+                out.push(std::mem::take(&mut current));
+                current = word;
+                width = len;
+            }
+        }
+        out.push(current);
+    }
+    out
 }
 
 fn draw_question(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {

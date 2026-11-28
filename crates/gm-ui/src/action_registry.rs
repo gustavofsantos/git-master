@@ -7,25 +7,17 @@
 // `from_id` has no caller outside the tests yet.
 #![allow(dead_code)]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use gm_schema::threads::MemoryMark;
 use gm_schema::{
-    BranchEntry, CommandKind, ConflictSite, DiffSide, Feature, FeatureSet, HunkId, ReviewComment,
-    ReviewStatus, StageTarget, StashEntry, StatusEntry, WorkflowInfo, WorkflowInput, WorkspaceRow,
-    WorktreeEntry,
+    CommandKind, DiffSide, Feature, FeatureSet, HunkId, StageTarget, StashEntry, StatusEntry,
+    WorkspaceRow, WorktreeEntry,
 };
 
 use crate::compare::ChangesTab;
-use crate::memories::{self, Placement};
 use crate::move_file::{DropTarget, FOLDER_REASON, MISSING_FOLDER, SAME_BRANCH, SAME_WORKTREE};
-use crate::stacks::Stacks;
 use crate::stashes;
 use crate::submodule::Submodules;
-use crate::thread_curate::{self, ThreadField};
-use crate::transform_run;
-use crate::workflows_page::PageState;
 
 /// Why an action is not enabled, as a short English sentence for the user.
 pub type Reason = &'static str;
@@ -71,20 +63,8 @@ pub enum ArgKind {
     /// A workspace of the sidebar's list, by its folder (D183).
     Workspace,
     Commit,
-    /// A manual workflow, as the engine listed it.
-    Workflow,
-    /// A built-in workflow template, as the engine listed it.
-    Template,
     /// A stash of the Stashes page's list.
     Stash,
-    /// A review comment of the Working Copy diff, by its id (B4c).
-    ReviewComment,
-    /// The thread the Threads page has selected, or the thread a row names (T6).
-    Thread,
-    /// The label the Labels page has selected, or the label a row names (P4).
-    Label,
-    /// The memory the Memories tab has selected (D190).
-    Memory,
 }
 
 /// The target of one run. Its kind must match the action's `ArgKind`.
@@ -106,35 +86,12 @@ pub enum Args {
     Workspace(String),
     /// The text to copy from a commit of the history page: its id, or its message.
     Commit(String),
-    /// The name of a listed manual workflow.
-    Workflow(String),
-    /// The name of a listed built-in template.
-    Template(String),
     /// A stash of the list: its index and commit id, which the engine checks,
     /// and its name `stash@{n}` for the dialogs.
     Stash {
         index: u32,
         oid: String,
         label: String,
-    },
-    /// The review comment with this id, as the listing gave it (B4c).
-    ReviewComment(i64),
-    /// A thread, by its uid, with its star as the page shows it (T6).
-    Thread {
-        uid: String,
-        starred: bool,
-    },
-    /// A label, by its id, with its name and attachment count as the list shows them (P4).
-    /// The count is what the delete confirmation says.
-    Label {
-        id: i64,
-        name: String,
-        attachments: u32,
-    },
-    /// A memory, by its uid, and whether it is a proposal (D190).
-    Memory {
-        uid: String,
-        proposed: bool,
     },
 }
 
@@ -159,10 +116,6 @@ pub enum Effect {
     Copy(String),
     /// The commit message for the clipboard, noticed as a message and not echoed.
     CopyMessage(String),
-    /// Replaces the composer text with the suggestion.
-    UseSuggestion(String),
-    /// Drops the suggestion; the composer keeps its text.
-    DiscardSuggestion,
     /// A path on disk, for the system file manager.
     Reveal(PathBuf),
     FocusCommitMessage,
@@ -195,18 +148,8 @@ pub enum Effect {
     OpenNewBranchDialog {
         start: Option<String>,
     },
-    /// Opens the restack dialog for the stack `branch` is in: it plans the
-    /// restack and asks before anything moves (D14, D142).
-    OpenRestackDialog {
-        branch: String,
-    },
     /// Opens the delete-branch dialog, which asks before the branch goes.
     OpenDeleteBranchDialog(String),
-    /// Opens the inputs dialog of a workflow that declares inputs; Run there sends it.
-    OpenWorkflowInputs {
-        workflow: String,
-        inputs: Vec<WorkflowInput>,
-    },
     /// Opens the delete-merged-branches dialog, which lists what Git would
     /// delete and asks before anything goes.
     OpenMergedBranchesDialog,
@@ -225,8 +168,6 @@ pub enum Effect {
     OpenQuickOpen,
     /// Opens the Code page (N2).
     ShowCode,
-    /// Opens the Health tab of the Code page and asks for the code health.
-    ShowCodeHealth,
     /// Opens the text search page and puts the cursor in its box (N3).
     ShowSearch,
     /// Opens the Code page on a file of the worktree, at a line if given.
@@ -234,92 +175,20 @@ pub enum Effect {
         path: String,
         line: Option<u32>,
     },
-    /// Opens the provenance panel of the Code page for the lines picked in the viewer (P4, D144).
-    ShowProvenance(crate::provenance_view::Asked),
-    /// Opens the Workflows page and asks the engine for the workflow files.
-    ShowWorkflows,
     /// Opens the Stashes page and asks the engine for the stashes (B2).
     ShowStashes,
     /// Opens the Reflog page and asks the engine for the first page of HEAD's reflog (B3).
     ShowReflog,
-    /// Opens the Threads page and asks the engine for the first page of threads (T5).
-    ShowThreads,
-    /// What the Memories tab's actions do (D190).
-    Memory(MemoryEffect),
-    /// Opens the Labels page and asks the engine for the labels of the repository (P4).
-    ShowLabels,
-    /// Opens the Local review page and asks the engine for the review comments (B4d).
-    ShowLocalReview,
-    /// Opens the Inbox page (UI redesign, slice 1).
-    ShowInbox,
-    /// Undoes the last operation that can be undone; today the last restack.
-    UndoLastOperation,
-    /// Opens the Working Copy on the unstaged side of `path`, with the cursor on
-    /// working-tree line `line` (B4d).
-    ShowReviewInDiff {
-        path: String,
-        line: u32,
-    },
     /// Opens the dialog that stashes the working copy's changes (B2, D94).
     OpenNewStashDialog,
-    /// Opens the composer that comments on the working-tree lines `start_line` to
-    /// `end_line` of `path` (B4c).
-    OpenReviewComposer {
-        path: String,
-        start_line: u32,
-        end_line: u32,
-    },
-    /// Opens the composer that comments on the text selected in `path`, a surface
-    /// that is not the working tree (D141). The window reads the text from the pane.
-    OpenReviewComposerByText {
-        path: String,
-    },
-    /// Opens the composer that edits the body of review comment `id` (B4c).
-    OpenReviewEdit {
-        id: i64,
-    },
     /// Opens the dialog that asks before the stash `oid` at `index` is dropped (B2).
     OpenDropStashDialog {
         index: u32,
         oid: String,
         label: String,
     },
-    /// Opens the dialog that edits one field of thread `uid`, or exports it (T6).
-    OpenLinkThread(String),
-    OpenThreadField {
-        field: ThreadField,
-        uid: String,
-    },
-    /// Reads thread `uid` as Markdown and copies it to the clipboard once it is read (T6).
-    CopyThreadMarkdown(String),
-    /// Opens every tool-call group of the thread shown (`open`), or closes every one.
-    ThreadFolds {
-        open: bool,
-    },
-    /// Opens the confirmation that deletes thread `uid` (T6).
-    OpenDeleteThreadDialog(String),
-    /// Opens the confirmation of a scrub of every stored thread (T6).
-    OpenScrubDialog,
-    /// Opens the Threads page filtered to the threads that touched this path (T6).
-    ShowThreadsFor(String),
-    /// Opens the Threads settings dialog (T7).
-    OpenThreadsSettings,
-    /// Opens one of the Labels page's dialogs (P4).
-    OpenLabelDialog(LabelDialog),
-    /// Opens the confirmation that moves the open workflow's file to the trash.
-    OpenDeleteWorkflow,
-    /// Asks the engine for a dry run of the open workflow's file.
-    DryRunWorkflow,
     /// Turns the Gravatar lookup of author pictures on or off (D110).
     SetAuthorPictures(bool),
-    /// Opens the new-branch dialog for a child of local branch `parent` (D138).
-    OpenNewChildDialog {
-        parent: String,
-    },
-    /// Opens the palette on the parent step of Set Parent… for `branch`.
-    PickStackParent {
-        branch: String,
-    },
     /// Opens the palette on the target step of a move action, with the file
     /// at `path` selected, so the branch or worktree is picked there.
     PickMoveTarget {
@@ -332,48 +201,6 @@ pub enum Effect {
         path: String,
         target: DropTarget,
     },
-}
-
-/// What the window knows of the commit message suggestions and their workflows, for the rules.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MessageCtx<'a> {
-    /// Whether a `transform.commit_message` workflow is loaded (`WF3d`): Suggest Message runs it.
-    pub transform: bool,
-    /// The message a workflow offered and the person has not used or dropped.
-    pub suggestion: Option<&'a str>,
-    /// The `prepare-commit` sections the Git config holds, as the listing gave them (`WF3e`); empty
-    /// when there are none or the listing has not come yet.
-    pub sections: &'a [String],
-}
-
-/// What the window knows of the manual workflows, for the rules.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WorkflowCtx<'a> {
-    /// The workflows the engine listed; `None` until the first listing.
-    pub listed: Option<&'a [WorkflowInfo]>,
-    /// The newest run waiting for an approval, and the run's id.
-    pub awaiting: Option<(i64, &'a str)>,
-    /// The newest run that has not ended.
-    pub active: Option<i64>,
-    /// The user's workflows folder, when the listing gave one.
-    pub user_dir: Option<&'a str>,
-    /// The built-in templates the listing gave, by name.
-    pub templates: &'a [String],
-    /// The Workflows page: whether it is the screen, what is open, its changes.
-    pub page: PageState<'a>,
-}
-
-/// Where the lines picked to comment on are (B4c, D141); shared with the terminal
-/// companion in `gm_view::compose` (D235 (3)).
-pub use gm_view::compose::CommentSpot;
-
-/// What the window knows of the review comments, for the rules (B4c).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ReviewCtx<'a> {
-    /// The comments the engine listed; `None` until the first listing.
-    pub comments: Option<&'a [ReviewComment]>,
-    /// Where the lines picked to comment on are.
-    pub spot: CommentSpot<'a>,
 }
 
 /// The window state an action's rule reads. Built by the window for each run.
@@ -392,8 +219,6 @@ pub struct Context<'a> {
     pub current_branch: Option<&'a str>,
     /// The repository's working tree root; `None` when no repository is open.
     pub root: Option<&'a str>,
-    pub messages: MessageCtx<'a>,
-    pub workflows: WorkflowCtx<'a>,
     /// The worktrees listed for the open repository, main checkout first.
     pub worktrees: &'a [WorktreeEntry],
     /// The workspaces the sidebar lists under the root, by name (D183).
@@ -404,117 +229,19 @@ pub struct Context<'a> {
     pub author_pictures: AuthorPictures,
     /// A fetch, pull or push with lease is in flight; the three refuse another one meanwhile.
     pub remote_running: bool,
-    /// The review comments and the Working Copy diff's selection (B4c).
-    pub review: ReviewCtx<'a>,
     /// The path of the selected row of the Working Copy list: the file a move takes.
     pub selected_file: Option<&'a str>,
-    /// The thread selected on the Threads page, which the thread actions take (T6).
-    pub selected_thread: Option<ThreadRef<'a>>,
-    /// The label selected on the Labels page, which the label actions take (P4).
-    pub selected_label: Option<LabelRef<'a>>,
-    /// The memory the Memories tab has selected, which the memory actions take (D190).
-    pub selected_memory: Option<MemoryRef<'a>>,
-    /// The branch stacks and the branch whose parent is being chosen (D138).
-    pub stack: StackCtx<'a>,
-    /// The text file open in the Code viewer, and the lines picked in it (P4).
-    pub code: CodeCtx<'a>,
     /// The submodules of the status and the last read of each (D175); `None` when no status is loaded.
     pub submodules: Option<&'a Submodules>,
     /// The preview features that are on (D169): an action of a feature that is off is hidden.
     pub features: FeatureSet,
-    /// The last operation of the operation log that can be undone, as the Undo button names it;
-    /// `None` when there is none. Today only a restack records an undo.
-    pub undoable: Option<&'a str>,
     /// The members of the workspace the window shows, by folder name; empty in a plain
     /// repository and until the engine answered (D256).
     pub members: &'a [String],
 }
 
-/// What the Code viewer shows, for the rules: the text file on screen and the lines picked in it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CodeCtx<'a> {
-    /// The repository-relative path of the text file on screen; `None` for any other kind.
-    pub file: Option<&'a str>,
-    /// The first and last picked line, 1-based, both ends inclusive.
-    pub lines: Option<(u32, u32)>,
-}
-
-/// What the stack actions read: the last stack snapshot, and the branch Set
-/// Parent… was run on, while its parent is picked.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct StackCtx<'a> {
-    pub stacks: Option<&'a Stacks>,
-    pub subject: Option<&'a str>,
-    /// The last branch listing, to tell a local branch from a remote one.
-    pub branches: &'a [BranchEntry],
-}
-
-/// The thread the Threads page has selected: its uid and its star.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ThreadRef<'a> {
-    pub uid: &'a str,
-    pub starred: bool,
-}
-
-/// The dialog a label action opens, with what it names (P4). Nothing is sent before its button.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LabelDialog {
-    /// The New Label dialog: a name, a description and a colour.
-    New,
-    /// The Rename Label dialog of label `id`, prefilled with its name.
-    Rename { id: i64, name: String },
-    /// The confirmation that deletes label `id`, which has `attachments` rows.
-    Delete {
-        id: i64,
-        name: String,
-        attachments: u32,
-    },
-}
-
-/// The label the Labels page has selected: its id, its name and its attachment count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LabelRef<'a> {
-    pub id: i64,
-    pub name: &'a str,
-    pub attachments: u32,
-}
-
-/// What a memory action does (D190): shows the tab, opens New Memory, or accepts or rejects a
-/// proposed memory by its uid.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MemoryEffect {
-    Show,
-    New,
-    Accept(String),
-    Reject(String),
-    /// Opens the Manage Contexts dialog (D191).
-    ManageContexts,
-    /// Records the person's `mark` on the memory `uid`, with no reason (D202). The palette sends
-    /// it; the detail pane sends its own reason.
-    Mark {
-        uid: String,
-        mark: MemoryMark,
-    },
-    /// Opens the picker of the contexts the memory moves into (D193 (8)).
-    MoveToContext(String),
-    /// Opens the picker of the contexts the memory is attached to.
-    AttachToContext(String),
-    /// Opens the detach of the memory from one of its contexts: the confirmation when it is in one
-    /// context, else the picker of its contexts.
-    DetachFromContext(String),
-}
-
-/// The memory the Memories tab has selected: its uid, whether it is a proposal, and where it
-/// sits, which the moves between the repository and its contexts take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MemoryRef<'a> {
-    pub uid: &'a str,
-    pub proposed: bool,
-    pub placement: Placement,
-}
-
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 130] = [
+const SPECS: [Spec; 68] = [
     spec(
         "file.stage",
         "Stage File",
@@ -600,48 +327,6 @@ const SPECS: [Spec; 130] = [
         Category::Branches,
     ),
     spec(
-        "branch.new_child",
-        "New Child Branch",
-        Some("⌘B"),
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
-        "stack.set_parent",
-        "Set Parent…",
-        None,
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
-        "stack.choose_parent",
-        "Choose Parent",
-        None,
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
-        "stack.remove",
-        "Remove From Stack",
-        None,
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
-        "stack.reparent_grandparent",
-        "Reparent to Grandparent",
-        None,
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
-        "stack.restack",
-        "Restack This Stack",
-        Some("⇧⌘R"),
-        ArgKind::Branch,
-        Category::Branches,
-    ),
-    spec(
         "remote.push_with_lease",
         "Push With Lease",
         Some("⇧⌘P"),
@@ -689,118 +374,6 @@ const SPECS: [Spec; 130] = [
         None,
         ArgKind::File,
         Category::WorkingCopy,
-    ),
-    spec(
-        "commit.suggest_message",
-        "Suggest Commit Message",
-        None,
-        ArgKind::None,
-        Category::Commit,
-    ),
-    spec(
-        "commit.use_suggestion",
-        "Replace Message With Suggestion",
-        None,
-        ArgKind::None,
-        Category::Commit,
-    ),
-    spec(
-        "commit.discard_suggestion",
-        "Discard Suggestion",
-        None,
-        ArgKind::None,
-        Category::Commit,
-    ),
-    spec(
-        "hook.convert",
-        "Convert Hooks to Workflows",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "workflow.run",
-        "Run Workflow…",
-        None,
-        ArgKind::Workflow,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.approve",
-        "Approve Workflow Step",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.reject",
-        "Reject Workflow Step",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.cancel",
-        "Cancel Workflow Run",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.new",
-        "New Workflow from Template…",
-        None,
-        ArgKind::Template,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.reload",
-        "Reload Workflows",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.open_folder",
-        "Open Workflows Folder",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.show",
-        "Show Workflows",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.open_in_editor",
-        "Open Workflow in Editor",
-        Some("⌘E"),
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.copy_path",
-        "Copy Workflow Path",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.delete",
-        "Delete Workflow…",
-        None,
-        ArgKind::None,
-        Category::Workflows,
-    ),
-    spec(
-        "workflow.dry_run",
-        "Dry Run Workflow",
-        None,
-        ArgKind::None,
-        Category::Workflows,
     ),
     spec(
         "remote.fetch",
@@ -937,13 +510,6 @@ const SPECS: [Spec; 130] = [
         Category::Repository,
     ),
     spec(
-        "code.health",
-        "Show Code Health",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
         "file.view",
         "View File",
         None,
@@ -1028,20 +594,6 @@ const SPECS: [Spec; 130] = [
         Category::Repository,
     ),
     spec(
-        "threads.show",
-        "Show Threads",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "labels.show",
-        "Show Labels",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
         "commit.checkout",
         "Check Out Commit (Detached)",
         None,
@@ -1056,186 +608,11 @@ const SPECS: [Spec; 130] = [
         Category::Branches,
     ),
     spec(
-        "review.comment",
-        "Comment on Selection",
-        Some("⇧⌘M"),
-        ArgKind::None,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "review.resolve",
-        "Resolve Comment",
-        None,
-        ArgKind::ReviewComment,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "review.reopen",
-        "Reopen Comment",
-        None,
-        ArgKind::ReviewComment,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "review.delete",
-        "Delete Comment",
-        None,
-        ArgKind::ReviewComment,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "review.edit",
-        "Edit Comment",
-        None,
-        ArgKind::ReviewComment,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "review.show",
-        "Show Local Review",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "review.open",
-        "Open Comment in Diff",
-        None,
-        ArgKind::ReviewComment,
-        Category::WorkingCopy,
-    ),
-    spec(
         "file.resolve_conflict",
         "Resolve Conflict",
         None,
         ArgKind::File,
         Category::WorkingCopy,
-    ),
-    spec(
-        "threads.star",
-        "Star Thread",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.rename",
-        "Rename Thread…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.note",
-        "Add Note…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.tags",
-        "Tags…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.link_commit",
-        "Link Thread to Commit…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.link_thread",
-        "Link to Thread…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.export",
-        "Export Thread…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.copy_markdown",
-        "Copy as Markdown",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.expand_all",
-        "Expand All Tool Calls",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.collapse_all",
-        "Collapse All Tool Calls",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.delete",
-        "Delete Thread…",
-        None,
-        ArgKind::Thread,
-        Category::Repository,
-    ),
-    spec(
-        "threads.scrub",
-        "Scrub Threads…",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "file.show_threads",
-        "Show Threads for File",
-        None,
-        ArgKind::File,
-        Category::WorkingCopy,
-    ),
-    spec(
-        "threads.settings",
-        "Threads Settings…",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "labels.new",
-        "New Label…",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "labels.rename",
-        "Rename Label…",
-        None,
-        ArgKind::Label,
-        Category::Repository,
-    ),
-    spec(
-        "labels.delete",
-        "Delete Label…",
-        None,
-        ArgKind::Label,
-        Category::Repository,
-    ),
-    spec(
-        "code.provenance",
-        "Show Why This Code Is Here…",
-        None,
-        ArgKind::None,
-        Category::Repository,
     ),
     spec(
         "submodule.open",
@@ -1294,93 +671,9 @@ const SPECS: [Spec; 130] = [
         Category::WorkingCopy,
     ),
     spec(
-        "memories.show",
-        "Show Memories",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "memories.new",
-        "New Memory",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "memories.accept",
-        "Accept Memory",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "memories.reject",
-        "Reject Memory",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "memories.mark_useful",
-        "Mark Memory Useful",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "memories.mark_wrong",
-        "Mark Memory Wrong",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "contexts.manage",
-        "Manage Contexts…",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "memories.move_to_context",
-        "Move to Context…",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "memories.attach_to_context",
-        "Attach to Context…",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "memories.detach_from_context",
-        "Detach from Context…",
-        None,
-        ArgKind::Memory,
-        Category::Repository,
-    ),
-    spec(
-        "inbox.show",
-        "Show Inbox",
-        None,
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
         "app.settings",
         "Open Settings",
         Some("⌘,"),
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
-        "operation.undo",
-        "Undo Last Operation",
-        Some("⌘Z"),
         ArgKind::None,
         Category::Repository,
     ),
@@ -1453,12 +746,6 @@ pub enum Action {
     CopyFilePath,
     FocusCommitMessage,
     NewBranch,
-    NewChildBranch,
-    SetStackParent,
-    ChooseStackParent,
-    RemoveFromStack,
-    ReparentToGrandparent,
-    Restack,
     PushWithLease,
     RenameBranch,
     DeleteBranch,
@@ -1466,22 +753,6 @@ pub enum Action {
     NewWorktree,
     DiscardFile,
     RevealFile,
-    SuggestMessage,
-    UseSuggestion,
-    DiscardSuggestion,
-    ConvertHooks,
-    RunWorkflow,
-    ApproveWorkflowStep,
-    RejectWorkflowStep,
-    CancelWorkflowRun,
-    NewWorkflowFromTemplate,
-    ReloadWorkflows,
-    OpenWorkflowsFolder,
-    ShowWorkflows,
-    OpenWorkflowInEditor,
-    CopyWorkflowPath,
-    DeleteWorkflow,
-    DryRunWorkflow,
     Fetch,
     Pull,
     OpenWorktree,
@@ -1505,7 +776,6 @@ pub enum Action {
     DeleteMergedBranches,
     QuickOpen,
     ShowCode,
-    ShowCodeHealth,
     ViewFile,
     MoveFileToBranch,
     MoveFileToWorktree,
@@ -1518,37 +788,9 @@ pub enum Action {
     StashPop,
     StashDrop,
     ShowReflog,
-    ShowThreads,
-    ShowLabels,
     CheckoutCommit,
     NewBranchFromCommit,
-    CommentOnSelection,
-    ResolveReviewComment,
-    ReopenReviewComment,
-    DeleteReviewComment,
-    EditReviewComment,
-    ShowLocalReview,
-    OpenReviewComment,
     ResolveConflict,
-    ThreadStar,
-    ThreadRename,
-    ThreadNote,
-    ThreadTags,
-    ThreadLinkCommit,
-    ThreadLinkThread,
-    ThreadExport,
-    ThreadCopyMarkdown,
-    ThreadExpandAll,
-    ThreadCollapseAll,
-    ThreadDelete,
-    ThreadScrub,
-    ShowThreadsForFile,
-    ThreadsSettings,
-    LabelNew,
-    LabelRename,
-    LabelDelete,
-    /// Opens the provenance panel for the lines picked in the Code viewer (P4, D144).
-    CodeProvenance,
     /// Switches this window to a checked-out submodule's folder (D175, D234).
     OpenSubmodule,
     /// Opens the New Workspace dialog (D183).
@@ -1565,32 +807,8 @@ pub enum Action {
     AddToWorkspace,
     /// Opens the dialog that removes one member of the open workspace (D256).
     RemoveWorkspaceMember,
-    /// Opens the Memories tab of the Threads page (D190).
-    ShowMemories,
-    /// Opens the New Memory dialog (D190).
-    NewMemory,
-    /// Accepts the selected proposed memory as it is (D190).
-    AcceptMemory,
-    /// Rejects the selected proposed memory (D190).
-    RejectMemory,
-    /// Records the person's useful mark on the selected accepted memory (D202).
-    MarkMemoryUseful,
-    /// Records the person's wrong mark on the selected accepted memory (D202).
-    MarkMemoryWrong,
-    /// Opens the Manage Contexts dialog: the contexts, their repositories and their memories (D191).
-    ManageContexts,
-    /// Moves the selected repository memory into a context (D193 (8)).
-    MoveMemoryToContext,
-    /// Attaches the selected accepted context memory to another context (D193 (8)).
-    AttachMemoryToContext,
-    /// Detaches the selected context memory from the context its scope names (D193 (8)).
-    DetachMemoryFromContext,
-    /// Opens the Inbox page (UI redesign, slice 1).
-    ShowInbox,
     /// Opens the settings dialog (D38). Planned: listed disabled until its slice lands.
     OpenSettings,
-    /// Undoes the last operation of the operation log that can be undone (UI redesign, slice 1).
-    UndoLastOperation,
     /// Stages every file of a folder of the Changes list, from its tri-state box (slice 2).
     StageFolder,
     /// Unstages every file of a folder of the Changes list, from its tri-state box (slice 2).
@@ -1635,33 +853,14 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
     match (action, args) {
         (Action::QuickOpen, _) => Effect::OpenQuickOpen,
         (Action::ShowCode, _) => Effect::ShowCode,
-        (Action::ShowCodeHealth, _) => Effect::ShowCodeHealth,
         (Action::SearchText, _) => Effect::ShowSearch,
         (Action::ViewFile, Args::File(path)) => Effect::ViewFile {
             path: path.clone(),
             line: None,
         },
-        (Action::ShowWorkflows, _) => Effect::ShowWorkflows,
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
-        (Action::ShowThreads, _) => Effect::ShowThreads,
-        (Action::ShowMemories, _) => Effect::Memory(MemoryEffect::Show),
-        (Action::ShowLabels, _) => Effect::ShowLabels,
-        (Action::ShowLocalReview, _) => Effect::ShowLocalReview,
-        (Action::ShowInbox, _) => Effect::ShowInbox,
         _ => Effect::ShowHistory,
-    }
-}
-
-/// The rule of Undo Last Operation: an open, idle repository whose operation log has an
-/// operation that can be undone.
-fn undo_rule(ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)?;
-    idle(ctx)?;
-    if ctx.undoable.is_some() {
-        Ok(())
-    } else {
-        Err("Nothing to undo.")
     }
 }
 
@@ -1736,199 +935,6 @@ pub(crate) const SELECT_THREAD: Reason = "Select a thread first.";
 pub(crate) const SELECT_LABEL: Reason = "Select a label first.";
 /// The reason of a memory action when no memory is selected (D190).
 pub(crate) const SELECT_MEMORY: Reason = "Select a proposed memory first.";
-/// The reason of Accept or Reject on a memory that is not a proposal (D190).
-const NOT_PROPOSED_MEMORY: Reason = "Only a proposed memory can be accepted or rejected.";
-
-/// The target of a label action: the label the Labels page has selected, or the one a row names.
-#[must_use]
-pub(crate) fn label_args(label: LabelRef<'_>) -> Args {
-    Args::Label {
-        id: label.id,
-        name: label.name.to_owned(),
-        attachments: label.attachments,
-    }
-}
-
-/// The target of a memory action: the memory the Memories tab has selected.
-#[must_use]
-pub(crate) fn memory_args(memory: MemoryRef<'_>) -> Args {
-    Args::Memory {
-        uid: memory.uid.to_owned(),
-        proposed: memory.proposed,
-    }
-}
-
-/// The rules of the memory actions on the selected memory. Accept and Reject need a proposal (D190).
-/// Move, Attach and Detach need the placement the engine takes (D193 (8)): the memory model checks
-/// it as the engine does, so the menu and the engine give the same answer.
-fn memory_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)?;
-    let Args::Memory { uid, proposed } = args else {
-        return Err(SELECT_MEMORY);
-    };
-    if matches!(action, Action::AcceptMemory | Action::RejectMemory) {
-        return if *proposed {
-            Ok(())
-        } else {
-            Err(NOT_PROPOSED_MEMORY)
-        };
-    }
-    let Some(memory) = ctx
-        .selected_memory
-        .filter(|memory| memory.uid == uid.as_str())
-    else {
-        return Err(SELECT_MEMORY);
-    };
-    match action {
-        Action::MarkMemoryUseful | Action::MarkMemoryWrong => {
-            memories::check_mark(memory.placement)
-        }
-        Action::MoveMemoryToContext => memories::check_move(memory.placement),
-        Action::AttachMemoryToContext => memories::check_attach(memory.placement),
-        _ => memories::check_detach(memory.placement),
-    }
-}
-
-/// The rule of New Label: a repository is open. The dialog takes no target.
-fn label_new_rule(ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)
-}
-
-/// The rule of Rename and Delete Label: a repository is open and a label is named.
-fn label_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)?;
-    match args {
-        Args::Label { .. } => Ok(()),
-        _ => Err(SELECT_LABEL),
-    }
-}
-
-/// What the label actions do with their target: each opens its dialog, which asks before
-/// anything is sent. Nothing is sent from the registry.
-fn label_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
-    Ok(match (action, args) {
-        (Action::LabelNew, _) => Effect::OpenLabelDialog(LabelDialog::New),
-        (Action::LabelRename, Args::Label { id, name, .. }) => {
-            Effect::OpenLabelDialog(LabelDialog::Rename {
-                id: *id,
-                name: name.clone(),
-            })
-        }
-        (
-            Action::LabelDelete,
-            Args::Label {
-                id,
-                name,
-                attachments,
-            },
-        ) => Effect::OpenLabelDialog(LabelDialog::Delete {
-            id: *id,
-            name: name.clone(),
-            attachments: *attachments,
-        }),
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
-/// The target of a thread action: the thread the page has selected, or the one a row names.
-#[must_use]
-pub(crate) fn thread_args(thread: ThreadRef<'_>) -> Args {
-    Args::Thread {
-        uid: thread.uid.to_owned(),
-        starred: thread.starred,
-    }
-}
-
-/// What the thread actions do with their target: a star is sent, the field
-/// dialogs and the delete open their dialog, and the scrub and the file filter
-/// open the page or its confirmation.
-fn thread_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
-    Ok(match (action, args) {
-        (Action::ThreadStar, Args::Thread { uid, starred }) => {
-            Effect::Send(vec![thread_curate::star_command(uid, *starred)])
-        }
-        (
-            Action::ThreadRename
-            | Action::ThreadNote
-            | Action::ThreadTags
-            | Action::ThreadLinkCommit
-            | Action::ThreadExport,
-            Args::Thread { uid, .. },
-        ) => Effect::OpenThreadField {
-            field: thread_field(action),
-            uid: uid.clone(),
-        },
-        (Action::ThreadLinkThread, Args::Thread { uid, .. }) => Effect::OpenLinkThread(uid.clone()),
-        (Action::ThreadCopyMarkdown, Args::Thread { uid, .. }) => {
-            Effect::CopyThreadMarkdown(uid.clone())
-        }
-        (Action::ThreadExpandAll, Args::Thread { .. }) => Effect::ThreadFolds { open: true },
-        (Action::ThreadCollapseAll, Args::Thread { .. }) => Effect::ThreadFolds { open: false },
-        (Action::ThreadDelete, Args::Thread { uid, .. }) => {
-            Effect::OpenDeleteThreadDialog(uid.clone())
-        }
-        (Action::ThreadScrub, _) => Effect::OpenScrubDialog,
-        (Action::ThreadsSettings, _) => Effect::OpenThreadsSettings,
-        (Action::ShowThreadsForFile, Args::File(path)) => Effect::ShowThreadsFor(path.clone()),
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
-/// What the memory actions do (D190): they show the tab, open New Memory, or accept or reject the
-/// proposal they name.
-fn memory_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
-    Ok(match (action, args) {
-        (Action::NewMemory, _) => Effect::Memory(MemoryEffect::New),
-        (Action::ManageContexts, _) => Effect::Memory(MemoryEffect::ManageContexts),
-        (Action::AcceptMemory, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::Accept(uid.clone()))
-        }
-        (Action::RejectMemory, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::Reject(uid.clone()))
-        }
-        (Action::MarkMemoryUseful, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::Mark {
-                uid: uid.clone(),
-                mark: MemoryMark::Useful,
-            })
-        }
-        (Action::MarkMemoryWrong, Args::Memory { uid, .. }) => Effect::Memory(MemoryEffect::Mark {
-            uid: uid.clone(),
-            mark: MemoryMark::Wrong,
-        }),
-        (Action::MoveMemoryToContext, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::MoveToContext(uid.clone()))
-        }
-        (Action::AttachMemoryToContext, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::AttachToContext(uid.clone()))
-        }
-        (Action::DetachMemoryFromContext, Args::Memory { uid, .. }) => {
-            Effect::Memory(MemoryEffect::DetachFromContext(uid.clone()))
-        }
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
-/// The field a thread action's dialog edits. Only the field actions reach it.
-fn thread_field(action: Action) -> ThreadField {
-    match action {
-        Action::ThreadNote => ThreadField::Note,
-        Action::ThreadTags => ThreadField::Tags,
-        Action::ThreadLinkCommit => ThreadField::LinkCommit,
-        Action::ThreadExport => ThreadField::Export,
-        _ => ThreadField::Rename,
-    }
-}
-
-/// The rule of the thread actions: a repository is open and a thread is named.
-/// Changing a thread's text does not touch the worktree, so a change in flight does not refuse it.
-fn thread_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)?;
-    match args {
-        Args::Thread { .. } => Ok(()),
-        _ => Err(SELECT_THREAD),
-    }
-}
 
 /// The rule of Reveal in File Manager: a repository is open and the file is in it.
 fn reveal_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
@@ -1945,7 +951,6 @@ fn resolve_conflict_effect(args: &Args) -> Result<Effect, Reason> {
     };
     Ok(Effect::Send(vec![CommandKind::ReadConflict {
         path: path.clone(),
-        site: ConflictSite::WorkingCopy,
     }]))
 }
 
@@ -2121,7 +1126,7 @@ pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 pub(crate) const PREVIEW_OFF: Reason = "This is a preview feature.";
 
 impl Action {
-    pub const ALL: [Action; 130] = [
+    pub const ALL: [Action; 68] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -2134,12 +1139,6 @@ impl Action {
         Action::CopyFilePath,
         Action::FocusCommitMessage,
         Action::NewBranch,
-        Action::NewChildBranch,
-        Action::SetStackParent,
-        Action::ChooseStackParent,
-        Action::RemoveFromStack,
-        Action::ReparentToGrandparent,
-        Action::Restack,
         Action::PushWithLease,
         Action::RenameBranch,
         Action::DeleteBranch,
@@ -2147,22 +1146,6 @@ impl Action {
         Action::NewWorktree,
         Action::DiscardFile,
         Action::RevealFile,
-        Action::SuggestMessage,
-        Action::UseSuggestion,
-        Action::DiscardSuggestion,
-        Action::ConvertHooks,
-        Action::RunWorkflow,
-        Action::ApproveWorkflowStep,
-        Action::RejectWorkflowStep,
-        Action::CancelWorkflowRun,
-        Action::NewWorkflowFromTemplate,
-        Action::ReloadWorkflows,
-        Action::OpenWorkflowsFolder,
-        Action::ShowWorkflows,
-        Action::OpenWorkflowInEditor,
-        Action::CopyWorkflowPath,
-        Action::DeleteWorkflow,
-        Action::DryRunWorkflow,
         Action::Fetch,
         Action::Pull,
         Action::OpenWorktree,
@@ -2183,7 +1166,6 @@ impl Action {
         Action::DeleteMergedBranches,
         Action::QuickOpen,
         Action::ShowCode,
-        Action::ShowCodeHealth,
         Action::ViewFile,
         Action::MoveFileToBranch,
         Action::MoveFileToWorktree,
@@ -2196,36 +1178,9 @@ impl Action {
         Action::StashPop,
         Action::StashDrop,
         Action::ShowReflog,
-        Action::ShowThreads,
-        Action::ShowLabels,
         Action::CheckoutCommit,
         Action::NewBranchFromCommit,
-        Action::CommentOnSelection,
-        Action::ResolveReviewComment,
-        Action::ReopenReviewComment,
-        Action::DeleteReviewComment,
-        Action::EditReviewComment,
-        Action::ShowLocalReview,
-        Action::OpenReviewComment,
         Action::ResolveConflict,
-        Action::ThreadStar,
-        Action::ThreadRename,
-        Action::ThreadNote,
-        Action::ThreadTags,
-        Action::ThreadLinkCommit,
-        Action::ThreadLinkThread,
-        Action::ThreadExport,
-        Action::ThreadCopyMarkdown,
-        Action::ThreadExpandAll,
-        Action::ThreadCollapseAll,
-        Action::ThreadDelete,
-        Action::ThreadScrub,
-        Action::ShowThreadsForFile,
-        Action::ThreadsSettings,
-        Action::LabelNew,
-        Action::LabelRename,
-        Action::LabelDelete,
-        Action::CodeProvenance,
         Action::OpenSubmodule,
         Action::NewWorkspace,
         Action::OpenWorkspace,
@@ -2234,19 +1189,7 @@ impl Action {
         Action::CheckOutMemberBranch,
         Action::AddToWorkspace,
         Action::RemoveWorkspaceMember,
-        Action::ShowMemories,
-        Action::NewMemory,
-        Action::AcceptMemory,
-        Action::RejectMemory,
-        Action::MarkMemoryUseful,
-        Action::MarkMemoryWrong,
-        Action::ManageContexts,
-        Action::MoveMemoryToContext,
-        Action::AttachMemoryToContext,
-        Action::DetachMemoryFromContext,
-        Action::ShowInbox,
         Action::OpenSettings,
-        Action::UndoLastOperation,
         Action::StageFolder,
         Action::UnstageFolder,
         Action::OpenWorktreeNewWindow,
@@ -2277,30 +1220,11 @@ impl Action {
         !matches!(self, Action::RenameBranch | Action::OpenSettings)
     }
 
-    /// The actions that make or change a stack's metadata (D138).
-    fn is_stack_action(self) -> bool {
-        matches!(
-            self,
-            Action::NewChildBranch
-                | Action::SetStackParent
-                | Action::ChooseStackParent
-                | Action::RemoveFromStack
-                | Action::ReparentToGrandparent
-                | Action::Restack
-        )
-    }
-
     /// The preview feature the action belongs to, if any (D169). Its menus, its palette
     /// entry and its toolbar button are hidden while the feature is off.
     #[must_use]
     pub fn feature(self) -> Option<Feature> {
-        if self.is_stack_action() {
-            Some(Feature::Stacks)
-        } else if self == Action::ResolveConflict {
-            Some(Feature::ConflictResolver)
-        } else {
-            None
-        }
+        (self == Action::ResolveConflict).then_some(Feature::ConflictResolver)
     }
 
     /// Whether a window with `features` offers the action at all: false only for a preview
@@ -2313,21 +1237,11 @@ impl Action {
         }
     }
 
-    /// Whether the palette lists the action at its top level. Choose Parent is
-    /// only the second step of Set Parent…, so it is reached from there.
+    /// Whether the palette lists the action at its top level. The folder boxes of the
+    /// Changes list are not palette commands.
     #[must_use]
     pub fn listed_in_palette(self) -> bool {
-        !matches!(
-            self,
-            Action::ChooseStackParent | Action::StageFolder | Action::UnstageFolder
-        )
-    }
-
-    /// Whether a menu asks before it runs the action, though it destroys
-    /// nothing: Reparent to Grandparent changes the stack (docs/guide/stacks.md).
-    #[must_use]
-    pub fn asks_first(self) -> bool {
-        self == Action::ReparentToGrandparent
+        !matches!(self, Action::StageFolder | Action::UnstageFolder)
     }
 
     /// Whether the action throws away work. Menus show it in red and ask first.
@@ -2344,9 +1258,6 @@ impl Action {
                 | Action::RemoveWorkspaceMember
                 | Action::DiscardAllChanges
                 | Action::StashDrop
-                | Action::DeleteReviewComment
-                | Action::ThreadDelete
-                | Action::LabelDelete
         )
     }
 
@@ -2357,17 +1268,10 @@ impl Action {
             Action::ShowHistory
                 | Action::QuickOpen
                 | Action::ShowCode
-                | Action::ShowCodeHealth
                 | Action::SearchText
                 | Action::ViewFile
-                | Action::ShowWorkflows
                 | Action::ShowStashes
                 | Action::ShowReflog
-                | Action::ShowThreads
-                | Action::ShowMemories
-                | Action::ShowLabels
-                | Action::ShowLocalReview
-                | Action::ShowInbox
         )
     }
 
@@ -2460,92 +1364,6 @@ impl Action {
         )
     }
 
-    /// Whether the rules of `workflow_rule` and `workflow_effect` decide the action.
-    fn is_workflow_rule(self) -> bool {
-        matches!(
-            self,
-            Action::RunWorkflow
-                | Action::ApproveWorkflowStep
-                | Action::RejectWorkflowStep
-                | Action::CancelWorkflowRun
-                | Action::NewWorkflowFromTemplate
-                | Action::ReloadWorkflows
-                | Action::OpenWorkflowsFolder
-                | Action::OpenWorkflowInEditor
-                | Action::CopyWorkflowPath
-                | Action::DeleteWorkflow
-                | Action::DryRunWorkflow
-        )
-    }
-
-    /// Whether the action is one of the Labels page's write actions (P4), which `label_effect` plans.
-    /// Whether the action is one of the memory actions that `memory_effect` plans.
-    fn is_memory_effect(self) -> bool {
-        matches!(
-            self,
-            Action::NewMemory
-                | Action::AcceptMemory
-                | Action::RejectMemory
-                | Action::MarkMemoryUseful
-                | Action::MarkMemoryWrong
-                | Action::ManageContexts
-                | Action::MoveMemoryToContext
-                | Action::AttachMemoryToContext
-                | Action::DetachMemoryFromContext
-        )
-    }
-
-    /// Whether the action's rule is `memory_rule`: the ones that act on the selected memory.
-    fn is_memory_rule(self) -> bool {
-        matches!(
-            self,
-            Action::AcceptMemory
-                | Action::RejectMemory
-                | Action::MarkMemoryUseful
-                | Action::MarkMemoryWrong
-                | Action::MoveMemoryToContext
-                | Action::AttachMemoryToContext
-                | Action::DetachMemoryFromContext
-        )
-    }
-
-    fn is_label_action(self) -> bool {
-        matches!(
-            self,
-            Action::LabelNew | Action::LabelRename | Action::LabelDelete
-        )
-    }
-
-    /// Whether the action is one of the Threads page's curation actions (T6), which `thread_effect` plans.
-    fn is_thread_action(self) -> bool {
-        matches!(
-            self,
-            Action::ThreadStar
-                | Action::ThreadRename
-                | Action::ThreadNote
-                | Action::ThreadTags
-                | Action::ThreadLinkCommit
-                | Action::ThreadLinkThread
-                | Action::ThreadExport
-                | Action::ThreadCopyMarkdown
-                | Action::ThreadExpandAll
-                | Action::ThreadCollapseAll
-                | Action::ThreadDelete
-                | Action::ThreadScrub
-                | Action::ShowThreadsForFile
-                | Action::ThreadsSettings
-        )
-    }
-
-    /// Whether `thread_rule` decides the action: the actions on one selected thread.
-    fn is_thread_rule(self) -> bool {
-        self.is_thread_action()
-            && !matches!(
-                self,
-                Action::ThreadScrub | Action::ShowThreadsForFile | Action::ThreadsSettings
-            )
-    }
-
     /// Whether the action opens its own dialog, which asks before anything runs.
     /// A menu then does not ask a second time.
     #[must_use]
@@ -2561,8 +1379,6 @@ impl Action {
                 | Action::AddToWorkspace
                 | Action::RemoveWorkspaceMember
                 | Action::NewBranch
-                | Action::Restack
-                | Action::NewChildBranch
                 | Action::DeleteBranch
                 | Action::DeleteMergedBranches
                 | Action::DiscardFile
@@ -2570,25 +1386,6 @@ impl Action {
                 | Action::NewStash
                 | Action::StashDrop
                 | Action::NewBranchFromCommit
-                | Action::CommentOnSelection
-                | Action::EditReviewComment
-                | Action::ThreadRename
-                | Action::ThreadNote
-                | Action::ThreadTags
-                | Action::ThreadLinkCommit
-                | Action::ThreadLinkThread
-                | Action::ThreadExport
-                | Action::ThreadDelete
-                | Action::ThreadScrub
-                | Action::ThreadsSettings
-                | Action::LabelNew
-                | Action::LabelRename
-                | Action::LabelDelete
-                | Action::NewMemory
-                | Action::ManageContexts
-                | Action::MoveMemoryToContext
-                | Action::AttachMemoryToContext
-                | Action::DetachMemoryFromContext
         )
     }
 
@@ -2604,8 +1401,6 @@ impl Action {
         if !self.offered(ctx.features) {
             return Err(PREVIEW_OFF);
         }
-        // A thread, label or memory action run with no target (the palette, with none) says so.
-        self.missing_target(args).map_or(Ok(()), Err)?;
         if !self.takes(args) {
             return Err("No target for this action");
         }
@@ -2630,18 +1425,9 @@ impl Action {
             | Action::CompareRevisions
             | Action::QuickOpen
             | Action::ShowCode
-            | Action::ShowCodeHealth
             | Action::SearchText
-            | Action::ShowWorkflows
-            | Action::ShowReflog
-            | Action::ShowThreads
-            | Action::ShowLabels
-            | Action::ShowLocalReview
-            | Action::ShowInbox => repository_open(ctx),
-            Action::UndoLastOperation => undo_rule(ctx),
+            | Action::ShowReflog => repository_open(ctx),
             Action::StageFolder | Action::UnstageFolder => folder_rule(self, args, ctx).map(|_| ()),
-            Action::LabelNew => label_new_rule(ctx),
-            Action::LabelRename | Action::LabelDelete => label_rule(args, ctx),
             Action::CheckoutBranch => {
                 idle(ctx)?;
                 match args {
@@ -2652,7 +1438,6 @@ impl Action {
                 }
             }
             Action::NewBranch | Action::DeleteBranch => branch_rule(self, args, ctx),
-            _ if self.is_stack_action() => stack_rule(self, args, ctx),
             // A checkout of a commit moves HEAD, so it waits for an idle repository, like a branch.
             Action::DeleteMergedBranches | Action::CheckoutCommit | Action::NewBranchFromCommit => {
                 idle(ctx)
@@ -2675,48 +1460,15 @@ impl Action {
             Action::ShowAuthorPictures | Action::HideAuthorPictures => Ok(()),
             _ if self.copies_its_target() => Ok(()),
             Action::Fetch | Action::Pull | Action::PushWithLease => remote_rule(self, args, ctx),
-            Action::SuggestMessage | Action::UseSuggestion | Action::DiscardSuggestion => {
-                message_rule(self, ctx)
-            }
-            Action::ConvertHooks => convert_rule(ctx),
-            _ if self.is_workflow_rule() => workflow_rule(self, args, ctx),
             Action::StashApply | Action::StashPop | Action::StashDrop => {
                 stash_entry_rule(args, ctx)
             }
             _ if self.is_stash_rule() => stash_rule(self, ctx),
-            Action::CodeProvenance => provenance_rule(ctx).map(|_| ()),
-            Action::CommentOnSelection => comment_rule(ctx),
-            Action::ResolveReviewComment
-            | Action::ReopenReviewComment
-            | Action::DeleteReviewComment
-            | Action::EditReviewComment => review_entry_rule(self, args, ctx),
-            Action::OpenReviewComment => open_target(args, ctx).map(|_| ()),
             Action::ResolveConflict => resolve_conflict_rule(args, ctx),
-            _ if self.is_thread_rule() => thread_rule(args, ctx),
-            Action::ThreadScrub
-            | Action::ShowThreadsForFile
-            | Action::ShowMemories
-            | Action::ManageContexts
-            | Action::NewMemory => repository_open(ctx),
-            action if action.is_memory_rule() => memory_rule(action, args, ctx),
             // The settings and New Workspace dialogs need no repository.
-            Action::ThreadsSettings | Action::NewWorkspace => Ok(()),
+            Action::NewWorkspace => Ok(()),
             // The placeholders, refused above by `available`.
             _ => Err(NOT_AVAILABLE),
-        }
-    }
-
-    /// The reason a thread, label or memory action has no target, when it is run with none (the
-    /// palette, with nothing selected).
-    fn missing_target(self, args: &Args) -> Option<Reason> {
-        if !matches!(args, Args::None) {
-            return None;
-        }
-        match self.spec().args {
-            ArgKind::Thread => Some(SELECT_THREAD),
-            ArgKind::Label => Some(SELECT_LABEL),
-            ArgKind::Memory => Some(SELECT_MEMORY),
-            _ => None,
         }
     }
 
@@ -2769,17 +1521,7 @@ impl Action {
             (Action::StashApply | Action::StashPop | Action::StashDrop, _) => {
                 stash_effect(self, args)?
             }
-            (Action::CodeProvenance, _) => provenance_effect(ctx)?,
             (action, _) if action.is_workspace_effect() => workspace_effect(action, args)?,
-            (Action::CommentOnSelection, _) => comment_effect(ctx)?,
-            (
-                Action::EditReviewComment
-                | Action::ResolveReviewComment
-                | Action::ReopenReviewComment
-                | Action::DeleteReviewComment
-                | Action::OpenReviewComment,
-                _,
-            ) => review_entry_effect(self, args, ctx)?,
             (Action::MoveFileToBranch | Action::MoveFileToWorktree, _) => {
                 move_effect(self, args, ctx)?
             }
@@ -2790,9 +1532,7 @@ impl Action {
             (action, _) if action.opens_a_page() => navigation_effect(action, args),
             (action, _) if is_choice(action) => choice_effect(action),
             (Action::CopyCommitMessage, Args::Commit(text)) => Effect::CopyMessage(text.clone()),
-            (action, _) if action == Action::NewBranch || action.is_stack_action() => {
-                branch_effect(action, args, ctx)?
-            }
+            (Action::NewBranch, _) => branch_effect(args),
             (Action::CheckoutCommit, Args::Commit(oid)) => {
                 Effect::Send(vec![CommandKind::CheckoutCommit { oid: oid.clone() }])
             }
@@ -2810,16 +1550,7 @@ impl Action {
                     include_staged: self == Action::DiscardAllChanges,
                 }
             }
-            (Action::SuggestMessage | Action::UseSuggestion | Action::DiscardSuggestion, _) => {
-                message_effect(self, ctx)?
-            }
-            (Action::ConvertHooks, _) => Effect::Send(vec![CommandKind::ConvertHooksToWorkflows]),
-            (Action::UndoLastOperation, _) => Effect::UndoLastOperation,
             (Action::StageFolder | Action::UnstageFolder, _) => folder_effect(self, args, ctx)?,
-            (action, _) if action.is_workflow_rule() => workflow_effect(action, args, ctx)?,
-            (action, _) if action.is_thread_action() => thread_effect(action, args)?,
-            (action, _) if action.is_label_action() => label_effect(action, args)?,
-            (action, _) if action.is_memory_effect() => memory_effect(action, args)?,
             // Only reached when `enabled` said Ok, which no placeholder does.
             _ => return Err(NOT_AVAILABLE),
         })
@@ -2846,99 +1577,18 @@ impl Action {
                 | (ArgKind::Worktree, Args::Worktree(_))
                 | (ArgKind::Workspace, Args::Workspace(_))
                 | (ArgKind::Commit, Args::Commit(_))
-                | (ArgKind::Workflow, Args::Workflow(_))
-                | (ArgKind::Template, Args::Template(_))
                 | (ArgKind::Stash, Args::Stash { .. })
-                | (ArgKind::ReviewComment, Args::ReviewComment(_))
-                | (ArgKind::Thread, Args::Thread { .. })
-                | (ArgKind::Label, Args::Label { .. })
-                | (ArgKind::Memory, Args::Memory { .. })
         )
     }
 }
 
-/// The rules of the stack actions (D138). Each takes a local branch and waits
-/// for an idle repository. Choose Parent takes the parent of the branch Set
-/// Parent… was run on; the engine checks loops and shared history.
-fn stack_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    idle(ctx)?;
-    let Args::Branch(name) = args else {
-        return Err("No target for this action");
+/// What New Branch… opens: the dialog, starting from the branch it was run on, if any.
+fn branch_effect(args: &Args) -> Effect {
+    let start = match args {
+        Args::Branch(name) => Some(name.clone()),
+        _ => None,
     };
-    let stacks = ctx.stack.stacks;
-    let local = !ctx
-        .stack
-        .branches
-        .iter()
-        .any(|branch| branch.is_remote && branch.name == *name);
-    match action {
-        Action::NewChildBranch | Action::SetStackParent if !local => {
-            Err("Stacks are made of local branches.")
-        }
-        Action::ChooseStackParent => match ctx.stack.subject {
-            None => Err("Run Set Parent… on a branch first."),
-            Some(subject) if subject == name => Err("A branch cannot be its own parent."),
-            Some(_) if !local => Err("The parent must be a local branch."),
-            Some(subject)
-                if stacks
-                    .and_then(|stacks| stacks.branch(subject))
-                    .and_then(|entry| entry.parent.as_deref())
-                    == Some(name.as_str()) =>
-            {
-                Err("This is already its parent.")
-            }
-            Some(_) => Ok(()),
-        },
-        Action::Restack => match stacks {
-            None => Err("The stacks are still being read."),
-            Some(stacks) if stacks.branch(name).is_none() => Err("This branch is in no stack."),
-            Some(_) => Ok(()),
-        },
-        Action::RemoveFromStack if !stacks.is_some_and(|stacks| stacks.has_parent(name)) => {
-            Err("This branch has no parent.")
-        }
-        Action::ReparentToGrandparent => match stacks.and_then(|stacks| stacks.branch(name)) {
-            Some(entry) if entry.state.parent_left() => Ok(()),
-            Some(entry) if entry.parent.is_some() => Err("The parent is neither gone nor merged."),
-            _ => Err("This branch has no parent."),
-        },
-        _ => Ok(()),
-    }
-}
-
-/// What New Branch… and the stack actions open or send.
-fn branch_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
-    let Args::Branch(name) = args else {
-        return match action {
-            Action::NewBranch => Ok(Effect::OpenNewBranchDialog { start: None }),
-            _ => Err("No target for this action"),
-        };
-    };
-    Ok(match action {
-        Action::NewBranch => Effect::OpenNewBranchDialog {
-            start: Some(name.clone()),
-        },
-        Action::NewChildBranch => Effect::OpenNewChildDialog {
-            parent: name.to_owned(),
-        },
-        Action::SetStackParent => Effect::PickStackParent {
-            branch: name.to_owned(),
-        },
-        Action::ChooseStackParent => Effect::Send(vec![CommandKind::SetStackParent {
-            branch: ctx.stack.subject.ok_or(NOT_AVAILABLE)?.to_owned(),
-            parent: name.to_owned(),
-        }]),
-        Action::RemoveFromStack => Effect::Send(vec![CommandKind::ClearStackParent {
-            branch: name.to_owned(),
-        }]),
-        Action::Restack => Effect::OpenRestackDialog {
-            branch: name.to_owned(),
-        },
-        Action::ReparentToGrandparent => Effect::Send(vec![CommandKind::ReparentToGrandparent {
-            branch: name.to_owned(),
-        }]),
-        _ => return Err(NOT_AVAILABLE),
-    })
+    Effect::OpenNewBranchDialog { start }
 }
 
 /// The rule of the actions that create or delete a local branch. A delete
@@ -3223,201 +1873,6 @@ fn move_to_worktree(path: &str, ctx: &Context<'_>) -> Result<(), Reason> {
     Ok(())
 }
 
-/// Convert Hooks to Workflows is offered while a `prepare-commit` section is in the Git config
-/// (`WF3e`, D160). The sections are the listing's, `<scope> gitmaster.prepare-commit.<name>`.
-#[must_use]
-pub fn convert_offered(sections: &[String]) -> bool {
-    !sections.is_empty()
-}
-
-/// The rule of Convert Hooks to Workflows: offered while a section is listed (`WF3e`).
-fn convert_rule(ctx: &Context<'_>) -> Result<(), Reason> {
-    if convert_offered(ctx.messages.sections) {
-        Ok(())
-    } else {
-        Err("No prepare-commit section is in your Git config.")
-    }
-}
-
-/// The rules of the commit message actions: Suggest Message needs a commit transform (`WF3d`, `WF3e`),
-/// and a suggestion can be used or dropped while it waits.
-fn message_rule(action: Action, ctx: &Context<'_>) -> Result<(), Reason> {
-    match action {
-        Action::SuggestMessage => {
-            idle(ctx)?;
-            if ctx.messages.transform {
-                Ok(())
-            } else {
-                Err(NO_SUGGESTER)
-            }
-        }
-        Action::UseSuggestion | Action::DiscardSuggestion => ctx
-            .messages
-            .suggestion
-            .map(|_| ())
-            .ok_or("There is no suggestion."),
-        _ => Err(NOT_AVAILABLE),
-    }
-}
-
-/// The rules of the manual workflow actions.
-fn workflow_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    match action {
-        Action::RunWorkflow => workflow_run_rule(args, ctx).map(|_| ()),
-        Action::ApproveWorkflowStep | Action::RejectWorkflowStep => ctx
-            .workflows
-            .awaiting
-            .map(|_| ())
-            .ok_or("No workflow run waits for approval."),
-        Action::NewWorkflowFromTemplate => template_rule(args, ctx),
-        Action::ReloadWorkflows => repository_open(ctx),
-        Action::OpenWorkflowsFolder => workflows_folder(ctx).map(|_| ()),
-        Action::OpenWorkflowInEditor | Action::CopyWorkflowPath => page_file(ctx).map(|_| ()),
-        Action::DeleteWorkflow => page_open(ctx).map(|_| ()),
-        Action::DryRunWorkflow => dry_run_rule(ctx),
-        _ => ctx
-            .workflows
-            .active
-            .map(|_| ())
-            .ok_or("No workflow run is active."),
-    }
-}
-
-/// What a manual workflow action sends, given the workflow state in `ctx`.
-fn workflow_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
-    Ok(match (action, args) {
-        (Action::RunWorkflow, Args::Workflow(name)) => {
-            let workflow = workflow_run_rule(args, ctx)?;
-            if workflow.inputs.is_empty() {
-                Effect::Send(vec![CommandKind::RunWorkflow {
-                    name: name.clone(),
-                    inputs: BTreeMap::new(),
-                }])
-            } else {
-                Effect::OpenWorkflowInputs {
-                    workflow: name.clone(),
-                    inputs: workflow.inputs.clone(),
-                }
-            }
-        }
-        (Action::NewWorkflowFromTemplate, Args::Template(name)) => {
-            Effect::Send(vec![CommandKind::CreateWorkflowFromTemplate {
-                template: name.clone(),
-            }])
-        }
-        (Action::ReloadWorkflows, _) => Effect::Send(vec![CommandKind::ListWorkflows]),
-        (Action::OpenWorkflowInEditor, _) => {
-            Effect::Send(vec![CommandKind::OpenWorkflowInEditor {
-                path: page_file(ctx)?.to_owned(),
-            }])
-        }
-        (Action::CopyWorkflowPath, _) => Effect::Copy(page_file(ctx)?.to_owned()),
-        (Action::DeleteWorkflow, _) => Effect::OpenDeleteWorkflow,
-        (Action::DryRunWorkflow, _) => Effect::DryRunWorkflow,
-        (Action::OpenWorkflowsFolder, _) => Effect::Reveal(PathBuf::from(workflows_folder(ctx)?)),
-        (Action::ApproveWorkflowStep | Action::RejectWorkflowStep, _) => {
-            let Some((run, _)) = ctx.workflows.awaiting else {
-                return Err("No workflow run waits for approval.");
-            };
-            Effect::Send(vec![CommandKind::ApproveWorkflowStep {
-                run,
-                approved: action == Action::ApproveWorkflowStep,
-            }])
-        }
-        (Action::CancelWorkflowRun, _) => match ctx.workflows.active {
-            Some(run) => Effect::Send(vec![CommandKind::CancelWorkflowRun { run }]),
-            None => return Err("No workflow run is active."),
-        },
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
-/// The rule of Dry Run: the page has an open file. A save in flight does not stop it; the dry
-/// run walks the buffer, not the file.
-fn dry_run_rule(ctx: &Context<'_>) -> Result<(), Reason> {
-    let page = ctx.workflows.page;
-    if !page.shown {
-        return Err("Open the Workflows page first.");
-    }
-    if page.name.is_none() {
-        return Err("No workflow is open.");
-    }
-    Ok(())
-}
-
-/// The open workflow of the Workflows page, when the page is the screen and a
-/// workflow is open. Otherwise the reason the page cannot act.
-fn page_open<'a>(ctx: &Context<'a>) -> Result<PageState<'a>, Reason> {
-    let page = ctx.workflows.page;
-    if !page.shown {
-        return Err("Open the Workflows page first.");
-    }
-    if page.name.is_none() {
-        return Err("No workflow is open.");
-    }
-    Ok(page)
-}
-
-/// The path of the open workflow's file, for the actions that hand it to another program. A
-/// built-in workflow has no file.
-fn page_file<'a>(ctx: &Context<'a>) -> Result<&'a str, Reason> {
-    page_open(ctx)?
-        .file
-        .ok_or("A built-in workflow has no file: use Copy to Edit first.")
-}
-
-/// The reason of the workflows folder when the engine has no folder to give.
-const NO_WORKFLOWS_FOLDER: Reason = "No workflows folder: HOME is not set";
-/// Suggest Message needs a workflow on the commit message phase; there is no other suggester (`WF3e`).
-const NO_SUGGESTER: Reason =
-    "No workflow suggests commit messages. Add one on the transform.commit_message phase.";
-
-/// The rule of Open Workflows Folder: the listing gave a folder to open.
-fn workflows_folder<'a>(ctx: &Context<'a>) -> Result<&'a str, Reason> {
-    ctx.workflows.user_dir.ok_or(NO_WORKFLOWS_FOLDER)
-}
-
-/// The rule of New Workflow from Template: the listing named the template.
-fn template_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    let Args::Template(name) = args else {
-        return Err("No target for this action");
-    };
-    let templates = ctx.workflows.templates;
-    if templates.is_empty() {
-        return Err("No templates listed yet");
-    }
-    if templates.iter().any(|template| template == name) {
-        Ok(())
-    } else {
-        Err("No template has that name.")
-    }
-}
-
-/// The rule of Run Workflow: a repository is open and the named workflow is
-/// listed, loads and is triggered by hand. A workflow with inputs may run: its
-/// run asks for them first.
-fn workflow_run_rule<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a WorkflowInfo, Reason> {
-    repository_open(ctx)?;
-    let Args::Workflow(name) = args else {
-        return Err("No target for this action");
-    };
-    let listed = ctx
-        .workflows
-        .listed
-        .ok_or("Workflows are still being read.")?;
-    let workflow = listed
-        .iter()
-        .find(|workflow| workflow.name == *name)
-        .ok_or("No workflow has that name.")?;
-    if workflow.error.is_some() {
-        return Err("This workflow does not load: fix its file first.");
-    }
-    if workflow.trigger != "manual" {
-        return Err("Only manual workflows can be run from here.");
-    }
-    Ok(workflow)
-}
-
 /// The action the Space key runs on a file: stage what is unstaged, otherwise
 /// unstage. Its enabled rule is the one of that action.
 #[must_use]
@@ -3548,29 +2003,6 @@ pub(crate) fn stash_args(entry: &StashEntry) -> Args {
     }
 }
 
-/// The rule of Show Why This Code Is Here…: a text file open in the Code viewer, with lines
-/// picked in it. Returns the file and the lines.
-fn provenance_rule<'a>(ctx: &Context<'a>) -> Result<(&'a str, u32, u32), Reason> {
-    repository_open(ctx)?;
-    let Some(path) = ctx.code.file else {
-        return Err("Open a text file in the Code viewer first.");
-    };
-    let Some((from, to)) = ctx.code.lines else {
-        return Err("Select lines of the file first.");
-    };
-    Ok((path, from, to))
-}
-
-/// What Show Why This Code Is Here… opens: the provenance panel for the picked lines.
-fn provenance_effect(ctx: &Context<'_>) -> Result<Effect, Reason> {
-    let (path, from, to) = provenance_rule(ctx)?;
-    Ok(Effect::ShowProvenance(crate::provenance_view::Asked {
-        path: path.to_owned(),
-        from,
-        to,
-    }))
-}
-
 /// What locking or unlocking the worktree at `path` sends. The menu does not ask for a lock
 /// reason yet, so Git gets none.
 fn worktree_lock_effect(action: Action, path: &str) -> Effect {
@@ -3584,104 +2016,6 @@ fn worktree_lock_effect(action: Action, path: &str) -> Effect {
             path: path.to_owned(),
         }])
     }
-}
-
-/// The rule of Comment on Selection: an idle repository and picked lines the
-/// working tree has, or whose text the engine can look for in the file.
-fn comment_rule(ctx: &Context<'_>) -> Result<(), Reason> {
-    idle(ctx)?;
-    gm_view::compose::spot_refusal(ctx.review.spot)
-}
-
-/// What Comment on Selection opens: the composer for the working-tree lines, or
-/// for the picked text.
-fn comment_effect(ctx: &Context<'_>) -> Result<Effect, Reason> {
-    comment_rule(ctx)?;
-    match ctx.review.spot {
-        CommentSpot::Lines {
-            path,
-            working: Some((start_line, end_line)),
-        } => Ok(Effect::OpenReviewComposer {
-            path: path.to_owned(),
-            start_line,
-            end_line,
-        }),
-        CommentSpot::Text { path } => Ok(Effect::OpenReviewComposerByText {
-            path: path.to_owned(),
-        }),
-        _ => Err(NOT_AVAILABLE),
-    }
-}
-
-/// The rule of resolve, reopen, edit and delete: a repository, a listing that
-/// has the comment, and the status the action needs.
-fn review_entry_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-    repository_open(ctx)?;
-    let comment = listed_comment(args, ctx)?;
-    match action {
-        Action::ResolveReviewComment if comment.status == ReviewStatus::Resolved => {
-            Err("This comment is already resolved.")
-        }
-        Action::ReopenReviewComment if comment.status == ReviewStatus::Open => {
-            Err("This comment is already open.")
-        }
-        _ => Ok(()),
-    }
-}
-
-/// The comment the run names, as the listing on screen has it.
-fn listed_comment<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a ReviewComment, Reason> {
-    let Args::ReviewComment(id) = args else {
-        return Err("No target for this action");
-    };
-    let listed: &'a [ReviewComment] = ctx
-        .review
-        .comments
-        .ok_or("The comments are still being read.")?;
-    listed
-        .iter()
-        .find(|comment| comment.id == *id)
-        .ok_or("This comment is no longer listed.")
-}
-
-/// What the comment actions do once their rule has passed: open the editor, send
-/// the write, or open the diff. The card asks once before a delete gets here, so
-/// the command is sent at once.
-fn review_entry_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
-    if action == Action::OpenReviewComment {
-        return open_target(args, ctx);
-    }
-    let Args::ReviewComment(id) = args else {
-        return Err("No target for this action");
-    };
-    Ok(match action {
-        Action::EditReviewComment => Effect::OpenReviewEdit { id: *id },
-        Action::ResolveReviewComment => {
-            Effect::Send(vec![CommandKind::ResolveReviewComment { id: *id }])
-        }
-        Action::ReopenReviewComment => {
-            Effect::Send(vec![CommandKind::ReopenReviewComment { id: *id }])
-        }
-        Action::DeleteReviewComment => {
-            Effect::Send(vec![CommandKind::DeleteReviewComment { id: *id }])
-        }
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
-/// The target of Open Comment in Diff: the comment's file and its first line now.
-/// Refused for an outdated comment, and for a file the Working Copy does not list.
-fn open_target(args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
-    repository_open(ctx)?;
-    let comment = listed_comment(args, ctx)?;
-    let location = comment.location.ok_or("This comment is outdated.")?;
-    if !ctx.entries.iter().any(|entry| entry.path == comment.path) {
-        return Err("This file has no changes to show in the Working Copy.");
-    }
-    Ok(Effect::ShowReviewInDiff {
-        path: comment.path.clone(),
-        line: location.start_line,
-    })
 }
 
 fn repository_open(ctx: &Context<'_>) -> Result<(), Reason> {
@@ -3732,24 +2066,11 @@ fn file_entry<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a StatusEntry, Rea
         .ok_or("That file is not in the working copy")
 }
 
-/// What a commit message action does, given the suggestion in `ctx`.
-fn message_effect(action: Action, ctx: &Context<'_>) -> Result<Effect, Reason> {
-    Ok(match action {
-        Action::SuggestMessage => Effect::Send(vec![transform_run::suggest_message(ctx.message)]),
-        Action::UseSuggestion => match ctx.messages.suggestion {
-            Some(text) => Effect::UseSuggestion(text.to_owned()),
-            None => return Err("There is no suggestion."),
-        },
-        Action::DiscardSuggestion => Effect::DiscardSuggestion,
-        _ => return Err(NOT_AVAILABLE),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
-    use gm_schema::{Change, OperationId, WorkflowInfo, WorkflowInput};
+    use gm_schema::{BranchEntry, Change, OperationId};
 
     use super::*;
 
@@ -3776,28 +2097,19 @@ mod tests {
         Context {
             repo_open: true,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
             message,
             current_branch: Some("main"),
             root: Some("/repo"),
-            messages: crate::action_registry::MessageCtx::default(),
-            workflows: WorkflowCtx::default(),
             worktrees: &[],
             workspaces: &[],
             author_pictures: AuthorPictures::Hidden,
             remote_running: false,
             stashes: None,
-            review: ReviewCtx::default(),
-            code: CodeCtx::default(),
             submodules: None,
         }
     }
@@ -3853,23 +2165,6 @@ mod tests {
             assert_eq!(Action::from_id(action.id()), Some(action));
         }
         assert_eq!(Action::from_id("nope"), None);
-    }
-
-    #[test]
-    fn the_branch_menu_shortcuts_are_the_designs() {
-        let expected = [
-            (Action::CheckoutBranch, "Enter"),
-            (Action::NewChildBranch, "⌘B"),
-            (Action::CreateWorktree, "⌥⌘W"),
-            (Action::Restack, "⇧⌘R"),
-            (Action::PushWithLease, "⇧⌘P"),
-            (Action::CopyBranchName, "⌥⌘C"),
-            (Action::RenameBranch, "F2"),
-            (Action::DeleteBranch, "⌫"),
-        ];
-        for (action, shortcut) in expected {
-            assert_eq!(action.spec().shortcut, Some(shortcut), "{action:?}");
-        }
     }
 
     #[test]
@@ -3981,13 +2276,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&entries, "")
         };
         assert_eq!(
@@ -4061,13 +2351,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -4124,13 +2409,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -4303,13 +2583,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -4379,13 +2654,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             root: None,
             ..ctx(&entries, "")
         };
@@ -4417,13 +2687,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             root: None,
             ..ctx(&entries, "")
         };
@@ -4432,57 +2697,6 @@ mod tests {
             Err("No repository is open.")
         );
         assert_eq!(Action::ViewFile.id(), "file.view");
-    }
-
-    #[test]
-    fn quick_open_and_show_code_need_a_repository_and_open_their_screens() {
-        assert_eq!(
-            Action::QuickOpen.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::OpenQuickOpen)
-        );
-        assert_eq!(
-            Action::ShowCode.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowCode)
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            root: None,
-            ..ctx(&[], "")
-        };
-        for action in [Action::QuickOpen, Action::ShowCode, Action::ShowCodeHealth] {
-            assert_eq!(
-                action.enabled(&Args::None, &closed),
-                Err("No repository is open.")
-            );
-        }
-        assert_eq!(Action::QuickOpen.id(), "files.quick_open");
-        assert_eq!(Action::QuickOpen.spec().shortcut, Some("⌘P"));
-        assert_eq!(Action::ShowCode.id(), "code.show");
-        assert_eq!(
-            Action::ShowCodeHealth.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowCodeHealth)
-        );
-        assert_eq!(Action::ShowCodeHealth.id(), "code.health");
-        assert_eq!(Action::ShowCodeHealth.spec().title, "Show Code Health");
-        assert_eq!(Action::ShowCodeHealth.spec().shortcut, None);
-        assert_eq!(
-            Action::SearchText.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowSearch)
-        );
-        assert_eq!(
-            Action::SearchText.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(Action::SearchText.id(), "search.text");
-        assert_eq!(Action::SearchText.spec().shortcut, Some("⇧⌘F"));
     }
 
     #[test]
@@ -4501,9 +2715,6 @@ mod tests {
                 Action::DeleteMergedBranches,
                 Action::DiscardAllChanges,
                 Action::StashDrop,
-                Action::DeleteReviewComment,
-                Action::ThreadDelete,
-                Action::LabelDelete,
                 Action::RemoveWorkspace,
                 Action::RemoveWorkspaceMember,
             ]
@@ -4527,13 +2738,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -4743,13 +2949,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -4882,13 +3083,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&modified, "")
         };
         for action in [Action::DiscardFile, Action::DiscardAllChanges] {
@@ -4951,13 +3147,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -5005,13 +3196,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -5034,13 +3220,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -5075,13 +3256,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -5110,576 +3286,13 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
             Action::NewBranchFromCommit.enabled(&target, &closed),
             Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn show_threads_needs_an_open_repository_and_has_no_key() {
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ShowThreads.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::ShowThreads.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowThreads)
-        );
-        assert_eq!(Action::ShowThreads.id(), "threads.show");
-        assert_eq!(Action::ShowThreads.spec().title, "Show Threads");
-        assert_eq!(Action::ShowThreads.spec().shortcut, None);
-        assert!(!Action::ShowThreads.opens_dialog());
-    }
-
-    #[test]
-    fn show_labels_needs_an_open_repository_and_has_no_key() {
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ShowLabels.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::ShowLabels.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowLabels)
-        );
-        assert_eq!(Action::ShowLabels.id(), "labels.show");
-        assert_eq!(Action::ShowLabels.spec().title, "Show Labels");
-        assert_eq!(Action::ShowLabels.spec().category, Category::Repository);
-        assert_eq!(Action::ShowLabels.spec().shortcut, None);
-        assert!(!Action::ShowLabels.opens_dialog());
-        assert!(Action::ShowLabels.available());
-        assert!(Action::ShowLabels.listed_in_palette());
-        assert!(
-            Action::ALL.contains(&Action::ShowLabels),
-            "the palette lists it"
-        );
-        assert_eq!(Action::from_id("labels.show"), Some(Action::ShowLabels));
-    }
-
-    #[test]
-    fn show_why_needs_a_text_file_and_picked_lines_in_the_code_viewer() {
-        let mut picked = ctx(&[], "");
-        picked.code = CodeCtx {
-            file: Some("src/a.rs"),
-            lines: Some((3, 5)),
-        };
-        assert_eq!(Action::CodeProvenance.enabled(&Args::None, &picked), Ok(()));
-        assert_eq!(
-            Action::CodeProvenance.plan(&Args::None, &picked),
-            Ok(Effect::ShowProvenance(crate::provenance_view::Asked {
-                path: "src/a.rs".into(),
-                from: 3,
-                to: 5,
-            }))
-        );
-        let mut no_pick = ctx(&[], "");
-        no_pick.code.file = Some("src/a.rs");
-        assert_eq!(
-            Action::CodeProvenance.enabled(&Args::None, &no_pick),
-            Err("Select lines of the file first.")
-        );
-        assert_eq!(
-            Action::CodeProvenance.enabled(&Args::None, &ctx(&[], "")),
-            Err("Open a text file in the Code viewer first.")
-        );
-        let closed = Context {
-            repo_open: false,
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::CodeProvenance.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(Action::CodeProvenance.id(), "code.provenance");
-        assert_eq!(
-            Action::CodeProvenance.spec().title,
-            "Show Why This Code Is Here…"
-        );
-        assert_eq!(Action::CodeProvenance.spec().category, Category::Repository);
-        assert_eq!(Action::CodeProvenance.spec().shortcut, None);
-        assert!(!Action::CodeProvenance.opens_dialog());
-        assert!(
-            Action::ALL.contains(&Action::CodeProvenance),
-            "the palette lists it"
-        );
-        assert_eq!(
-            Action::from_id("code.provenance"),
-            Some(Action::CodeProvenance)
-        );
-    }
-
-    fn label_ctx(selected: Option<LabelRef<'_>>) -> Context<'_> {
-        Context {
-            selected_label: selected,
-            selected_memory: None,
-            ..ctx(&[], "")
-        }
-    }
-
-    #[test]
-    fn the_label_actions_have_their_ids_titles_targets_and_no_keys() {
-        let expected = [
-            (Action::LabelNew, "labels.new", "New Label…", ArgKind::None),
-            (
-                Action::LabelRename,
-                "labels.rename",
-                "Rename Label…",
-                ArgKind::Label,
-            ),
-            (
-                Action::LabelDelete,
-                "labels.delete",
-                "Delete Label…",
-                ArgKind::Label,
-            ),
-        ];
-        for (action, id, title, args) in expected {
-            assert_eq!(action.id(), id);
-            assert_eq!(action.spec().title, title);
-            assert_eq!(action.spec().args, args, "{action:?}");
-            assert_eq!(action.spec().category, Category::Repository);
-            assert_eq!(action.spec().shortcut, None, "{action:?}");
-            assert!(action.available());
-            assert!(action.listed_in_palette());
-            assert!(Action::ALL.contains(&action));
-            assert_eq!(Action::from_id(id), Some(action));
-        }
-        assert!(Action::LabelNew.opens_dialog());
-        assert!(Action::LabelRename.opens_dialog());
-        assert!(Action::LabelDelete.opens_dialog());
-        assert!(Action::LabelDelete.destructive());
-        assert!(!Action::LabelRename.destructive());
-    }
-
-    #[test]
-    fn new_label_needs_an_open_repository_and_opens_its_dialog() {
-        assert_eq!(
-            Action::LabelNew.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::OpenLabelDialog(LabelDialog::New))
-        );
-        let closed = Context {
-            repo_open: false,
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::LabelNew.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    /// A context with a repository open and the memory given selected, or none.
-    fn memory_ctx(selected: Option<MemoryRef<'_>>) -> Context<'_> {
-        Context {
-            selected_memory: selected,
-            ..ctx(&[], "")
-        }
-    }
-
-    #[test]
-    fn the_memory_actions_have_their_ids_titles_and_targets() {
-        let expected = [
-            (
-                Action::ShowMemories,
-                "memories.show",
-                "Show Memories",
-                ArgKind::None,
-            ),
-            (
-                Action::NewMemory,
-                "memories.new",
-                "New Memory",
-                ArgKind::None,
-            ),
-            (
-                Action::AcceptMemory,
-                "memories.accept",
-                "Accept Memory",
-                ArgKind::Memory,
-            ),
-            (
-                Action::RejectMemory,
-                "memories.reject",
-                "Reject Memory",
-                ArgKind::Memory,
-            ),
-            (
-                Action::MarkMemoryUseful,
-                "memories.mark_useful",
-                "Mark Memory Useful",
-                ArgKind::Memory,
-            ),
-            (
-                Action::MarkMemoryWrong,
-                "memories.mark_wrong",
-                "Mark Memory Wrong",
-                ArgKind::Memory,
-            ),
-            (
-                Action::ManageContexts,
-                "contexts.manage",
-                "Manage Contexts…",
-                ArgKind::None,
-            ),
-            (
-                Action::MoveMemoryToContext,
-                "memories.move_to_context",
-                "Move to Context…",
-                ArgKind::Memory,
-            ),
-            (
-                Action::AttachMemoryToContext,
-                "memories.attach_to_context",
-                "Attach to Context…",
-                ArgKind::Memory,
-            ),
-            (
-                Action::DetachMemoryFromContext,
-                "memories.detach_from_context",
-                "Detach from Context…",
-                ArgKind::Memory,
-            ),
-        ];
-        for (action, id, title, args) in expected {
-            assert_eq!(action.id(), id);
-            assert_eq!(action.spec().title, title);
-            assert_eq!(action.spec().args, args);
-            assert_eq!(action.spec().shortcut, None);
-            assert_eq!(Action::from_id(id), Some(action));
-        }
-        assert!(Action::NewMemory.opens_dialog());
-        assert!(!Action::AcceptMemory.opens_dialog());
-    }
-
-    #[test]
-    fn a_mark_is_planned_only_for_the_selected_accepted_memory() {
-        let none = memory_ctx(None);
-        assert_eq!(
-            Action::MarkMemoryUseful.enabled(&Args::None, &none),
-            Err(SELECT_MEMORY)
-        );
-        let proposal = memory_ctx(Some(MemoryRef {
-            uid: "m1",
-            proposed: true,
-            placement: own(gm_schema::threads::MemoryStatus::Proposed),
-        }));
-        let proposed_target = memory_args(MemoryRef {
-            uid: "m1",
-            proposed: true,
-            placement: own(gm_schema::threads::MemoryStatus::Proposed),
-        });
-        assert_eq!(
-            Action::MarkMemoryWrong.enabled(&proposed_target, &proposal),
-            Err("Only an accepted memory can be marked.")
-        );
-        let accepted = memory_ctx(Some(MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: own(gm_schema::threads::MemoryStatus::Accepted),
-        }));
-        let target = memory_args(MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: own(gm_schema::threads::MemoryStatus::Accepted),
-        });
-        assert_eq!(Action::MarkMemoryUseful.enabled(&target, &accepted), Ok(()));
-        assert_eq!(
-            Action::MarkMemoryUseful.plan(&target, &accepted),
-            Ok(Effect::Memory(MemoryEffect::Mark {
-                uid: "m1".into(),
-                mark: MemoryMark::Useful,
-            }))
-        );
-        assert_eq!(
-            Action::MarkMemoryWrong.plan(&target, &accepted),
-            Ok(Effect::Memory(MemoryEffect::Mark {
-                uid: "m1".into(),
-                mark: MemoryMark::Wrong,
-            }))
-        );
-        let other = memory_args(MemoryRef {
-            uid: "m2",
-            proposed: false,
-            placement: own(gm_schema::threads::MemoryStatus::Accepted),
-        });
-        assert_eq!(
-            Action::MarkMemoryWrong.enabled(&other, &accepted),
-            Err(SELECT_MEMORY)
-        );
-    }
-
-    #[test]
-    fn show_and_new_memory_need_an_open_repository_and_plan_the_tab_and_the_dialog() {
-        let closed = Context {
-            repo_open: false,
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ShowMemories.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::NewMemory.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::ShowMemories.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::Memory(MemoryEffect::Show))
-        );
-        assert_eq!(
-            Action::NewMemory.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::Memory(MemoryEffect::New))
-        );
-    }
-
-    #[test]
-    fn accept_and_reject_act_on_the_selected_proposal_or_say_why_not() {
-        let none = memory_ctx(None);
-        assert_eq!(
-            Action::AcceptMemory.enabled(&Args::None, &none),
-            Err(SELECT_MEMORY)
-        );
-        assert_eq!(
-            Action::RejectMemory.plan(&Args::None, &none),
-            Err(SELECT_MEMORY)
-        );
-        let accepted = memory_ctx(Some(MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: own(gm_schema::threads::MemoryStatus::Accepted),
-        }));
-        let accepted_target = memory_args(MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: own(gm_schema::threads::MemoryStatus::Accepted),
-        });
-        assert_eq!(
-            Action::RejectMemory.enabled(&accepted_target, &accepted),
-            Err("Only a proposed memory can be accepted or rejected.")
-        );
-        let proposal = memory_ctx(Some(MemoryRef {
-            uid: "m1",
-            proposed: true,
-            placement: own(gm_schema::threads::MemoryStatus::Proposed),
-        }));
-        let target = memory_args(MemoryRef {
-            uid: "m1",
-            proposed: true,
-            placement: own(gm_schema::threads::MemoryStatus::Proposed),
-        });
-        assert_eq!(Action::AcceptMemory.enabled(&target, &proposal), Ok(()));
-        assert_eq!(
-            Action::AcceptMemory.plan(&target, &proposal),
-            Ok(Effect::Memory(MemoryEffect::Accept("m1".into())))
-        );
-        assert_eq!(
-            Action::RejectMemory.plan(&target, &proposal),
-            Ok(Effect::Memory(MemoryEffect::Reject("m1".into())))
-        );
-        let closed = Context {
-            repo_open: false,
-            ..memory_ctx(Some(MemoryRef {
-                uid: "m1",
-                proposed: true,
-                placement: own(gm_schema::threads::MemoryStatus::Proposed),
-            }))
-        };
-        assert_eq!(
-            Action::AcceptMemory.enabled(&target, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    /// The placement of a repository memory in the given status: in no context, with no links.
-    fn own(status: gm_schema::threads::MemoryStatus) -> Placement {
-        Placement {
-            in_context: false,
-            status,
-            linked: false,
-            contexts: 0,
-        }
-    }
-
-    #[test]
-    fn the_context_moves_follow_the_placement_the_engine_takes() {
-        use gm_schema::threads::MemoryStatus;
-        let own_accepted = MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: own(MemoryStatus::Accepted),
-        };
-        let target = memory_args(own_accepted);
-        assert_eq!(
-            Action::MoveMemoryToContext.plan(&target, &memory_ctx(Some(own_accepted))),
-            Ok(Effect::Memory(MemoryEffect::MoveToContext("m1".into())))
-        );
-        let in_context = MemoryRef {
-            uid: "m1",
-            proposed: false,
-            placement: Placement {
-                in_context: true,
-                status: MemoryStatus::Accepted,
-                linked: false,
-                contexts: 1,
-            },
-        };
-        let inside = memory_ctx(Some(in_context));
-        assert_eq!(
-            Action::MoveMemoryToContext.enabled(&target, &inside),
-            Ok(()),
-            "a memory of a context moves to another context too (D222 (1))"
-        );
-        assert_eq!(
-            Action::AttachMemoryToContext.plan(&target, &inside),
-            Ok(Effect::Memory(MemoryEffect::AttachToContext("m1".into())))
-        );
-        assert_eq!(
-            Action::DetachMemoryFromContext.plan(&target, &inside),
-            Ok(Effect::Memory(MemoryEffect::DetachFromContext("m1".into())))
-        );
-        let proposed_in_context = MemoryRef {
-            uid: "m1",
-            proposed: true,
-            placement: Placement {
-                in_context: true,
-                status: MemoryStatus::Proposed,
-                linked: false,
-                contexts: 1,
-            },
-        };
-        assert_eq!(
-            Action::AttachMemoryToContext.enabled(
-                &memory_args(proposed_in_context),
-                &memory_ctx(Some(proposed_in_context))
-            ),
-            Err("Only an accepted memory can be attached to another context.")
-        );
-        assert_eq!(
-            Action::DetachMemoryFromContext.enabled(&target, &memory_ctx(Some(own_accepted))),
-            Err("This memory is in this repository only, so it has no context to detach from.")
-        );
-        assert_eq!(
-            Action::MoveMemoryToContext.enabled(&Args::None, &memory_ctx(None)),
-            Err(SELECT_MEMORY)
-        );
-        let closed = Context {
-            repo_open: false,
-            ..memory_ctx(Some(own_accepted))
-        };
-        assert_eq!(
-            Action::MoveMemoryToContext.enabled(&target, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn manage_contexts_needs_an_open_repository_and_opens_its_dialog() {
-        assert!(Action::ManageContexts.opens_dialog());
-        assert_eq!(
-            Action::ManageContexts.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::Memory(MemoryEffect::ManageContexts))
-        );
-        let closed = Context {
-            repo_open: false,
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ManageContexts.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn rename_and_delete_act_on_the_selected_label_or_say_none_is_selected() {
-        let none = label_ctx(None);
-        assert_eq!(
-            Action::LabelRename.enabled(&Args::None, &none),
-            Err("Select a label first.")
-        );
-        assert_eq!(
-            Action::LabelDelete.plan(&Args::None, &none),
-            Err("Select a label first.")
-        );
-        let selected = label_ctx(Some(LabelRef {
-            id: 5,
-            name: "flaky",
-            attachments: 3,
-        }));
-        let target = label_args(LabelRef {
-            id: 5,
-            name: "flaky",
-            attachments: 3,
-        });
-        assert_eq!(
-            Action::LabelRename.plan(&target, &selected),
-            Ok(Effect::OpenLabelDialog(LabelDialog::Rename {
-                id: 5,
-                name: "flaky".into(),
-            }))
-        );
-        assert_eq!(
-            Action::LabelDelete.plan(&target, &selected),
-            Ok(Effect::OpenLabelDialog(LabelDialog::Delete {
-                id: 5,
-                name: "flaky".into(),
-                attachments: 3,
-            }))
-        );
-        let closed = Context {
-            repo_open: false,
-            ..label_ctx(None)
-        };
-        assert_eq!(
-            Action::LabelDelete.enabled(&target, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn the_label_actions_take_only_a_label_target() {
-        let target = Args::Label {
-            id: 1,
-            name: "a".into(),
-            attachments: 0,
-        };
-        assert!(Action::LabelRename.takes(&target));
-        assert!(!Action::LabelRename.takes(&Args::File("a".into())));
-        assert!(!Action::LabelNew.takes(&target));
-        assert_eq!(
-            Action::LabelRename.enabled(&Args::File("a".into()), &label_ctx(None)),
-            Err("No target for this action")
         );
     }
 
@@ -5730,13 +3343,8 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&modified, "")
         };
         assert_eq!(
@@ -5766,7 +3374,6 @@ mod tests {
     fn with_stashes(stashes: &[StashEntry]) -> Context<'_> {
         Context {
             stashes: Some(stashes),
-            review: ReviewCtx::default(),
             ..ctx(&[], "")
         }
     }
@@ -5856,13 +3463,8 @@ mod tests {
             let closed = Context {
                 repo_open: false,
                 selected_file: None,
-                selected_thread: None,
-                selected_label: None,
-                selected_memory: None,
                 features: FeatureSet::all(),
-                undoable: None,
                 members: &[],
-                stack: crate::action_registry::StackCtx::default(),
                 root: None,
                 ..with_stashes(&stashes)
             };
@@ -5964,807 +3566,13 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
             features: FeatureSet::all(),
-            undoable: None,
             members: &[],
-            stack: crate::action_registry::StackCtx::default(),
             ..ctx(&[], "")
         };
         assert_eq!(
             Action::PruneWorktrees.enabled(&Args::None, &closed),
             Err("No repository is open.")
-        );
-    }
-
-    fn with_messages(messages: MessageCtx<'_>) -> Context<'_> {
-        Context {
-            messages,
-            ..ctx(&[], "draft")
-        }
-    }
-
-    #[test]
-    fn suggesting_needs_a_commit_transform_and_says_how_to_add_one() {
-        assert_eq!(
-            Action::SuggestMessage.enabled(&Args::None, &with_messages(MessageCtx::default())),
-            Err(
-                "No workflow suggests commit messages. Add one on the transform.commit_message phase."
-            )
-        );
-    }
-
-    #[test]
-    fn suggesting_runs_the_transform_when_one_is_loaded() {
-        let loaded = MessageCtx {
-            transform: true,
-            ..MessageCtx::default()
-        };
-        assert_eq!(
-            Action::SuggestMessage.enabled(&Args::None, &with_messages(loaded)),
-            Ok(())
-        );
-        assert_eq!(
-            Action::SuggestMessage.plan(&Args::None, &with_messages(loaded)),
-            Ok(Effect::Send(vec![CommandKind::RunTransform {
-                field: "commit_message".into(),
-                current: "draft".into(),
-            }]))
-        );
-    }
-
-    #[test]
-    fn a_suggestion_is_used_or_dropped_and_needs_to_exist() {
-        let offered = MessageCtx {
-            suggestion: Some("feat: x"),
-            ..MessageCtx::default()
-        };
-        assert_eq!(
-            Action::UseSuggestion.plan(&Args::None, &with_messages(offered)),
-            Ok(Effect::UseSuggestion("feat: x".into()))
-        );
-        assert_eq!(
-            Action::DiscardSuggestion.plan(&Args::None, &with_messages(offered)),
-            Ok(Effect::DiscardSuggestion)
-        );
-        assert_eq!(
-            Action::UseSuggestion.enabled(&Args::None, &with_messages(MessageCtx::default())),
-            Err("There is no suggestion.")
-        );
-    }
-
-    fn workflow(name: &str, trigger: &str, inputs: &[&str], error: Option<&str>) -> WorkflowInfo {
-        WorkflowInfo {
-            name: name.into(),
-            path: format!("/w/{name}.yml"),
-            trigger: trigger.into(),
-            key: None,
-            inputs: inputs
-                .iter()
-                .map(|input| WorkflowInput {
-                    name: (*input).into(),
-                    prompt: None,
-                })
-                .collect(),
-            hash: "h".into(),
-            error: error.map(str::to_owned),
-            warnings: Vec::new(),
-            source: String::new(),
-            reviewed: false,
-            auto_approve: false,
-            enabled: false,
-            title: None,
-            location: gm_schema::WorkflowLocation::User,
-            role: gm_schema::WorkflowRole::Workflow,
-            description: None,
-        }
-    }
-
-    fn with_workflows(workflows: WorkflowCtx<'_>) -> Context<'_> {
-        Context {
-            workflows,
-            ..ctx(&[], "")
-        }
-    }
-
-    #[test]
-    fn the_page_actions_need_the_page_with_an_open_file() {
-        let page = |shown, name, file| PageState { shown, name, file };
-        let closed = with_workflows(WorkflowCtx::default());
-        assert_eq!(
-            Action::OpenWorkflowInEditor.enabled(&Args::None, &closed),
-            Err("Open the Workflows page first.")
-        );
-        let open = with_workflows(WorkflowCtx {
-            page: page(true, Some("w"), Some("/w/w.lua")),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::OpenWorkflowInEditor.plan(&Args::None, &open),
-            Ok(Effect::Send(vec![CommandKind::OpenWorkflowInEditor {
-                path: "/w/w.lua".into(),
-            }]))
-        );
-        assert_eq!(
-            Action::CopyWorkflowPath.plan(&Args::None, &open),
-            Ok(Effect::Copy("/w/w.lua".into()))
-        );
-        assert_eq!(
-            Action::DeleteWorkflow.plan(&Args::None, &open),
-            Ok(Effect::OpenDeleteWorkflow)
-        );
-        // A built-in workflow is open, and it has no file to hand to an editor.
-        let built_in = with_workflows(WorkflowCtx {
-            page: page(true, Some("w"), None),
-            ..WorkflowCtx::default()
-        });
-        for action in [Action::OpenWorkflowInEditor, Action::CopyWorkflowPath] {
-            assert_eq!(
-                action.enabled(&Args::None, &built_in),
-                Err("A built-in workflow has no file: use Copy to Edit first.")
-            );
-        }
-    }
-
-    #[test]
-    fn dry_run_needs_an_open_file() {
-        let open = || {
-            with_workflows(WorkflowCtx {
-                page: PageState {
-                    shown: true,
-                    name: Some("w"),
-                    ..PageState::default()
-                },
-                ..WorkflowCtx::default()
-            })
-        };
-        assert_eq!(
-            Action::DryRunWorkflow.plan(&Args::None, &open()),
-            Ok(Effect::DryRunWorkflow)
-        );
-        assert_eq!(
-            Action::DryRunWorkflow.enabled(&Args::None, &with_workflows(WorkflowCtx::default())),
-            Err("Open the Workflows page first.")
-        );
-        let no_file = with_workflows(WorkflowCtx {
-            page: PageState {
-                shown: true,
-                ..PageState::default()
-            },
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::DryRunWorkflow.enabled(&Args::None, &no_file),
-            Err("No workflow is open.")
-        );
-    }
-
-    #[test]
-    fn show_workflows_needs_a_repository_and_opens_the_page() {
-        let open = ctx(&[], "");
-        assert_eq!(
-            Action::ShowWorkflows.plan(&Args::None, &open),
-            Ok(Effect::ShowWorkflows)
-        );
-        assert_eq!(Action::ShowWorkflows.id(), "workflow.show");
-        assert_eq!(Action::OpenWorkflowInEditor.spec().shortcut, Some("⌘E"));
-        assert_eq!(
-            Action::OpenWorkflowInEditor.spec().title,
-            "Open Workflow in Editor"
-        );
-        assert_eq!(Action::CopyWorkflowPath.id(), "workflow.copy_path");
-    }
-
-    #[test]
-    fn the_dry_run_action_has_its_id_title_and_no_key() {
-        assert_eq!(Action::DryRunWorkflow.id(), "workflow.dry_run");
-        assert_eq!(Action::DryRunWorkflow.spec().title, "Dry Run Workflow");
-        assert_eq!(Action::DryRunWorkflow.spec().shortcut, None);
-        assert_eq!(Action::DryRunWorkflow.spec().category, Category::Workflows);
-    }
-
-    #[test]
-    fn the_workflow_actions_have_their_ids_and_category() {
-        assert_eq!(Action::RunWorkflow.id(), "workflow.run");
-        assert_eq!(Action::RunWorkflow.spec().title, "Run Workflow…");
-        assert_eq!(Action::ApproveWorkflowStep.id(), "workflow.approve");
-        assert_eq!(Action::RejectWorkflowStep.id(), "workflow.reject");
-        assert_eq!(Action::CancelWorkflowRun.id(), "workflow.cancel");
-        assert_eq!(Category::Workflows.label(), "Workflows");
-        assert_eq!(Action::RunWorkflow.spec().args, ArgKind::Workflow);
-    }
-
-    #[test]
-    fn run_needs_an_open_repository_and_a_listing() {
-        let target = Args::Workflow("w".into());
-        assert_eq!(
-            Action::RunWorkflow.enabled(&target, &with_workflows(WorkflowCtx::default())),
-            Err("Workflows are still being read.")
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..with_workflows(WorkflowCtx::default())
-        };
-        assert_eq!(
-            Action::RunWorkflow.enabled(&target, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn run_says_why_a_listed_workflow_cannot_run() {
-        let listed = [
-            workflow("broken", "manual", &[], Some("line 3: bad key")),
-            workflow("asks", "manual", &["ticket"], None),
-            workflow("auto", "commit", &[], None),
-        ];
-        let ctx = with_workflows(WorkflowCtx {
-            listed: Some(&listed),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::RunWorkflow.enabled(&Args::Workflow("broken".into()), &ctx),
-            Err("This workflow does not load: fix its file first.")
-        );
-        assert_eq!(
-            Action::RunWorkflow.enabled(&Args::Workflow("asks".into()), &ctx),
-            Ok(())
-        );
-        assert_eq!(
-            Action::RunWorkflow.enabled(&Args::Workflow("auto".into()), &ctx),
-            Err("Only manual workflows can be run from here.")
-        );
-        assert_eq!(
-            Action::RunWorkflow.enabled(&Args::Workflow("missing".into()), &ctx),
-            Err("No workflow has that name.")
-        );
-    }
-
-    #[test]
-    fn run_sends_the_manual_workflow_with_no_inputs() {
-        let listed = [workflow("suggest-commit-message", "manual", &[], None)];
-        let ctx = with_workflows(WorkflowCtx {
-            listed: Some(&listed),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::RunWorkflow.plan(&Args::Workflow("suggest-commit-message".into()), &ctx),
-            Ok(Effect::Send(vec![CommandKind::RunWorkflow {
-                name: "suggest-commit-message".into(),
-                inputs: BTreeMap::new(),
-            }]))
-        );
-    }
-
-    #[test]
-    fn run_with_inputs_opens_the_inputs_dialog_instead_of_sending() {
-        let listed = [workflow("asks", "manual", &["ticket", "title"], None)];
-        let ctx = with_workflows(WorkflowCtx {
-            listed: Some(&listed),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::RunWorkflow.plan(&Args::Workflow("asks".into()), &ctx),
-            Ok(Effect::OpenWorkflowInputs {
-                workflow: "asks".into(),
-                inputs: vec![
-                    WorkflowInput {
-                        name: "ticket".into(),
-                        prompt: None,
-                    },
-                    WorkflowInput {
-                        name: "title".into(),
-                        prompt: None,
-                    },
-                ],
-            })
-        );
-    }
-
-    #[test]
-    fn the_new_workflow_actions_have_their_ids_titles_and_category() {
-        assert_eq!(Action::NewWorkflowFromTemplate.id(), "workflow.new");
-        assert_eq!(
-            Action::NewWorkflowFromTemplate.spec().title,
-            "New Workflow from Template…"
-        );
-        assert_eq!(
-            Action::NewWorkflowFromTemplate.spec().args,
-            ArgKind::Template
-        );
-        assert_eq!(Action::ReloadWorkflows.id(), "workflow.reload");
-        assert_eq!(Action::ReloadWorkflows.spec().title, "Reload Workflows");
-        assert_eq!(Action::OpenWorkflowsFolder.id(), "workflow.open_folder");
-        assert_eq!(
-            Action::OpenWorkflowsFolder.spec().title,
-            "Open Workflows Folder"
-        );
-        for action in [
-            Action::NewWorkflowFromTemplate,
-            Action::ReloadWorkflows,
-            Action::OpenWorkflowsFolder,
-        ] {
-            assert_eq!(action.spec().category, Category::Workflows, "{action:?}");
-        }
-    }
-
-    #[test]
-    fn a_template_is_picked_from_the_listed_ones() {
-        let names = ["commit-message".to_owned()];
-        let none: &[String] = &[];
-        let unlisted = with_workflows(WorkflowCtx::default());
-        assert_eq!(
-            Action::NewWorkflowFromTemplate
-                .enabled(&Args::Template("commit-message".into()), &unlisted),
-            Err("No templates listed yet")
-        );
-        let listed = with_workflows(WorkflowCtx {
-            templates: &names,
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::NewWorkflowFromTemplate.plan(&Args::Template("commit-message".into()), &listed),
-            Ok(Effect::Send(vec![
-                CommandKind::CreateWorkflowFromTemplate {
-                    template: "commit-message".into(),
-                }
-            ]))
-        );
-        assert_eq!(
-            Action::NewWorkflowFromTemplate.enabled(&Args::Template("nope".into()), &listed),
-            Err("No template has that name.")
-        );
-        let empty = with_workflows(WorkflowCtx {
-            templates: none,
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::NewWorkflowFromTemplate.enabled(&Args::Template("x".into()), &empty),
-            Err("No templates listed yet")
-        );
-    }
-
-    #[test]
-    fn reload_needs_an_open_repository_and_asks_for_the_listing() {
-        assert_eq!(
-            Action::ReloadWorkflows.plan(&Args::None, &with_workflows(WorkflowCtx::default())),
-            Ok(Effect::Send(vec![CommandKind::ListWorkflows]))
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..with_workflows(WorkflowCtx::default())
-        };
-        assert_eq!(
-            Action::ReloadWorkflows.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn open_folder_reveals_the_listed_folder_or_says_why_there_is_none() {
-        let known = with_workflows(WorkflowCtx {
-            user_dir: Some("/home/u/.config/gitmaster/workflows"),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::OpenWorkflowsFolder.plan(&Args::None, &known),
-            Ok(Effect::Reveal(PathBuf::from(
-                "/home/u/.config/gitmaster/workflows"
-            )))
-        );
-        assert_eq!(
-            Action::OpenWorkflowsFolder
-                .enabled(&Args::None, &with_workflows(WorkflowCtx::default())),
-            Err("No workflows folder: HOME is not set")
-        );
-    }
-
-    #[test]
-    fn approve_and_reject_need_a_run_waiting_and_send_its_answer() {
-        let idle = with_workflows(WorkflowCtx::default());
-        assert_eq!(
-            Action::ApproveWorkflowStep.enabled(&Args::None, &idle),
-            Err("No workflow run waits for approval.")
-        );
-        let waiting = with_workflows(WorkflowCtx {
-            awaiting: Some((4, "Create branch x?")),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::ApproveWorkflowStep.plan(&Args::None, &waiting),
-            Ok(Effect::Send(vec![CommandKind::ApproveWorkflowStep {
-                run: 4,
-                approved: true,
-            }]))
-        );
-        assert_eq!(
-            Action::RejectWorkflowStep.plan(&Args::None, &waiting),
-            Ok(Effect::Send(vec![CommandKind::ApproveWorkflowStep {
-                run: 4,
-                approved: false,
-            }]))
-        );
-    }
-
-    #[test]
-    fn cancel_needs_an_active_run_and_names_it() {
-        assert_eq!(
-            Action::CancelWorkflowRun.enabled(&Args::None, &with_workflows(WorkflowCtx::default())),
-            Err("No workflow run is active.")
-        );
-        let running = with_workflows(WorkflowCtx {
-            active: Some(7),
-            ..WorkflowCtx::default()
-        });
-        assert_eq!(
-            Action::CancelWorkflowRun.plan(&Args::None, &running),
-            Ok(Effect::Send(vec![CommandKind::CancelWorkflowRun {
-                run: 7
-            }]))
-        );
-    }
-
-    fn lines(path: &str, working: Option<(u32, u32)>) -> CommentSpot<'_> {
-        CommentSpot::Lines { path, working }
-    }
-
-    fn review_ctx<'a>(spot: CommentSpot<'a>, comments: Option<&'a [ReviewComment]>) -> Context<'a> {
-        Context {
-            review: ReviewCtx { comments, spot },
-            ..ctx(&[], "")
-        }
-    }
-
-    fn comment_with(id: i64, status: ReviewStatus) -> ReviewComment {
-        ReviewComment {
-            id,
-            path: "a.txt".into(),
-            body: "note".into(),
-            status,
-            anchor: gm_schema::ReviewAnchor {
-                text: "x".into(),
-                before: Vec::new(),
-                after: Vec::new(),
-                start_line: 1,
-                revision: None,
-            },
-            created_at: 0,
-            resolved_at: None,
-            snapshot: None,
-            after_snapshot: None,
-            author: None,
-            kind: None,
-            severity: None,
-            needs_answer: false,
-            suggested_fix: None,
-            label: None,
-            decorations: Vec::new(),
-            scorecard: None,
-            location: Some(gm_schema::ReviewLocation {
-                start_line: 1,
-                end_line: 1,
-            }),
-            outdated: false,
-            replies: Vec::new(),
-            workspace: None,
-        }
-    }
-
-    #[test]
-    fn comment_on_selection_needs_picked_lines_the_working_tree_has_or_text_to_look_for() {
-        let shown = review_ctx(lines("a.txt", Some((12, 15))), None);
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &shown),
-            Ok(())
-        );
-        let none = review_ctx(CommentSpot::Nothing, None);
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &none),
-            Err("Select lines to comment on first.")
-        );
-        let removed = review_ctx(lines("a.txt", None), None);
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &removed),
-            Err("Those lines are not in the working tree.")
-        );
-        let staged = review_ctx(CommentSpot::Text { path: "a.txt" }, None);
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &staged),
-            Ok(())
-        );
-        let split = review_ctx(CommentSpot::Split, None);
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &split),
-            Err("Select lines of one hunk to comment on.")
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..review_ctx(lines("a.txt", Some((1, 1))), None)
-        };
-        assert_eq!(
-            Action::CommentOnSelection.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn comment_on_selection_plans_the_composer_for_the_lines_it_covers() {
-        let shown = review_ctx(lines("src/a.rs", Some((12, 15))), None);
-        assert_eq!(
-            Action::CommentOnSelection.plan(&Args::None, &shown),
-            Ok(Effect::OpenReviewComposer {
-                path: "src/a.rs".into(),
-                start_line: 12,
-                end_line: 15,
-            })
-        );
-        assert_eq!(
-            Action::CommentOnSelection.plan(&Args::None, &review_ctx(CommentSpot::Nothing, None)),
-            Err("Select lines to comment on first.")
-        );
-    }
-
-    #[test]
-    fn comment_on_selection_by_text_plans_the_composer_for_the_picked_text() {
-        let staged = review_ctx(CommentSpot::Text { path: "src/a.rs" }, None);
-        assert_eq!(
-            Action::CommentOnSelection.plan(&Args::None, &staged),
-            Ok(Effect::OpenReviewComposerByText {
-                path: "src/a.rs".into(),
-            })
-        );
-    }
-
-    #[test]
-    fn the_comment_action_is_listed_with_its_key_and_opens_a_dialog() {
-        assert_eq!(Action::CommentOnSelection.id(), "review.comment");
-        assert_eq!(Action::CommentOnSelection.spec().shortcut, Some("⇧⌘M"));
-        assert_eq!(Action::CommentOnSelection.spec().args, ArgKind::None);
-        assert_eq!(
-            Action::CommentOnSelection.spec().category,
-            Category::WorkingCopy
-        );
-        assert!(Action::CommentOnSelection.opens_dialog());
-        assert!(!Action::CommentOnSelection.destructive());
-    }
-
-    #[test]
-    fn resolve_reopen_edit_and_delete_need_the_listed_comment_in_the_right_status() {
-        let open = [comment_with(4, ReviewStatus::Open)];
-        let done = [comment_with(5, ReviewStatus::Resolved)];
-        let listed = review_ctx(CommentSpot::Nothing, Some(&open));
-        assert_eq!(
-            Action::ResolveReviewComment.plan(&Args::ReviewComment(4), &listed),
-            Ok(Effect::Send(vec![CommandKind::ResolveReviewComment {
-                id: 4
-            }]))
-        );
-        assert_eq!(
-            Action::ReopenReviewComment.plan(&Args::ReviewComment(4), &listed),
-            Err("This comment is already open.")
-        );
-        assert_eq!(
-            Action::DeleteReviewComment.plan(&Args::ReviewComment(4), &listed),
-            Ok(Effect::Send(vec![CommandKind::DeleteReviewComment {
-                id: 4
-            }]))
-        );
-        assert_eq!(
-            Action::EditReviewComment.plan(&Args::ReviewComment(4), &listed),
-            Ok(Effect::OpenReviewEdit { id: 4 })
-        );
-        let closed = review_ctx(CommentSpot::Nothing, Some(&done));
-        assert_eq!(
-            Action::ResolveReviewComment.enabled(&Args::ReviewComment(5), &closed),
-            Err("This comment is already resolved.")
-        );
-        assert_eq!(
-            Action::ReopenReviewComment.plan(&Args::ReviewComment(5), &closed),
-            Ok(Effect::Send(vec![CommandKind::ReopenReviewComment {
-                id: 5
-            }]))
-        );
-    }
-
-    #[test]
-    fn a_comment_action_needs_the_listing_and_a_listed_comment() {
-        let not_read = review_ctx(CommentSpot::Nothing, None);
-        assert_eq!(
-            Action::DeleteReviewComment.enabled(&Args::ReviewComment(4), &not_read),
-            Err("The comments are still being read.")
-        );
-        let listed = [comment_with(4, ReviewStatus::Open)];
-        let gone = review_ctx(CommentSpot::Nothing, Some(&listed));
-        assert_eq!(
-            Action::EditReviewComment.enabled(&Args::ReviewComment(9), &gone),
-            Err("This comment is no longer listed.")
-        );
-        assert_eq!(
-            Action::EditReviewComment.enabled(&Args::File("a.txt".into()), &gone),
-            Err("No target for this action")
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..review_ctx(CommentSpot::Nothing, Some(&listed))
-        };
-        assert_eq!(
-            Action::ResolveReviewComment.enabled(&Args::ReviewComment(4), &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn delete_comment_is_destructive_and_the_review_actions_have_their_ids() {
-        assert!(Action::DeleteReviewComment.destructive());
-        assert!(!Action::DeleteReviewComment.opens_dialog());
-        assert_eq!(Action::ResolveReviewComment.id(), "review.resolve");
-        assert_eq!(Action::ReopenReviewComment.id(), "review.reopen");
-        assert_eq!(Action::DeleteReviewComment.id(), "review.delete");
-        assert_eq!(Action::EditReviewComment.id(), "review.edit");
-        for action in [
-            Action::ResolveReviewComment,
-            Action::ReopenReviewComment,
-            Action::DeleteReviewComment,
-            Action::EditReviewComment,
-        ] {
-            assert_eq!(action.spec().args, ArgKind::ReviewComment);
-            assert_eq!(action.spec().shortcut, None);
-        }
-    }
-
-    fn open_ctx<'a>(
-        entries: &'a [StatusEntry],
-        listed: Option<&'a [ReviewComment]>,
-    ) -> Context<'a> {
-        Context {
-            review: ReviewCtx {
-                comments: listed,
-                spot: CommentSpot::Nothing,
-            },
-            ..ctx(entries, "")
-        }
-    }
-
-    #[test]
-    fn show_local_review_needs_an_open_repository_and_plans_the_page() {
-        assert_eq!(
-            Action::ShowLocalReview.plan(&Args::None, &ctx(&[], "")),
-            Ok(Effect::ShowLocalReview)
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ShowLocalReview.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(Action::ShowLocalReview.id(), "review.show");
-        assert_eq!(Action::ShowLocalReview.spec().title, "Show Local Review");
-        assert_eq!(
-            Action::ShowLocalReview.spec().category,
-            Category::Repository
-        );
-        assert_eq!(Action::ShowLocalReview.spec().shortcut, None);
-        assert!(!Action::ShowLocalReview.opens_dialog());
-        assert!(Action::ShowLocalReview.available());
-    }
-
-    #[test]
-    fn open_comment_in_diff_names_the_file_and_the_first_line_of_a_current_comment() {
-        let entries = [entry("a.txt", None, Some(Change::Modified))];
-        let listed = [comment_with(4, ReviewStatus::Open)];
-        let context = open_ctx(&entries, Some(&listed));
-        assert_eq!(
-            Action::OpenReviewComment.enabled(&Args::ReviewComment(4), &context),
-            Ok(())
-        );
-        assert_eq!(
-            Action::OpenReviewComment.plan(&Args::ReviewComment(4), &context),
-            Ok(Effect::ShowReviewInDiff {
-                path: "a.txt".into(),
-                line: 1,
-            })
-        );
-        assert_eq!(Action::OpenReviewComment.id(), "review.open");
-        assert_eq!(
-            Action::OpenReviewComment.spec().title,
-            "Open Comment in Diff"
-        );
-        assert_eq!(
-            Action::OpenReviewComment.spec().args,
-            ArgKind::ReviewComment
-        );
-        assert!(!Action::OpenReviewComment.destructive());
-    }
-
-    #[test]
-    fn open_comment_in_diff_is_refused_when_the_comment_or_its_file_cannot_be_shown() {
-        let entries = [entry("a.txt", None, Some(Change::Modified))];
-        let mut outdated = comment_with(4, ReviewStatus::Open);
-        outdated.location = None;
-        outdated.outdated = true;
-        let stale = [outdated];
-        assert_eq!(
-            Action::OpenReviewComment
-                .plan(&Args::ReviewComment(4), &open_ctx(&entries, Some(&stale))),
-            Err("This comment is outdated.")
-        );
-        let current = [comment_with(4, ReviewStatus::Open)];
-        assert_eq!(
-            Action::OpenReviewComment.plan(&Args::ReviewComment(4), &open_ctx(&[], Some(&current))),
-            Err("This file has no changes to show in the Working Copy.")
-        );
-        let closed = Context {
-            repo_open: false,
-            selected_file: None,
-            selected_thread: None,
-            selected_label: None,
-            selected_memory: None,
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: crate::action_registry::StackCtx::default(),
-            ..open_ctx(&entries, Some(&current))
-        };
-        assert_eq!(
-            Action::OpenReviewComment.enabled(&Args::ReviewComment(4), &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::OpenReviewComment.enabled(&Args::ReviewComment(4), &open_ctx(&entries, None)),
-            Err("The comments are still being read.")
-        );
-        assert_eq!(
-            Action::OpenReviewComment
-                .enabled(&Args::ReviewComment(9), &open_ctx(&entries, Some(&current))),
-            Err("This comment is no longer listed.")
-        );
-        assert_eq!(
-            Action::OpenReviewComment.enabled(&Args::None, &open_ctx(&entries, Some(&current))),
-            Err("No target for this action")
         );
     }
 
@@ -6983,27 +3791,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_conflict_reads_the_file_even_while_a_change_is_in_flight() {
-        let file = Args::File("a.txt".into());
-        let conflicted = [StatusEntry {
-            conflicted: true,
-            ..entry("a.txt", None, Some(Change::Modified))
-        }];
-        let busy = Context {
-            busy: Some("Wait for the repository to open."),
-            ..ctx(&conflicted, "")
-        };
-        assert_eq!(Action::ResolveConflict.enabled(&file, &busy), Ok(()));
-        assert_eq!(
-            Action::ResolveConflict.plan(&file, &ctx(&conflicted, "")),
-            Ok(Effect::Send(vec![CommandKind::ReadConflict {
-                path: "a.txt".into(),
-                site: ConflictSite::WorkingCopy,
-            }]))
-        );
-    }
-
-    #[test]
     fn resolve_conflict_has_its_id_title_target_and_no_keys() {
         assert_eq!(Action::ResolveConflict.id(), "file.resolve_conflict");
         assert_eq!(Action::ResolveConflict.spec().title, "Resolve Conflict");
@@ -7017,314 +3804,6 @@ mod tests {
         assert!(!Action::ResolveConflict.destructive());
         assert!(!Action::ResolveConflict.opens_dialog());
     }
-    #[test]
-    fn the_thread_actions_have_their_ids_and_targets_and_no_shortcut() {
-        let expected = [
-            (Action::ThreadStar, "threads.star", ArgKind::Thread),
-            (Action::ThreadRename, "threads.rename", ArgKind::Thread),
-            (Action::ThreadNote, "threads.note", ArgKind::Thread),
-            (Action::ThreadTags, "threads.tags", ArgKind::Thread),
-            (
-                Action::ThreadLinkCommit,
-                "threads.link_commit",
-                ArgKind::Thread,
-            ),
-            (
-                Action::ThreadLinkThread,
-                "threads.link_thread",
-                ArgKind::Thread,
-            ),
-            (Action::ThreadExport, "threads.export", ArgKind::Thread),
-            (
-                Action::ThreadCopyMarkdown,
-                "threads.copy_markdown",
-                ArgKind::Thread,
-            ),
-            (Action::ThreadDelete, "threads.delete", ArgKind::Thread),
-            (Action::ThreadScrub, "threads.scrub", ArgKind::None),
-            (
-                Action::ThreadExpandAll,
-                "threads.expand_all",
-                ArgKind::Thread,
-            ),
-            (
-                Action::ThreadCollapseAll,
-                "threads.collapse_all",
-                ArgKind::Thread,
-            ),
-            (
-                Action::ShowThreadsForFile,
-                "file.show_threads",
-                ArgKind::File,
-            ),
-        ];
-        for (action, id, args) in expected {
-            assert_eq!(action.id(), id);
-            assert_eq!(action.spec().args, args, "{id}");
-            assert_eq!(action.spec().shortcut, None, "{id}");
-            assert!(action.available(), "{id}");
-        }
-        assert_eq!(
-            Action::ShowThreadsForFile.spec().title,
-            "Show Threads for File"
-        );
-        assert_eq!(
-            Action::ShowThreadsForFile.spec().category,
-            Category::WorkingCopy
-        );
-        assert_eq!(Action::ThreadDelete.spec().title, "Delete Thread…");
-    }
-
-    #[test]
-    fn the_tool_call_folds_of_a_thread_plan_their_effect_and_need_a_thread() {
-        let context = ctx(&[], "");
-        let thread = thread_args(ThreadRef {
-            uid: "u1",
-            starred: false,
-        });
-        assert_eq!(
-            Action::ThreadExpandAll.plan(&thread, &context),
-            Ok(Effect::ThreadFolds { open: true })
-        );
-        assert_eq!(
-            Action::ThreadCollapseAll.plan(&thread, &context),
-            Ok(Effect::ThreadFolds { open: false })
-        );
-        assert_eq!(
-            Action::ThreadCollapseAll.plan(&Args::None, &context),
-            Err("Select a thread first.")
-        );
-    }
-
-    #[test]
-    fn a_thread_action_with_no_thread_selected_says_so_whatever_the_repository() {
-        let context = ctx(&[], "");
-        for action in [
-            Action::ThreadStar,
-            Action::ThreadRename,
-            Action::ThreadNote,
-            Action::ThreadTags,
-            Action::ThreadLinkCommit,
-            Action::ThreadLinkThread,
-            Action::ThreadExport,
-            Action::ThreadCopyMarkdown,
-            Action::ThreadExpandAll,
-            Action::ThreadCollapseAll,
-            Action::ThreadDelete,
-        ] {
-            assert_eq!(
-                action.enabled(&Args::None, &context),
-                Err("Select a thread first."),
-                "{action:?}"
-            );
-            assert_eq!(
-                action.plan(&Args::None, &context),
-                Err("Select a thread first.")
-            );
-        }
-    }
-
-    #[test]
-    fn thread_actions_and_the_file_filter_need_an_open_repository() {
-        let closed = Context {
-            repo_open: false,
-            ..ctx(&[], "")
-        };
-        let thread = thread_args(ThreadRef {
-            uid: "u1",
-            starred: false,
-        });
-        assert_eq!(
-            Action::ThreadStar.enabled(&thread, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::ThreadScrub.enabled(&Args::None, &closed),
-            Err("No repository is open.")
-        );
-        assert_eq!(
-            Action::ShowThreadsForFile.enabled(&Args::File("a.txt".into()), &closed),
-            Err("No repository is open.")
-        );
-    }
-
-    #[test]
-    fn a_star_sends_the_opposite_of_the_star_shown() {
-        let context = ctx(&[], "");
-        let unstarred = thread_args(ThreadRef {
-            uid: "u1",
-            starred: false,
-        });
-        let starred = thread_args(ThreadRef {
-            uid: "u1",
-            starred: true,
-        });
-        assert_eq!(
-            Action::ThreadStar.plan(&unstarred, &context),
-            Ok(Effect::Send(vec![CommandKind::UpdateThread {
-                uid: "u1".into(),
-                title: None,
-                note: None,
-                starred: Some(true),
-            }]))
-        );
-        assert!(matches!(
-            Action::ThreadStar.plan(&starred, &context),
-            Ok(Effect::Send(kinds)) if matches!(
-                kinds.as_slice(),
-                [CommandKind::UpdateThread { starred: Some(false), .. }]
-            )
-        ));
-    }
-
-    #[test]
-    fn each_field_action_opens_its_dialog_and_delete_its_confirmation() {
-        let context = ctx(&[], "");
-        let target = thread_args(ThreadRef {
-            uid: "u1",
-            starred: false,
-        });
-        let fields = [
-            (Action::ThreadRename, ThreadField::Rename),
-            (Action::ThreadNote, ThreadField::Note),
-            (Action::ThreadTags, ThreadField::Tags),
-            (Action::ThreadLinkCommit, ThreadField::LinkCommit),
-            (Action::ThreadExport, ThreadField::Export),
-        ];
-        for (action, field) in fields {
-            assert_eq!(
-                action.plan(&target, &context),
-                Ok(Effect::OpenThreadField {
-                    field,
-                    uid: "u1".into(),
-                }),
-                "{action:?}"
-            );
-        }
-        assert_eq!(
-            Action::ThreadDelete.plan(&target, &context),
-            Ok(Effect::OpenDeleteThreadDialog("u1".into()))
-        );
-        assert_eq!(
-            Action::ThreadScrub.plan(&Args::None, &context),
-            Ok(Effect::OpenScrubDialog)
-        );
-        assert_eq!(
-            Action::ShowThreadsForFile.plan(&Args::File("src/a.rs".into()), &context),
-            Ok(Effect::ShowThreadsFor("src/a.rs".into()))
-        );
-    }
-
-    #[test]
-    fn link_to_thread_opens_the_picker_of_the_thread_and_is_not_a_field_dialog() {
-        let context = ctx(&[], "");
-        let target = thread_args(ThreadRef {
-            uid: "u1",
-            starred: false,
-        });
-        assert_eq!(
-            Action::from_id("threads.link_thread"),
-            Some(Action::ThreadLinkThread)
-        );
-        assert_eq!(Action::ThreadLinkThread.spec().title, "Link to Thread…");
-        assert_eq!(Action::ThreadLinkThread.spec().shortcut, None);
-        assert!(Action::ThreadLinkThread.opens_dialog());
-        assert!(!Action::ThreadLinkThread.destructive());
-        assert_eq!(
-            Action::ThreadLinkThread.plan(&target, &context),
-            Ok(Effect::OpenLinkThread("u1".into()))
-        );
-        assert_eq!(
-            Action::ThreadLinkThread.plan(&Args::None, &context),
-            Err(SELECT_THREAD)
-        );
-        assert!(Action::ALL.contains(&Action::ThreadLinkThread));
-    }
-
-    #[test]
-    fn the_thread_dialogs_open_a_dialog_and_only_delete_is_destructive() {
-        for action in [
-            Action::ThreadRename,
-            Action::ThreadNote,
-            Action::ThreadTags,
-            Action::ThreadLinkCommit,
-            Action::ThreadLinkThread,
-            Action::ThreadExport,
-            Action::ThreadDelete,
-            Action::ThreadScrub,
-        ] {
-            assert!(action.opens_dialog(), "{action:?}");
-        }
-        assert!(!Action::ThreadStar.opens_dialog());
-        assert!(!Action::ShowThreadsForFile.opens_dialog());
-        assert!(Action::ThreadDelete.destructive());
-        for action in [
-            Action::ThreadStar,
-            Action::ThreadRename,
-            Action::ThreadScrub,
-        ] {
-            assert!(!action.destructive(), "{action:?}");
-        }
-    }
-
-    #[test]
-    fn the_file_filter_needs_a_file_as_its_target() {
-        let context = ctx(&[], "");
-        assert_eq!(
-            Action::ShowThreadsForFile.enabled(&Args::File("a.txt".into()), &context),
-            Ok(())
-        );
-        assert_eq!(
-            Action::ShowThreadsForFile.enabled(&Args::None, &context),
-            Err("No target for this action")
-        );
-    }
-
-    #[test]
-    fn the_threads_settings_dialog_opens_without_a_repository_and_has_its_id_and_title() {
-        let closed = ctx(&[], "");
-        let action = Action::ThreadsSettings;
-        assert_eq!(action.id(), "threads.settings");
-        assert_eq!(action.spec().title, "Threads Settings…");
-        assert_eq!(action.spec().shortcut, None);
-        assert_eq!(action.spec().args, ArgKind::None);
-        assert!(action.opens_dialog());
-        assert_eq!(action.enabled(&Args::None, &closed), Ok(()));
-        assert_eq!(Action::from_id("threads.settings"), Some(action));
-        assert_eq!(
-            action.plan(&Args::None, &closed),
-            Ok(Effect::OpenThreadsSettings)
-        );
-    }
-
-    fn stack_snapshot(state: gm_schema::StackState) -> Stacks {
-        let entry = |name: &str, parent: Option<&str>, state| gm_schema::StackBranch {
-            name: name.into(),
-            parent: parent.map(str::to_owned),
-            depth: u32::from(parent.is_some()),
-            state,
-            ahead: 0,
-            behind: 0,
-            restack: 0,
-            commits: Vec::new(),
-            base: None,
-            parent_tip: None,
-        };
-        let mut stacks = Stacks::default();
-        stacks.loaded(
-            OperationId(1),
-            gm_schema::StackSnapshot {
-                stacks: vec![gm_schema::Stack {
-                    branches: vec![
-                        entry("main", None, gm_schema::StackState::Root),
-                        entry("topic", Some("main"), state),
-                    ],
-                }],
-                looped: Vec::new(),
-            },
-        );
-        stacks
-    }
 
     fn remote_entry(name: &str) -> BranchEntry {
         BranchEntry {
@@ -7334,250 +3813,6 @@ mod tests {
             upstream: None,
             author_email: None,
         }
-    }
-
-    #[test]
-    fn new_child_branch_opens_the_child_dialog_for_a_local_branch_only() {
-        let remotes = [remote_entry("origin/main")];
-        let context = Context {
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: StackCtx {
-                branches: &remotes,
-                ..StackCtx::default()
-            },
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::NewChildBranch.plan(&Args::Branch("main".into()), &context),
-            Ok(Effect::OpenNewChildDialog {
-                parent: "main".into()
-            })
-        );
-        assert_eq!(
-            Action::NewChildBranch.enabled(&Args::Branch("origin/main".into()), &context),
-            Err("Stacks are made of local branches.")
-        );
-        assert!(Action::NewChildBranch.available());
-        assert!(Action::NewChildBranch.opens_dialog());
-    }
-
-    #[test]
-    fn restack_opens_its_dialog_for_a_branch_in_a_stack_and_refuses_others() {
-        let stacks = stack_snapshot(gm_schema::StackState::Stale);
-        let known = Context {
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: StackCtx {
-                stacks: Some(&stacks),
-                subject: None,
-                branches: &[],
-            },
-            ..ctx(&[], "")
-        };
-        let main = Args::Branch("main".into());
-        assert_eq!(
-            Action::Restack.plan(&main, &known),
-            Ok(Effect::OpenRestackDialog {
-                branch: "main".into()
-            })
-        );
-        assert_eq!(
-            Action::Restack.enabled(&Args::Branch("lone".into()), &known),
-            Err("This branch is in no stack.")
-        );
-        assert_eq!(
-            Action::Restack.enabled(&main, &ctx(&[], "")),
-            Err("The stacks are still being read.")
-        );
-        assert!(Action::Restack.opens_dialog());
-    }
-
-    #[test]
-    fn set_parent_picks_the_parent_next_and_choose_parent_sends_the_write() {
-        let stacks = stack_snapshot(gm_schema::StackState::Current);
-        let context = ctx(&[], "");
-        assert_eq!(
-            Action::SetStackParent.plan(&Args::Branch("lone".into()), &context),
-            Ok(Effect::PickStackParent {
-                branch: "lone".into()
-            })
-        );
-        assert_eq!(
-            Action::ChooseStackParent.enabled(&Args::Branch("main".into()), &context),
-            Err("Run Set Parent… on a branch first.")
-        );
-        let picking = |subject| Context {
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: StackCtx {
-                stacks: Some(&stacks),
-                subject: Some(subject),
-                branches: &[],
-            },
-            ..ctx(&[], "")
-        };
-        assert_eq!(
-            Action::ChooseStackParent.plan(&Args::Branch("main".into()), &picking("lone")),
-            Ok(Effect::Send(vec![CommandKind::SetStackParent {
-                branch: "lone".into(),
-                parent: "main".into(),
-            }]))
-        );
-        assert_eq!(
-            Action::ChooseStackParent.enabled(&Args::Branch("lone".into()), &picking("lone")),
-            Err("A branch cannot be its own parent.")
-        );
-        assert_eq!(
-            Action::ChooseStackParent.enabled(&Args::Branch("main".into()), &picking("topic")),
-            Err("This is already its parent.")
-        );
-        assert!(!Action::ChooseStackParent.listed_in_palette());
-        assert!(Action::SetStackParent.listed_in_palette());
-    }
-
-    #[test]
-    fn remove_and_reparent_follow_the_stack_state() {
-        let current = stack_snapshot(gm_schema::StackState::Current);
-        let merged = stack_snapshot(gm_schema::StackState::ParentMerged);
-        let with = |stacks| Context {
-            features: FeatureSet::all(),
-            undoable: None,
-            members: &[],
-            stack: StackCtx {
-                stacks: Some(stacks),
-                ..StackCtx::default()
-            },
-            ..ctx(&[], "")
-        };
-        let topic = Args::Branch("topic".into());
-        let main = Args::Branch("main".into());
-        assert_eq!(
-            Action::RemoveFromStack.plan(&topic, &with(&current)),
-            Ok(Effect::Send(vec![CommandKind::ClearStackParent {
-                branch: "topic".into()
-            }]))
-        );
-        assert_eq!(
-            Action::RemoveFromStack.enabled(&main, &with(&current)),
-            Err("This branch has no parent.")
-        );
-        assert_eq!(
-            Action::ReparentToGrandparent.enabled(&topic, &with(&current)),
-            Err("The parent is neither gone nor merged.")
-        );
-        assert_eq!(
-            Action::ReparentToGrandparent.plan(&topic, &with(&merged)),
-            Ok(Effect::Send(vec![CommandKind::ReparentToGrandparent {
-                branch: "topic".into()
-            }]))
-        );
-        assert_eq!(
-            Action::ReparentToGrandparent.enabled(&main, &with(&merged)),
-            Err("This branch has no parent.")
-        );
-        assert!(Action::ReparentToGrandparent.asks_first());
-        assert!(!Action::ReparentToGrandparent.destructive());
-    }
-
-    #[test]
-    fn convert_is_offered_only_while_a_prepare_commit_section_exists() {
-        assert!(!convert_offered(&[]));
-        let listed = ["local gitmaster.prepare-commit.team".to_owned()];
-        assert!(convert_offered(&listed));
-        assert_eq!(
-            Action::ConvertHooks.enabled(&Args::None, &with_messages(MessageCtx::default())),
-            Err("No prepare-commit section is in your Git config.")
-        );
-        let offered = MessageCtx {
-            sections: &listed,
-            ..MessageCtx::default()
-        };
-        assert_eq!(
-            Action::ConvertHooks.plan(&Args::None, &with_messages(offered)),
-            Ok(Effect::Send(vec![CommandKind::ConvertHooksToWorkflows]))
-        );
-    }
-
-    #[test]
-    fn a_preview_action_belongs_to_its_feature_and_the_rest_to_none() {
-        assert_eq!(Action::Restack.feature(), Some(Feature::Stacks));
-        assert_eq!(Action::NewChildBranch.feature(), Some(Feature::Stacks));
-        assert_eq!(
-            Action::ResolveConflict.feature(),
-            Some(Feature::ConflictResolver)
-        );
-        assert_eq!(Action::Commit.feature(), None);
-        assert_eq!(Action::Fetch.feature(), None);
-        let preview = Action::ALL
-            .iter()
-            .filter(|action| action.feature().is_some())
-            .count();
-        assert_eq!(preview, 7);
-    }
-
-    #[test]
-    fn with_no_preview_feature_on_the_palette_and_menus_leave_the_preview_actions_out() {
-        let off = Context {
-            features: FeatureSet::none(),
-            ..ctx(&[], "")
-        };
-        let offered: Vec<Action> = Action::ALL
-            .into_iter()
-            .filter(|action| action.listed_in_palette() && action.offered(off.features))
-            .collect();
-        assert!(offered.iter().all(|action| action.feature().is_none()));
-        assert!(!offered.contains(&Action::Restack));
-        assert!(!offered.contains(&Action::ResolveConflict));
-        assert!(offered.contains(&Action::Commit));
-        assert_eq!(
-            Action::Restack.enabled(&Args::Branch("main".into()), &off),
-            Err(PREVIEW_OFF)
-        );
-        assert_eq!(
-            Action::ResolveConflict.enabled(&Args::File("a.txt".into()), &off),
-            Err(PREVIEW_OFF)
-        );
-        assert!(matches!(
-            Action::Restack.plan(&Args::Branch("main".into()), &off),
-            Err(PREVIEW_OFF)
-        ));
-    }
-
-    #[test]
-    fn each_preview_feature_turns_on_only_its_own_actions() {
-        let (stacks_only, _) = gm_schema::features::resolve(
-            false,
-            [("GITMASTER_ENABLE_STACKS".to_owned(), "1".to_owned())],
-        );
-        assert!(Action::Restack.offered(stacks_only));
-        assert!(!Action::ResolveConflict.offered(stacks_only));
-        let (resolver_only, _) = gm_schema::features::resolve(
-            false,
-            [(
-                "GITMASTER_ENABLE_CONFLICT_RESOLVER".to_owned(),
-                "1".to_owned(),
-            )],
-        );
-        assert!(!Action::Restack.offered(resolver_only));
-        assert!(Action::ResolveConflict.offered(resolver_only));
-    }
-
-    #[test]
-    fn with_every_preview_feature_on_the_actions_are_offered_as_before() {
-        let on = ctx(&[], "");
-        assert!(
-            Action::ALL
-                .into_iter()
-                .all(|action| action.offered(on.features))
-        );
-        assert_eq!(
-            Action::Restack.enabled(&Args::Branch("main".into()), &on),
-            Err("The stacks are still being read.")
-        );
     }
 
     fn submodule_row(path: &str) -> StatusEntry {
@@ -8055,6 +4290,115 @@ mod tests {
         assert_eq!(
             Action::CheckOutMemberBranch.spec().category,
             Category::WorkingCopy
+        );
+    }
+
+    #[test]
+    fn the_branch_menu_shortcuts_are_the_designs() {
+        let expected = [
+            (Action::CheckoutBranch, "Enter"),
+            (Action::CreateWorktree, "⌥⌘W"),
+            (Action::PushWithLease, "⇧⌘P"),
+            (Action::CopyBranchName, "⌥⌘C"),
+            (Action::RenameBranch, "F2"),
+            (Action::DeleteBranch, "⌫"),
+        ];
+        for (action, shortcut) in expected {
+            assert_eq!(action.spec().shortcut, Some(shortcut), "{action:?}");
+        }
+    }
+
+    #[test]
+    fn quick_open_and_show_code_need_a_repository_and_open_their_screens() {
+        assert_eq!(
+            Action::QuickOpen.plan(&Args::None, &ctx(&[], "")),
+            Ok(Effect::OpenQuickOpen)
+        );
+        assert_eq!(
+            Action::ShowCode.plan(&Args::None, &ctx(&[], "")),
+            Ok(Effect::ShowCode)
+        );
+        let closed = Context {
+            repo_open: false,
+            root: None,
+            ..ctx(&[], "")
+        };
+        for action in [Action::QuickOpen, Action::ShowCode, Action::SearchText] {
+            assert_eq!(
+                action.enabled(&Args::None, &closed),
+                Err("No repository is open.")
+            );
+        }
+        assert_eq!(Action::QuickOpen.id(), "files.quick_open");
+        assert_eq!(Action::QuickOpen.spec().shortcut, Some("⌘P"));
+        assert_eq!(Action::ShowCode.id(), "code.show");
+        assert_eq!(
+            Action::SearchText.plan(&Args::None, &ctx(&[], "")),
+            Ok(Effect::ShowSearch)
+        );
+    }
+
+    #[test]
+    fn resolve_conflict_reads_the_file_even_while_a_change_is_in_flight() {
+        let file = Args::File("a.txt".into());
+        let conflicted = [StatusEntry {
+            conflicted: true,
+            ..entry("a.txt", None, Some(Change::Modified))
+        }];
+        let busy = Context {
+            busy: Some("Wait for the repository to open."),
+            ..ctx(&conflicted, "")
+        };
+        assert_eq!(Action::ResolveConflict.enabled(&file, &busy), Ok(()));
+        assert_eq!(
+            Action::ResolveConflict.plan(&file, &ctx(&conflicted, "")),
+            Ok(Effect::Send(vec![CommandKind::ReadConflict {
+                path: "a.txt".into(),
+            }]))
+        );
+    }
+
+    #[test]
+    fn only_the_resolver_is_a_preview_action() {
+        assert_eq!(
+            Action::ResolveConflict.feature(),
+            Some(Feature::ConflictResolver)
+        );
+        let preview = Action::ALL
+            .iter()
+            .filter(|action| action.feature().is_some())
+            .count();
+        assert_eq!(preview, 1);
+    }
+
+    #[test]
+    fn with_the_resolver_off_the_palette_and_menus_leave_it_out() {
+        let off = Context {
+            features: FeatureSet::none(),
+            ..ctx(&[], "")
+        };
+        let offered: Vec<Action> = Action::ALL
+            .into_iter()
+            .filter(|action| action.listed_in_palette() && action.offered(off.features))
+            .collect();
+        assert!(!offered.contains(&Action::ResolveConflict));
+        assert!(offered.contains(&Action::Commit));
+        assert_eq!(
+            Action::ResolveConflict.enabled(&Args::File("a.txt".into()), &off),
+            Err(PREVIEW_OFF)
+        );
+        let (on, _) = gm_schema::features::resolve(
+            false,
+            [(
+                "GITMASTER_ENABLE_CONFLICT_RESOLVER".to_owned(),
+                "1".to_owned(),
+            )],
+        );
+        assert!(Action::ResolveConflict.offered(on));
+        assert!(
+            Action::ALL
+                .into_iter()
+                .all(|action| action.offered(ctx(&[], "").features))
         );
     }
 }

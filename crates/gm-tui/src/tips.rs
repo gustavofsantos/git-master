@@ -8,11 +8,8 @@ use crate::nav::keys::show_sequence;
 /// Things the companion does that are easy to miss.
 pub const TIPS: &[&str] = &[
     "{blame.open} on a line shows who last changed it; {open} on a run's heading opens that commit.",
-    "{origin.open} on a line or a selection shows how it got there: its commits and the agent threads behind them.",
+    "{select.toggle} selects lines, and {stage} stages only those.",
     "{file.find} finds a file by its name; end the query with :120 to open it at line 120.",
-    "{select.toggle} selects lines, and {review.comment} starts a review thread on them.",
-    "{copy.reference} copies a reference to the lines, ready for your agent's prompt.",
-    "{go.threads} lists the review threads by who acts next.",
     "{go.branch} shows the branch's changes against its base.",
     "{diff.layout} shows the diffs side by side: the old lines on the left, the new on the right.",
     "{view.wrap} switches between wrapping long lines and cutting them at the edge.",
@@ -67,8 +64,8 @@ mod tests {
             )
         );
         assert_eq!(
-            render("{origin.open} explains.", &normal()).as_deref(),
-            Some("Space w explains.")
+            render("{go.branch} explains.", &normal()).as_deref(),
+            Some("Space d b explains.")
         );
     }
 
