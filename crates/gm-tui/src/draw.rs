@@ -1645,6 +1645,9 @@ fn draw_banner(frame: &mut Frame, app: &mut App, area: Rect) {
 
 fn draw_hint_line(frame: &mut Frame, app: &mut App, area: Rect) {
     let mut strip = Strip::new(area);
+    if let Some(spinner) = &app.spinner {
+        strip.text(format!(" {}", spinner.glyphs()), color(Color::Yellow));
+    }
     if let Some(notice) = app.notice.as_ref().or(app.watch_notice.as_ref()) {
         strip.text(format!(" {notice}"), color(Color::Yellow));
     } else {
@@ -2137,6 +2140,28 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_spinner_moves_before_the_notice_and_the_notice_stays_in_its_column() {
+        let mut app = app();
+        let start = std::time::Instant::now();
+        app.spinner = Some(crate::spinner::Spinner::new(0, start));
+        app.notice = Some("Pushing…".to_owned());
+        let hint = |app: &mut App| screen(app).lines().last().unwrap().to_owned();
+        let first = hint(&mut app);
+        app.tick(start + crate::spinner::INTERVAL);
+        let second = hint(&mut app);
+        let glyphs = |line: &str| {
+            line.chars()
+                .skip(1)
+                .take(crate::spinner::WIDTH)
+                .collect::<String>()
+        };
+        assert_ne!(glyphs(&first), glyphs(&second), "the animation moved");
+        let column = |line: &str| line.chars().position(|c| c == 'P');
+        assert_eq!(column(&first), Some(2 + crate::spinner::WIDTH));
+        assert_eq!(column(&first), column(&second));
     }
 
     #[test]

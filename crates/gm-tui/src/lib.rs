@@ -20,6 +20,7 @@ mod picker;
 mod review_screens;
 mod reviews;
 mod scrollbar;
+mod spinner;
 mod status;
 mod terminal;
 mod threads;
@@ -215,6 +216,7 @@ fn run(opened: Opened) -> io::Result<()> {
         if app.guard_closed(std::time::Instant::now()) {
             app.redraw();
         }
+        app.tick(std::time::Instant::now());
         if app.dirty {
             screen.terminal.draw(|frame| draw::draw(frame, &mut app))?;
             app.dirty = false;

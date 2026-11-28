@@ -34,6 +34,7 @@ use crate::nav::sections::Tree;
 use crate::nav::stack::{Addressed, Stack};
 use crate::picker::Picker;
 use crate::review_screens::{self, ThreadPage};
+use crate::spinner::Spinner;
 use crate::status::{self, Item, line_of};
 use crate::threads::Composer;
 use gm_view::provenance_view::Row as ProvenanceRow;
@@ -357,6 +358,8 @@ pub struct App {
     /// The banner above the mode line, until it is closed (D267).
     pub banner: Option<Banner>,
     pub watch_notice: Option<String>,
+    /// The animation before the notice while a fetch, a pull or a push runs (D273).
+    pub spinner: Option<Spinner>,
     /// Rows of the screen's body, as the last draw had them, for moving half a screen.
     pub body_rows: usize,
     pub hits: Vec<Hit>,
@@ -434,6 +437,7 @@ impl App {
             search: None,
             notice: None,
             watch_notice: None,
+            spinner: None,
             body_rows: 20,
             hits: Vec::new(),
             requests: Vec::new(),
@@ -571,6 +575,17 @@ impl App {
         self.wrap == LineWrap::Wrap
     }
 
+    /// Moves the animation to the frame due at `now`, and asks for a draw only when it moved.
+    pub fn tick(&mut self, now: Instant) {
+        if let Some(spinner) = &mut self.spinner {
+            let due = spinner.frame_at(now);
+            if due != spinner.shown {
+                spinner.shown = due;
+                self.dirty = true;
+            }
+        }
+    }
+
     /// What the top screen shows.
     pub fn view(&self) -> &View {
         self.stack.top().view()
@@ -671,6 +686,9 @@ impl App {
                     return;
                 };
                 self.notice = Some(remote.running().to_owned());
+                if self.spinner.is_none() {
+                    self.spinner = Some(Spinner::random(Instant::now()));
+                }
                 self.dirty = true;
                 Pending::Remote(remote)
             }
@@ -975,6 +993,25 @@ impl App {
             .load(diff, group.side());
     }
 
+    /// The end of a remote operation: the hint line says how it ended, and the animation stops
+    /// when no other remote operation is in flight (D273).
+    fn remote_ended(&mut self, remote: Remote, failed: bool, reason: &str) {
+        // Update Workspace says what each member did (D269 (4)).
+        let summary = self.update_summary.take();
+        self.notice = Some(match (failed, summary) {
+            (_, Some(summary)) => summary,
+            (true, None) => format!("{}: {reason}", remote.failed()),
+            (false, None) => remote.done().to_owned(),
+        });
+        if !self
+            .in_flight
+            .values()
+            .any(|pending| matches!(pending, Pending::Remote(_)))
+        {
+            self.spinner = None;
+        }
+    }
+
     fn ended(&mut self, id: OperationId, state: OperationState, detail: Option<&str>) {
         let failed = matches!(
             state,
@@ -1057,15 +1094,7 @@ impl App {
             Some(Pending::Write(what)) if failed => {
                 self.notice = Some(format!("{what} failed: {reason}"));
             }
-            Some(Pending::Remote(remote)) => {
-                // Update Workspace says what each member did (D269 (4)).
-                let summary = self.update_summary.take();
-                self.notice = Some(match (failed, summary) {
-                    (_, Some(summary)) => summary,
-                    (true, None) => format!("{}: {reason}", remote.failed()),
-                    (false, None) => remote.done().to_owned(),
-                });
-            }
+            Some(Pending::Remote(remote)) => self.remote_ended(remote, failed, &reason),
             Some(Pending::Text | Pending::Commit) => {
                 if let Some(Overlay::Text { composer, .. }) = self.overlays.last_mut() {
                     if failed {
@@ -2864,6 +2893,41 @@ pub(crate) mod tests {
         app.sent(OperationId(52), &sent[0]);
         ended(&mut app, 52, OperationState::Done, None);
         assert_eq!(app.notice.as_deref(), Some("Pushed."));
+    }
+
+    #[test]
+    fn the_spinner_runs_while_a_remote_operation_is_in_flight_and_redraws_only_when_it_moves() {
+        let mut app = app();
+        let start = Instant::now();
+        app.dirty = false;
+        app.tick(start + Duration::from_secs(5));
+        assert!(!app.dirty, "an idle companion asks for no draw");
+
+        app.sent(OperationId(60), &CommandKind::Fetch);
+        let spinner = app.spinner.expect("a fetch starts the spinner");
+        // A second operation, refused while the first runs, keeps the first one's animation.
+        app.sent(OperationId(61), &CommandKind::Pull);
+        assert_eq!(app.spinner, Some(spinner));
+        ended(&mut app, 61, OperationState::Failed, Some("busy"));
+        assert!(app.spinner.is_some(), "the fetch still runs");
+
+        app.dirty = false;
+        app.tick(spinner.started);
+        assert!(!app.dirty, "the frame on screen is the one due");
+        app.tick(spinner.started + crate::spinner::INTERVAL);
+        assert!(app.dirty, "the next frame is due");
+        app.dirty = false;
+        app.tick(spinner.started + crate::spinner::INTERVAL);
+        assert!(!app.dirty);
+
+        ended(&mut app, 60, OperationState::Done, None);
+        assert_eq!(app.spinner, None);
+        assert_eq!(app.notice.as_deref(), Some("Fetched."));
+
+        app.sent(OperationId(62), &CommandKind::PushWithLease);
+        assert!(app.spinner.is_some());
+        ended(&mut app, 62, OperationState::Failed, Some("rejected"));
+        assert_eq!(app.spinner, None);
     }
 
     #[test]
