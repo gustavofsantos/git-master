@@ -55,6 +55,12 @@ In the Working Copy, right-click a conflicted file and choose **Resolve Conflict
 
 Each conflict has its own choices. You can mix them, and you can edit the Result pane directly for any conflict that needs different text.
 
+## In the terminal companion
+
+> **Planned.** The terminal companion's merge screen is not built yet.
+
+The [terminal companion](terminal-companion.md#resolve-conflicts) resolves the same conflicts in a merge screen of its own, behind the same preview flag. It picks Left, Right or Both per conflict and applies, or writes a conflict in your editor. Apply replaces the file's current text with the Result in the companion as in the app: edits you already made in the file are not shown. A file the engine refuses or cannot parse is resolved outside the companion.
+
 ## Recorded resolutions
 
 Git's rerere records how you resolved a conflict, and reapplies that resolution when the same conflict appears again. GitMaster uses rerere on each Git command it runs for the resolver. It does not change the repository's rerere setting.

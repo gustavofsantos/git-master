@@ -40,6 +40,7 @@ The companion is a stack of screens. It opens on **Status**. Opening something, 
 | **Diff** | The changes of the branch against its base, or of a commit. |
 | **File** | A whole file, with its changes marked. |
 | **Blame** | Who last changed each line of a file, by commit. |
+| **Merge** | The two sides of a conflicted file over the Result, to resolve it (preview). |
 | **Keys** | Every key, grouped, with what it does (`?`). |
 
 Every screen is made of sections you can fold. `Tab` folds or unfolds the section at the cursor; a click on a section's title does the same. `/` searches the screen, as in less: type the text and press `Enter`, then `n` and `N` go to the next and the previous match. `Enter` opens what is at the cursor: a commit, a file at that line in your editor.
@@ -55,6 +56,36 @@ Status starts with the branch: **Head**, the branch and its last commit, with th
 - **Stashes**, newest first.
 
 Each file shows its status, an icon for its type and `+a -r`.
+
+## Resolve conflicts
+
+> **Planned.** The merge screen is not built yet.
+
+The merge screen is a preview feature, hidden in the release build, with the same flag as the app's [conflict resolver](conflicts.md): start the companion with `GITMASTER_ENABLE_CONFLICT_RESOLVER=1`. Without it, `Enter` on a conflicted file in Status does what it does on any file.
+
+When a merge, rebase, cherry-pick or revert stops on conflicts, Status marks the conflicted files. `Enter` on one opens the **Merge** screen. The left and the right side of the file sit side by side on top, each titled by role, with its branch, its role such as **new parent** and the subject of its commit; the names *ours* and *theirs* do not appear. The **Result** spans the full width below. The three panes keep the same rows: the shorter panes get filler rows, drawn hatched and dim so they are not read as code, and one scroll moves all three, with the keys and the wheel. Long lines wrap inside each pane; `Space d w` cuts them at the edge instead. Code is colored by its language. The screen needs no more than the companion's 80 columns.
+
+In the Result, a conflict you have not resolved shows as a band as tall as the conflict that names it and says it is unresolved. A resolved conflict shows its chosen text. The Result's title shows **N of M conflicts resolved**.
+
+For the conflict under the cursor, the **Merge** group of the menu (`Space m`) offers:
+
+| Key | Action |
+|---|---|
+| `Space m l` | Choose **Left**. |
+| `Space m r` | Choose **Right**. |
+| `Space m b` | Choose **Both**: left, then right. |
+| `Space m x` | **Clear** the choice, so the band returns. |
+| `Space m e` | Write the conflict in your editor: `$VISUAL`, else `$EDITOR`, else `vi` opens a temporary file holding the conflict's current choice, or both sides between conflict markers when it is unresolved. Wait for the editor to close the file (for example `code -w`). Saved text replaces the conflict and resolves it; text that still holds a conflict marker leaves it unresolved and the hint line says so. |
+| `Space m a` | **Apply**: write the Result as the file and stage it. While conflicts remain, it writes nothing and names what is left. |
+| `Space m R` `Space m F` | **Review** or **Forget** a recorded resolution. |
+| `] c` `[ c` | Go to the next or the previous unresolved conflict. |
+| `] f` | Go to the next conflicted file without applying this one; the choices made here are not kept. |
+
+Apply replaces the file's current text with the Result. Edits you already made in the file are not shown on this screen, since the screen is built from the two sides Git recorded. After Apply, the screen opens the next conflicted file, or goes back to Status when none is left. Each hunk's origin goes to the operation log as in the app: **human** for a hunk you picked or wrote, **recorded resolution** for one that came from Review and was not changed.
+
+When Git has a recorded resolution for the file, a banner says **Resolved by recorded resolution**: **Review** loads the recorded text into the Result and **Forget** removes it and reads the file again. After Review the screen shows only the Result.
+
+A file the engine cannot show, such as one deleted on one side or a binary file, or whose text holds a lone `=======` line, does not open: the hint line says so, and you resolve it outside the companion.
 
 ## Modes
 
@@ -104,6 +135,7 @@ A row ending in `…` opens a list of its own, stacked on the one before. The ne
 | `g f` | Open the whole file of the line or file at the cursor on the **File** screen. |
 | `Space d b` | Open the branch's changes on the **Diff** screen. |
 | `Space d s` | Switch the diffs between **Unified** and **Split**. |
+| `Space m` | Open the **Merge** group, on the merge screen; see [Resolve conflicts](#resolve-conflicts). |
 | `Space d w` | Wrap long lines of code, on **File** and in the diffs of **Status** and **Diff**, or cut them at the edge. |
 | `g b` | Open who last changed each line of the file at the cursor on the **Blame** screen. |
 | `Space C` | Commit the staged changes, with a message written in a text box. |
