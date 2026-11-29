@@ -1,6 +1,6 @@
 # Visual identity
 
-Status: icon decided, palette decided, dark screen and typography open. The mockups are on the canvas "GitMaster: the whole" (link in `docs/README.md`). The icon files are in `assets/icons/`.
+Status: icon decided, palette decided, dark screen and typography open. The mockups are on the canvas "GitMaster: the whole" (link in `docs/README.md`). The icon files are in `assets/icons/`. The design guide that applies this palette to screens and components is [`DESIGN.md`](../DESIGN.md).
 
 ## Decisions
 

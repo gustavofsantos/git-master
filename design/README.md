@@ -13,6 +13,7 @@ The product is specified in [`docs/`](../docs/README.md): the official documenta
 | [`architecture.md`](architecture.md) | Hexagonal architecture, engine rules, persistence, crates, risks. |
 | [`screens.md`](screens.md) | Screen-level design decisions behind the user guide. |
 | [`code-navigation.md`](code-navigation.md) | Engineering design for Quick Open, the viewer and text search: engines, ranking, risks (symbols removed, D163). |
+| [`../DESIGN.md`](../DESIGN.md) | The design guide: palette and roles, type, spacing, components, interaction and writing rules, mockup rules. One file, for Claude Design and for anyone building a screen. |
 | [`visual-identity.md`](visual-identity.md) | Palette, icon, files in `assets/icons/`. |
 | [`lessons.md`](lessons.md) | Toolchain pitfalls, GPUI practice, how agents are used on this codebase. |
 

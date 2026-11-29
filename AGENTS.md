@@ -44,6 +44,7 @@ The full principles (determinism, human approves and agent proposes, Git is the 
 | What to build next, what is done, known gaps | `design/roadmap.md` (orders the work; per-feature status is also in the `status` of each page in `docs/`) |
 | How it is built | `design/architecture.md`, plus `design/code-navigation.md`, `design/screens.md`, `design/tui-navigation.md` |
 | What was removed and where its code is | `design/history.md` (tag `archive/pre-dehydrate`) |
+| How screens look, read and behave (palette, type, components, patterns, mockup rules) | `DESIGN.md` (the design guide, also for Claude Design) |
 | Visual identity | `design/visual-identity.md`, icons in `assets/icons/` |
 | Toolchain pitfalls and GPUI practice | `design/lessons.md` |
 | Measurements behind decisions | Spike findings were removed from the tree after their analysis closed; they are in git history (`git show 7932c61:spikes/<name>/FINDINGS.md`) and the numbers that matter are quoted in `design/decisions.md` |
