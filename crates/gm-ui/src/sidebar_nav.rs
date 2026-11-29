@@ -53,17 +53,15 @@ impl Page {
 pub(crate) enum Footer {
     Stashes,
     Reflog,
-    Settings,
 }
 
 impl Footer {
-    pub(crate) const ALL: [Footer; 3] = [Footer::Stashes, Footer::Reflog, Footer::Settings];
+    pub(crate) const ALL: [Footer; 2] = [Footer::Stashes, Footer::Reflog];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
             Footer::Stashes => "Stashes",
             Footer::Reflog => "Reflog",
-            Footer::Settings => "Settings",
         }
     }
 
@@ -71,7 +69,6 @@ impl Footer {
         match self {
             Footer::Stashes => Action::ShowStashes,
             Footer::Reflog => Action::ShowReflog,
-            Footer::Settings => Action::OpenSettings,
         }
     }
 
@@ -129,7 +126,7 @@ mod tests {
         let labels: Vec<_> = Page::ALL.iter().map(|page| page.label()).collect();
         assert_eq!(labels, ["Changes", "History", "Code"]);
         let footer: Vec<_> = Footer::ALL.iter().map(|entry| entry.label()).collect();
-        assert_eq!(footer, ["Stashes", "Reflog", "Settings"]);
+        assert_eq!(footer, ["Stashes", "Reflog"]);
     }
 
     #[test]

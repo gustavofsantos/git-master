@@ -127,8 +127,7 @@ impl StatusView {
             }))
     }
 
-    /// The footer: Stashes, Reflog and Settings. Settings is planned, so it shows
-    /// disabled with the registry's reason.
+    /// The footer: Stashes and Reflog.
     fn footer_items(&self, cx: &mut Context<Self>) -> Div {
         let current = Footer::of(self.screen);
         let ctx = self.action_context("");
