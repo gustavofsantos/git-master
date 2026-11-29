@@ -529,7 +529,7 @@ mod remote_real_git {
 
     use crate::ui::App;
 
-    fn git(dir: &Path, args: &[&str]) -> String {
+    pub(super) fn git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .args(args)
             .current_dir(dir)
@@ -541,7 +541,7 @@ mod remote_real_git {
     }
 
     /// Sends what the app asked for and takes the engine's answers until `done` holds.
-    fn pump(app: &mut App, opened: &super::Opened, done: impl Fn(&App) -> bool) {
+    pub(super) fn pump(app: &mut App, opened: &super::Opened, done: impl Fn(&App) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !done(app) {
             assert!(Instant::now() < deadline, "timed out: {:?}", app.notice);
@@ -663,5 +663,123 @@ mod remote_real_git {
             app.notice.as_deref() == Some("Pushed.")
         });
         assert_eq!(git(remote.path(), &["rev-parse", "main"]), head);
+    }
+}
+
+#[cfg(test)]
+mod merge_real_git {
+    use crate::remote_real_git::{git, pump};
+    use crate::ui::App;
+    use crate::ui::merge::tests::{goto, pick};
+    use std::path::Path;
+    use std::process::Command;
+
+    /// A repository whose merge of `feature` into `main` conflicts in `a.txt` and `b.txt`,
+    /// two conflicts each. With `rebase`, `feature` is rebased onto `main` instead.
+    fn conflicted(dir: &Path, rebase: bool) {
+        // Each file's conflicts differ, so a recorded resolution (rerere) of one never fits the
+        // other.
+        let file = |name: &str, side: &str| {
+            format!("head\n{name} {side} one\nmid\n{name} {side} two\ntail\n")
+        };
+        git(dir, &["init", "-q", "-b", "main"]);
+        git(dir, &["config", "user.email", "test@example.com"]);
+        git(dir, &["config", "user.name", "Test"]);
+        for name in ["a.txt", "b.txt"] {
+            std::fs::write(dir.join(name), file(name, "base")).unwrap();
+        }
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", "base"]);
+        git(dir, &["checkout", "-q", "-b", "feature"]);
+        for name in ["a.txt", "b.txt"] {
+            std::fs::write(dir.join(name), file(name, "feature")).unwrap();
+        }
+        git(dir, &["commit", "-q", "-am", "Feature wording"]);
+        git(dir, &["checkout", "-q", "main"]);
+        for name in ["a.txt", "b.txt"] {
+            std::fs::write(dir.join(name), file(name, "main")).unwrap();
+        }
+        git(dir, &["commit", "-q", "-am", "Main wording"]);
+        let (branch, args): (&str, &[&str]) = if rebase {
+            ("feature", &["rebase", "main"])
+        } else {
+            ("main", &["merge", "feature"])
+        };
+        git(dir, &["checkout", "-q", branch]);
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "the operation stops on conflicts");
+    }
+
+    fn open_app(dir: &Path) -> (App, crate::Opened) {
+        let opened = crate::open(dir).unwrap();
+        let mut app = App::new(opened.status.clone());
+        app.features = gm_schema::FeatureSet::all();
+        (app, opened)
+    }
+
+    /// Opens the merge screen on `path` and waits for it.
+    fn open_merge(app: &mut App, opened: &crate::Opened, path: &str) {
+        goto(app, path);
+        app.on_key(ratatui::crossterm::event::KeyEvent::from(
+            ratatui::crossterm::event::KeyCode::Enter,
+        ));
+        pump(app, opened, |app| {
+            app.merge().is_some_and(|m| m.state.path() == path)
+        });
+    }
+
+    /// Picks `keys` on both conflicts of the open file and applies it.
+    fn resolve_all(app: &mut App, keys: &str) {
+        pick(app, "] c");
+        pick(app, keys);
+        pick(app, "] c");
+        pick(app, keys);
+        pick(app, "<space> m a");
+    }
+
+    #[test]
+    fn picking_applying_writes_stages_and_moves_on_until_status() {
+        let dir = tempfile::tempdir().unwrap();
+        conflicted(dir.path(), false);
+        let (mut app, opened) = open_app(dir.path());
+        open_merge(&mut app, &opened, "a.txt");
+        resolve_all(&mut app, "<space> m r");
+        // The next conflicted file opens by itself.
+        pump(&mut app, &opened, |app| {
+            app.merge().is_some_and(|m| m.state.path() == "b.txt")
+        });
+        let a = std::fs::read_to_string(dir.path().join("a.txt")).unwrap();
+        assert_eq!(a, "head\na.txt feature one\nmid\na.txt feature two\ntail\n");
+        let staged = git(dir.path(), &["diff", "--cached", "--name-only"]);
+        assert!(staged.contains("a.txt"), "{staged}");
+        assert!(!git(dir.path(), &["diff", "--name-only", "--diff-filter=U"]).contains("a.txt"));
+
+        resolve_all(&mut app, "<space> m l");
+        pump(&mut app, &opened, |app| app.merge().is_none());
+        let b = std::fs::read_to_string(dir.path().join("b.txt")).unwrap();
+        assert_eq!(b, "head\nb.txt main one\nmid\nb.txt main two\ntail\n");
+        assert!(
+            git(dir.path(), &["diff", "--name-only", "--diff-filter=U"]).is_empty(),
+            "no conflicted entry is left"
+        );
+        assert_eq!(app.stack.depth(), 1, "back on Status");
+    }
+
+    #[test]
+    fn a_rebase_labels_the_sides_by_role() {
+        let dir = tempfile::tempdir().unwrap();
+        conflicted(dir.path(), true);
+        let (mut app, opened) = open_app(dir.path());
+        open_merge(&mut app, &opened, "a.txt");
+        let state = &app.merge().unwrap().state;
+        let left = state.side_title(gm_view::conflict::Side::Left);
+        let right = state.side_title(gm_view::conflict::Side::Right);
+        assert!(left.contains("new parent"), "{left}");
+        assert!(right.contains("commit being replayed"), "{right}");
     }
 }
