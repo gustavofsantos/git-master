@@ -35,9 +35,8 @@ The only external program GitMaster needs is `git`. Features that would need ano
 
 ## Quality bar
 
-The app stays smooth and fast as repositories grow. Long lists draw only the rows you can see, and long work runs in the background. Speed is measured in release builds. A feature that cannot meet this bar is made lighter or left out; it does not ship slow.
+The app stays smooth and fast as repositories grow. Long work runs in the background. A feature that cannot meet this bar is made lighter or left out; it does not ship slow.
 
 ## What GitMaster is not
 
 - **A server or a CI tool.** There is no headless, server or CI mode. GitMaster runs on your machine, in a window, in your terminal or as a command you run.
-- **A web or JavaScript front end.** The interface is native and is not built with web or JavaScript technology.

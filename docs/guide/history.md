@@ -1,7 +1,7 @@
 ---
 title: History
 description: The commit list and its scope, the commit details, the diff of a commit, copying a hash or message, and the commit graph.
-status: partial
+status: implemented
 order: 30
 ---
 
@@ -138,27 +138,3 @@ The scope pill in the history header chooses which commits the list shows. Click
 | **One ref** | The commits of one branch. On the History page, click a branch in the sidebar to show only that branch. |
 
 The list opens on **Current branch**. The choice lasts while the window is open. A left click on a branch in the sidebar shows that branch's commits, and does not check it out. To check the branch out, use its menu and choose **Checkout Branch**. See [Branches](branches.md#switch-to-another-branch).
-
-## Search by content
-
-> **Planned.** Search by content is not available yet.
-
-A search field in the history header finds commits that add or remove a text, the same way as `git log -S`. This is the pickaxe search. A search for a regular expression uses `git log -G`. The search waits briefly after you stop typing, and a new search cancels the one in progress.
-
-## File history
-
-> **Planned.** File history is not available yet.
-
-The history of one file lists the commits that changed that file.
-
-## Blame
-
-> **Planned.** Blame is not available yet.
-
-Blame shows, for each line of a file, the commit that last changed it.
-
-## Browse files at a commit
-
-> **Planned.** Browsing files at a commit is not available yet.
-
-You can open the tree of files as they were at a commit and read any of them in the code viewer. For the code viewer, see [Code navigation](code-navigation.md).

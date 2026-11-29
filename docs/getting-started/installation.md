@@ -1,7 +1,7 @@
 ---
 title: Installation
 description: Requirements, the install script and its options, verifying the download, upgrading, uninstalling and building GitMaster from source.
-status: partial
+status: implemented
 order: 10
 ---
 
@@ -14,10 +14,10 @@ GitMaster is a desktop app. On Linux, the install script downloads the prebuilt 
 | Git | Required. GitMaster uses the `git` program for its operations, and it is the only external program the app needs. The install script does not install Git. |
 | Operating system | Linux for the prebuilt release. macOS builds from source. |
 | Processor | amd64 (x86_64) or arm64 (aarch64). |
-| Graphical session | GitMaster draws its window, so it needs a graphical session and a graphics driver that the UI toolkit, GPUI, can use. |
+| Graphical session | GitMaster draws its window, so it needs a graphical session and a working graphics driver. |
 | Tools for the install script | `curl`, `tar`, and either `sha256sum` or `shasum`. |
 
-> **Planned.** Moving a file to a branch or a worktree needs Git 2.38 or newer. With an older Git, those actions are disabled and the rest of the app works as usual.
+Moving a file to a branch or a worktree needs Git 2.38 or newer. With an older Git, the move reports the version it needs and changes nothing; the rest of the app works as usual.
 
 ## Install with the script
 
@@ -120,7 +120,7 @@ Removing the program does not remove your settings or app data. On Linux and mac
 
 ## Build from source
 
-Use this path on macOS, or on Linux when you want a build of the repository itself. Building from source needs the stable Rust toolchain. The repository's `rust-toolchain.toml` selects the stable channel, and `rustup` reads that file, so every `cargo` command in the repository uses the latest stable release. Install Rust with [rustup](https://rustup.rs). If a Rust compiler from your distribution is on your `PATH`, put `~/.cargo/bin` before it.
+Use this path on macOS, or on Linux when you want a build of the repository itself. Building from source needs the stable Rust toolchain. Install Rust with [rustup](https://rustup.rs). If a Rust compiler from your distribution is on your `PATH`, put `~/.cargo/bin` before it.
 
 1. On Linux, install the development packages. On Debian and Ubuntu:
 
@@ -164,7 +164,3 @@ Use this path on macOS, or on Linux when you want a build of the repository itse
 To remove a source install, run `make uninstall` with the same variables.
 
 > **Note.** The macOS app is ad-hoc signed, not signed with a developer identity. The first time you open it, macOS may ask you to confirm that you want to open an app from an unidentified developer.
-
-## Windows
-
-> **Planned.** GitMaster does not run on Windows yet, so there is no Windows build or installer.

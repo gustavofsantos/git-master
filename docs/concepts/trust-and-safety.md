@@ -1,7 +1,7 @@
 ---
 title: Trust and safety
 description: What GitMaster changes in a repository, what it runs, what it records, and where it keeps its data.
-status: partial
+status: implemented
 order: 20
 ---
 
@@ -11,10 +11,10 @@ GitMaster changes a repository only through Git operations that you start in the
 
 Every action in GitMaster either reads the repository or changes it.
 
-| Level | What it does | Examples | Status |
-|---|---|---|---|
-| Read | Looks at the repository and changes nothing. | Status, diff, history, branch list, text search. | Implemented |
-| Apply | Changes the repository or its Git state. | Commit, checkout, push, delete a branch, remove a worktree. | Implemented |
+| Level | What it does | Examples |
+|---|---|---|
+| Read | Looks at the repository and changes nothing. | Status, diff, history, branch list, text search. |
+| Apply | Changes the repository or its Git state. | Commit, checkout, push, delete a branch, remove a worktree. |
 
 ## Who may do what
 
@@ -37,21 +37,15 @@ The app displays this text, searches it and compares it. It never runs it. Text 
 
 GitMaster runs `git` as a program with a list of arguments, never through a shell. Git runs its own hooks when you commit, such as `pre-commit`, just as it does on the command line. If a hook stops the commit, its output appears as the error of the commit.
 
-### Programs you run in a terminal
+### Programs the terminal companion opens
 
-A terminal, and the terminal companion's **Enter** on a line, run the programs you type or choose. Those programs have the same permissions as you, and the app does not sandbox them.
+The terminal companion's **Enter** on a line opens your editor, or the program you set for that kind of file. Those programs have the same permissions as you, and the app does not sandbox them.
 
 ## What GitMaster records
 
 ### Git commands
 
 Open the **Git commands** panel from the status bar. It lists every Git command that changes something that the app ran: stage, unstage, commit, checkout, fetch, pull, push, and branch and worktree operations. Each entry shows the program, its arguments, the exit code, the duration, standard output and standard error. Reads, such as status, diff and history, are not listed. The panel keeps the last 1000 entries in memory. Nothing is saved to disk, so the list is empty the next time you open the app.
-
-### Operation log
-
-> **Planned.** The operation log is not available in the app yet.
-
-The operation log records each operation that changes a repository, and what was asked.
 
 ## Local-first
 
@@ -63,10 +57,9 @@ GitMaster does not keep a repository state of its own that it trusts over Git. W
 
 ## Where data is kept
 
-| Data | Where it is kept | Status |
-|---|---|---|
-| Working tree | Never receives GitMaster's own files. Changes come only from Git operations you start. | Implemented |
-| Recent repositories | The app data directory. Repositories whose folder no longer exists are not offered. | Implemented |
-| Settings, such as the diff layout and whether author pictures show | Git's configuration, as `gitmaster.*` keys: `~/.gitconfig`, and a repository's `.git/config` when you override one. | Implemented |
-| Git commands panel | Memory only. | Implemented |
-| Operation log | Outside the working tree. | Planned |
+| Data | Where it is kept |
+|---|---|
+| Working tree | Never receives GitMaster's own files. Changes come only from Git operations you start. |
+| Recent repositories | The app data directory. Repositories whose folder no longer exists are not offered. |
+| Settings, such as the diff layout and whether author pictures show | Git's configuration, as `gitmaster.*` keys: `~/.gitconfig`, and a repository's `.git/config` when you override one. |
+| Git commands panel | Memory only. |

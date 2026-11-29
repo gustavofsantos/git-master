@@ -1,13 +1,13 @@
 ---
 title: Terminal companion
-description: Run GitMaster in a terminal: one status screen of foldable sections, a menu that shows what you can do where you are, commit, pull and push, and keys you can remap.
-status: partial
+description: Run GitMaster in a terminal: one status screen of foldable sections, a menu that shows what you can do where you are, commit, pull and push, and a list of every command.
+status: implemented
 order: 115
 ---
 
 The terminal companion is GitMaster in a terminal. It runs in a pane of its own, for example in a tmux window split in two, next to your shell or your editor. You read what changed, stage what you accept, commit it, and follow how the code got where it is.
 
-The companion uses the same engine as the app. It writes nothing into your working tree.
+The companion does the same as the app for the Git work it covers. It writes nothing into your working tree.
 
 ## Start it
 
@@ -41,7 +41,7 @@ The companion is a stack of screens. It opens on **Status**. Opening something, 
 | **File** | A whole file, with its changes marked. |
 | **Blame** | Who last changed each line of a file, by commit. |
 | **History** | The commits of every branch, tag and remote, with a graph of how they connect. |
-| **Merge** | The two sides of a conflicted file over the Result, to resolve it (preview). |
+| **Merge** | The two sides of a conflicted file over the Result, to resolve it |
 | **Keys** | Every key, grouped, with what it does (`?`). |
 
 Every screen is made of sections you can fold. `Tab` folds or unfolds the section at the cursor; a click on a section's title does the same. `/` searches the screen, as in less: type the text and press `Enter`, then `n` and `N` go to the next and the previous match. `Enter` opens what is at the cursor: a commit, a file at that line in your editor.
@@ -60,7 +60,7 @@ Each file shows its status, an icon for its type and `+a -r`.
 
 ## Resolve conflicts
 
-The merge screen is a preview feature, hidden in the release build, with the same flag as the app's [conflict resolver](conflicts.md): start the companion with `GITMASTER_ENABLE_CONFLICT_RESOLVER=1`. Without it, `Enter` on a conflicted file in Status does what it does on any file.
+The merge screen resolves conflicts the way the app's [conflict resolver](conflicts.md) does.
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, Status marks the conflicted files. `Enter` on one opens the **Merge** screen. The left and the right side of the file sit side by side on top, each titled by role, with its branch, its role such as **new parent** and the subject of its commit; the names *ours* and *theirs* do not appear. The **Result** spans the full width below. The three panes keep the same rows: the shorter panes get filler rows, drawn hatched and dim so they are not read as code, and one scroll moves all three, with the keys and the wheel. Long lines wrap inside each pane; `Space d w` cuts them at the edge instead. Code is colored by its language. The screen needs no more than the companion's 80 columns.
 
@@ -80,11 +80,11 @@ For the conflict under the cursor, the **Merge** group of the menu (`Space m`) o
 | `] c` `[ c` | Go to the next or the previous unresolved conflict. |
 | `] f` | Go to the next conflicted file without applying this one; the choices made here are not kept. |
 
-Apply replaces the file's current text with the Result. Edits you already made in the file are not shown on this screen, since the screen is built from the two sides Git recorded. After Apply, the screen opens the next conflicted file, or goes back to Status when none is left. Each hunk's origin goes to the operation log as in the app: **human** for a hunk you picked or wrote, **recorded resolution** for one that came from Review and was not changed.
+Apply replaces the file's current text with the Result. Edits you already made in the file are not shown on this screen, since the screen is built from the two sides Git recorded. After Apply, the screen opens the next conflicted file, or goes back to Status when none is left.
 
 When Git has a recorded resolution for the file, a banner says **Resolved by recorded resolution**: **Review** loads the recorded text into the Result and **Forget** removes it and reads the file again. After Review the screen shows only the Result.
 
-A file the engine cannot show, such as one deleted on one side or a binary file, or whose text holds a lone `=======` line, does not open: the hint line says so, and you resolve it outside the companion.
+A file the companion cannot show, such as one deleted on one side or a binary file, or whose text holds a lone `=======` line, does not open: the hint line says so, and you resolve it outside the companion.
 
 ## Modes
 
@@ -115,8 +115,6 @@ The list holds the commands that apply where you are, as the menu does. Type to 
 A row ending in `…` opens a list of its own, stacked on the one before. The new list has its own search field and starts empty. `Esc` closes the list on top and goes back to the one below, as it was left, with its text and its row; on the last list, it closes the command list. `Ctrl+C` twice quits, here as everywhere.
 
 ## Keys
-
-> **Planned.** The keys cannot be changed yet; see [Your own keys](#your-own-keys).
 
 | Key | Action |
 |---|---|
@@ -237,13 +235,7 @@ The list follows HEAD. When HEAD moves from another pane, by a commit, a rebase 
 
 ## Tips
 
-Each time the companion starts, a banner above the mode line shows a tip: something it can do that is easy to miss, such as `g b` to see who last changed a line. A tip names the keys of your own key map, and a tip for an action you left without a key is not shown. Click `✕` at the end of the banner to close it, or press `Esc` on **Status** when there is nothing else to go back from; the banner takes no room once it is closed. To stop the tips, set `gitmaster.tips` to `false` (`git config --global gitmaster.tips false`; see [Configuration](../reference/configuration.md)).
-
-## Your own keys
-
-> **Planned.** A key map of your own is not available yet.
-
-Every action has a name, and every key is a binding of a name, so you can make the keys yours: rebind any action, in any mode, and choose the prefix that opens the menu, such as `,` or `g` in place of `Space`. Two keys cannot be taken away: `Ctrl+C` pressed twice always quits, and `Esc` always closes the menu. A binding that names an unknown action, or a key bound twice, is reported when the companion starts, and the default is kept for it.
+Each time the companion starts, a banner above the mode line shows a tip: something it can do that is easy to miss, such as `g b` to see who last changed a line. Click `✕` at the end of the banner to close it, or press `Esc` on **Status** when there is nothing else to go back from; the banner takes no room once it is closed. To stop the tips, set `gitmaster.tips` to `false` (`git config --global gitmaster.tips false`; see [Configuration](../reference/configuration.md)).
 
 ## See also
 

@@ -19,7 +19,7 @@ gitmaster --version       # print the version and exit
 
 - With no argument, the app opens the repository that contains the current directory. Outside a repository, it opens the most recent repository that still exists.
 - With a path, the app opens the repository at that path. A relative path is resolved from the current directory.
-- `--version` prints `gitmaster` followed by the version number, then exits. When a preview feature is on, it also prints a `preview features:` line. See [Preview features](configuration.md#preview-features).
+- `--version` prints `gitmaster` followed by the version number, then exits.
 - Any other single argument is taken as a path, so `--help` is not a help option. The words `worktree`, `workspace` and `tui` are the subcommands below; to open a folder with one of those names, write `./worktree`, `./workspace` or `./tui`.
 - Two or more arguments print `usage: gitmaster [PATH]` to the standard error and exit with status `2`.
 
@@ -237,7 +237,7 @@ It prints one line per member, in the order of `.gitmodules`. A `tsv` line (the 
 | `skipped` | Why: `no upstream`, `changes`, `diverged`, `not on its branch` or `missing`. |
 | `failed` | Git's message. |
 
-`--format json` prints one line with a JSON array that has an object per member: `member`, `result`, `from`, `to` and `reason`. A skipped member is not a failure: the exit status is `0` unless a fetch or a move failed, then `1` after the last line. The update is recorded in the operation log.
+`--format json` prints one line with a JSON array that has an object per member: `member`, `result`, `from`, `to` and `reason`. A skipped member is not a failure: the exit status is `0` unless a fetch or a move failed, then `1` after the last line.
 
 ### Change what a member follows
 

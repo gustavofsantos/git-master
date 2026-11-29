@@ -1,13 +1,11 @@
 ---
 title: Keyboard shortcuts
-description: Every keyboard shortcut in GitMaster, grouped by area, with its keys on Linux and Windows and on macOS, and whether it works in the app yet.
-status: partial
+description: Every keyboard shortcut in GitMaster, grouped by area, with its keys on Linux and Windows and on macOS.
+status: implemented
 order: 10
 ---
 
 This page lists the keyboard shortcuts of GitMaster by area. Each row shows the keys on Linux and Windows, then on macOS. Where the macOS key is `⌘`, the Linux and Windows key is `Ctrl`.
-
-The **Status** column shows which keys work in the app. Each row is either implemented, or not available yet.
 
 Actions without a shortcut on this page can be run from the [command palette](../guide/command-palette.md).
 
@@ -15,71 +13,62 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 
 ## Global
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Open the command palette | `Ctrl+K` | `⌘K` | Implemented |
-| Quit | `Ctrl+Q` | `⌘Q` | Implemented |
-| Open the context menu of the selected file | `Shift+F10` | `Shift+F10` | Implemented |
-| Refresh | `R` | `R` | Implemented |
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Open the command palette | `Ctrl+K` | `⌘K` |
+| Quit | `Ctrl+Q` | `⌘Q` |
+| Open the context menu of the selected file | `Shift+F10` | `Shift+F10` |
+| Refresh | `R` | `R` |
 
 `R` does not work while you type in the message box or in a diff.
 
 ## Working Copy list
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Stage or unstage the selected file | `Space` | `Space` | Implemented |
-| Commit, from the commit message box | `Ctrl+Enter` | `⌘↵` | Implemented |
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Stage or unstage the selected file | `Space` | `Space` |
+| Commit, from the commit message box | `Ctrl+Enter` | `⌘↵` |
 
 ## Diff in Working Copy
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Move to the previous changed line | `Up` | `Up` | Implemented |
-| Move to the next changed line | `Down` | `Down` | Implemented |
-| Move to the previous hunk | `Ctrl+Shift+B` | `⇧⌘B` | Implemented |
-| Move to the next hunk | `Ctrl+Shift+N` | `⇧⌘N` | Implemented |
-| Mark or unmark the line under the cursor | `Space` | `Space` | Implemented |
-| Start a visual selection at the cursor | `Ctrl+Shift+V` | `⇧⌘V` | Implemented |
-| Stage or unstage the chunk under the cursor | `Ctrl+Shift+A` | `⇧⌘A` | Implemented |
-| Stage the selected lines | `Ctrl+Shift+S` | `⇧⌘S` | Implemented |
-| Unstage the selected lines | `Ctrl+Shift+I` | `⇧⌘I` | Implemented |
-| Clear the selection | `Esc` | `Esc` | Implemented |
-| Comment on the selected lines | `Ctrl+Shift+M` | `⇧⌘M` | Implemented |
-| Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` | Implemented |
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Move to the previous changed line | `Up` | `Up` |
+| Move to the next changed line | `Down` | `Down` |
+| Move to the previous hunk | `Ctrl+Shift+B` | `⇧⌘B` |
+| Move to the next hunk | `Ctrl+Shift+N` | `⇧⌘N` |
+| Mark or unmark the line under the cursor | `Space` | `Space` |
+| Start a visual selection at the cursor | `Ctrl+Shift+V` | `⇧⌘V` |
+| Stage or unstage the chunk under the cursor | `Ctrl+Shift+A` | `⇧⌘A` |
+| Stage the selected lines | `Ctrl+Shift+S` | `⇧⌘S` |
+| Unstage the selected lines | `Ctrl+Shift+I` | `⇧⌘I` |
+| Clear the selection | `Esc` | `Esc` |
+| Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` |
 
 ## Commit diff (stacked)
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Scroll one line up or down | `Up`, `Down` | `Up`, `Down` | Implemented |
-| Scroll one page up or down | `PageUp`, `PageDown` | `PageUp`, `PageDown` | Implemented |
-| Move to the next file | `Ctrl+Shift+N` | `⇧⌘N` | Implemented |
-| Move to the previous file | `Ctrl+Shift+P` | `⇧⌘P` | Implemented |
-| Comment on the selected lines | `Ctrl+Shift+M` | `⇧⌘M` | Implemented |
-| Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` | Implemented |
-| Go back to the commit | `Esc` | `Esc` | Implemented |
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Scroll one line up or down | `Up`, `Down` | `Up`, `Down` |
+| Scroll one page up or down | `PageUp`, `PageDown` | `PageUp`, `PageDown` |
+| Move to the next file | `Ctrl+Shift+N` | `⇧⌘N` |
+| Move to the previous file | `Ctrl+Shift+P` | `⇧⌘P` |
+| Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` |
+| Go back to the commit | `Esc` | `Esc` |
 
 Next file and previous file wrap around at the first and the last file.
 
 ## Branch menu
 
-> **Planned.** Some rows here have no key bound yet, and some of their actions are not available yet.
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Checkout Branch, in the branch picker at the top of the window | `Enter` | `Enter` |
+| Copy Branch Name, for the checked-out branch | `Alt+Ctrl+C` | `⌥⌘C` |
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Checkout Branch, in the branch picker at the top of the window | `Enter` | `Enter` | Implemented |
-| Copy Branch Name, for the checked-out branch | `Alt+Ctrl+C` | `⌥⌘C` | Implemented |
-| Create Worktree | `Alt+Ctrl+W` | `⌥⌘W` | Planned |
-| Push With Lease | `Ctrl+Shift+P` | `⇧⌘P` | Planned |
-| Rename Branch | `F2` | `F2` | Planned |
-| Delete Branch | `Backspace` | `⌫` | Planned |
-
-In the stacked commit diff, `Ctrl+Shift+P` moves to the previous file. The branch menu in the sidebar cannot be opened from the keyboard yet, so its **Checkout Branch** item has no key there.
 
 ## Search and Quick Open
 
-| Action | Linux and Windows | macOS | Status |
-|---|---|---|---|
-| Quick Open, find a file in the worktree | `Ctrl+P` | `⌘P` | Implemented |
-| Search Text, search the repository | `Ctrl+Shift+F` | `⇧⌘F` | Implemented |
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Quick Open, find a file in the worktree | `Ctrl+P` | `⌘P` |
+| Search Text, search the repository | `Ctrl+Shift+F` | `⇧⌘F` |

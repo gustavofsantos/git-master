@@ -1,7 +1,7 @@
 ---
 title: Worktrees
 description: Work on several branches at once with worktrees, switch between them in one window, and create, open, remove, lock and prune them safely from the sidebar, the menus and the command palette.
-status: partial
+status: implemented
 order: 50
 ---
 
@@ -47,7 +47,7 @@ The branch field suggests local branches as you type.
 
 ### The folder
 
-> **Planned.** Setting the base folder for new worktrees with `gitmaster.worktree.root` is not available yet.
+The dialog suggests a folder next to the repository. `gitmaster worktree add` puts new worktrees under the base folder you set with `gitmaster.worktree.root`; see [Command line](../reference/cli.md#create-a-worktree).
 
 GitMaster follows these rules for the folder:
 
@@ -97,8 +97,6 @@ GitMaster checks the worktree again when you remove it, so the dialog never acts
 
 GitMaster removes the folder with `git worktree remove`. It never deletes the folder by hand. Files that Git ignores inside the folder are removed with it.
 
-> **Planned.** Deleting the branch together with its worktree is not available yet.
-
 ## Lock and unlock
 
 Choose **Lock Worktree** or **Unlock Worktree** in the row menu, whichever applies. The command palette has both as well.
@@ -126,15 +124,11 @@ When a branch is checked out in a linked worktree, its branch menu offers worktr
 - **New Branch…**
 - **Remove Worktree**, in red
 
-**Checkout Branch**, **Rename Branch**, **Delete Branch**, **Push With Lease** and **Create Worktree** are not in this menu, because the branch already has a worktree. The main checkout keeps the normal branch menu.
+**Checkout Branch**, **Delete Branch**, **Push With Lease** and **Create Worktree** are not in this menu, because the branch already has a worktree. The main checkout keeps the normal branch menu.
 
 ## From the shell
 
 `gitmaster worktree` lists worktrees by path or by branch, finds the worktree of a branch and creates one, from a terminal or a script. It also brings ignored files such as `.env` into a new worktree with links, as listed in a `.worktreeinclude` file, instead of copying them. See [Command line](../reference/cli.md#worktrees).
-
-## Open in a terminal
-
-> **Planned.** **Open in Terminal** is not available yet.
 
 ## Worktree actions in the command palette
 

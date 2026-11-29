@@ -1,7 +1,7 @@
 ---
 title: Working Copy
 description: The changed-files list, staging files, discarding changes, moving a file to another branch or worktree, the commit composer, automatic refresh and the Git commands panel.
-status: partial
+status: implemented
 order: 10
 ---
 
@@ -85,7 +85,7 @@ You can also right-click the file, or select it and press `Shift+F10`, and choos
 | **Copy File Path** | Copies the path of the file. |
 | **Reveal in File Manager** | Shows the file in your file manager. |
 
-For a conflicted file, **Resolve Conflict** is the first item. It is a preview feature; see [Resolving conflicts](conflicts.md).
+For a conflicted file, **Resolve Conflict** is the first item. See [Resolving conflicts](conflicts.md).
 
 A disabled item shows the reason in place of its shortcut. **Stage File** and **Unstage File** are disabled when there is nothing to do.
 
@@ -138,12 +138,6 @@ The last line of every discard dialog is **This cannot be undone.**
 
 A discard is refused, and its menu item is disabled, when there is nothing to throw away. **Discard Changes** says **Nothing unstaged to discard** for a file with only staged changes. **Discard All Changes** says **Nothing to discard** for a clean file. A conflicted file must be resolved first.
 
-## Large repositories
-
-> **Planned.** The behavior for very large repositories described here is not available in the app yet.
-
-On a very large repository, the status is read as a stream, and the list shows a scanning state until the read finishes. The list draws only the rows you can see, so long lists stay smooth. GitMaster does not turn on `core.fsmonitor` or `core.untrackedCache` without your consent. Sparse checkout is supported.
-
 ## Move a file to a branch or a worktree
 
 You can move the changes of one file out of the Working Copy and into another branch or another worktree, without switching to it. The file leaves the Working Copy, with its staged, unstaged and untracked state together, and the change is recorded where you drop it.
@@ -153,8 +147,6 @@ To move a file, drag its row from the changed-files list and drop it on a row of
 Each row of the sidebar answers while you drag over it. A row that accepts the file is highlighted. A row that cannot accept it is dimmed, and the pointer shows that dropping is not allowed. The status bar says what a drop will do, for example **Commit to `<branch>`** or **Move to `<worktree>`**, or why it will be refused.
 
 The branch you are on and the worktree marked **here** never accept a file.
-
-> **Planned.** The hint is shown in the status bar while the file is dragged, not beside the row yet. The popover opens beside the sidebar, not on its row yet.
 
 ### Move to a worktree
 
@@ -204,16 +196,6 @@ The move is recorded in the [Git commands panel](#git-commands-panel).
 ### Requirements
 
 Moving a file needs Git 2.38 or newer. With an older Git, the drop is refused and the reason reads **Requires Git 2.38 or newer**. The rest of the app does not need 2.38.
-
-## Generated files and lockfiles
-
-> **Planned.** Collapsing generated files and lockfiles in the list is not available in the app yet.
-
-Generated files and lockfiles are collapsed in the list. GitMaster reads the rules for generated files from `.gitattributes` and never writes to it.
-
-## Commit menus
-
-> **Planned.** Context menus for commits are not available in the app yet.
 
 ## Git commands panel
 

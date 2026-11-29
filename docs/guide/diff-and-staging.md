@@ -1,7 +1,7 @@
 ---
 title: Diff and staging
 description: Reading diffs, staging and unstaging chunks and single lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
-status: partial
+status: implemented
 order: 20
 ---
 
@@ -47,12 +47,6 @@ A removed line and the added line that replaces it form a pair. If you stage onl
 
 Staging always works on the exact diff that Git computes for the file. The lines you stage and the lines you leave out always add up to the whole change: the staged part plus the unstaged part equals the full change.
 
-## Ignoring whitespace
-
-> **Planned.** Ignoring whitespace in the view is not available in the app yet.
-
-Ignoring whitespace only filters what the diff shows. It never changes what gets staged, because staging still uses the exact diff.
-
 ## Diff algorithm
 
 The diff uses Git's `histogram` algorithm, the one that `git diff --histogram` uses.
@@ -97,24 +91,6 @@ Two limits apply:
 - After the first 200 files, the last line reads `and N more files, not shown.`
 
 The stacked commit diff is read-only. It has no stage or discard buttons. Press `Esc` to return to the commit.
-
-## Word-level highlighting
-
-> **Planned.** Highlighting the changed words inside a line is not available in the app yet.
-
-The changed words inside a line are highlighted on the visible chunks.
-
-## Moved code
-
-> **Planned.** Detecting moved code in the diff is not available in the app yet.
-
-Lines that moved from one place to another are marked as moved, not as removed and added.
-
-## Syntax highlighting
-
-> **Planned.** Syntax highlighting in diffs is not available in the app yet.
-
-Diff lines are colored by the syntax of their language.
 
 ## Keyboard in the diff views
 

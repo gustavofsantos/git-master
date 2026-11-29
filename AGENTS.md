@@ -24,21 +24,22 @@ Every feature should serve at least one pillar. If it serves none, question it b
 
 The full principles (determinism, human approves and agent proposes, Git is the source of truth, observed beats reported) are in `docs/concepts/principles.md` and bind the code.
 
-## Documentation is the desired state
+## Documentation describes what works
 
-`docs/` is the **official documentation**, the source of the future documentation website. It describes the product as it must be at launch, in the present tense, like a Kubernetes manifest describes the state you want. The code converges on it:
+`docs/` is the **official documentation**, the source of the future documentation website. It describes the product as it works today, in the present tense, and nothing else: no planned, hidden, deprecated or removed feature appears in it, marked or not (D280). The docs follow the code:
 
-1. To change behavior, change the page in `docs/` first.
-2. Mark whatever the app does not do yet: `status:` in the page's front matter and a `> **Planned.**` marker on each missing part.
-3. Implement until the marker can be removed, then update the page's `status`.
+1. A feature is documented in the same change that makes it work.
+2. A feature that is removed leaves the docs in the same change.
+3. Every page is `status: implemented`.
+4. `docs/` is for the people who use the app, published at docs.gitmaster.dev. Architecture, internals and decision rationale stay in `design/` and never appear in it (`docs/README.md`, Audience).
 
-`make docs-status` is the diff between the docs and the app: it lists every page with its status and the number of `Planned` markers left. `make docs` (part of `make check`) enforces the authoring rules; run it after editing docs. The authoring rules (front matter, markers, tone, no history in the docs) are in `docs/README.md`. `make docs-site` builds the documentation website (`tools/docsite`, a separate Cargo workspace) into `build/site`. Before go-live every page is `implemented`.
+`make docs` (part of `make check`) enforces the authoring rules; run it after editing docs. The authoring rules (front matter, tone, no history in the docs) are in `docs/README.md`. `make docs-site` builds the documentation website (`tools/docsite`, a separate Cargo workspace) into `build/site`. What is still to build lives in `design/roadmap.md`, not in `docs/`.
 
 ## Where things live
 
 | Question | Source |
 |---|---|
-| What the product is and does, for users (desired state, with `Planned` markers) | `docs/` (start at `docs/index.md`) |
+| What the product is and does, for users (only what works today) | `docs/` (start at `docs/index.md`) |
 | Principles, trust model, non-goals | `docs/concepts/principles.md`, `docs/concepts/trust-and-safety.md` |
 | Why a choice was made; what is decided, proposed or open | `design/decisions.md` (D = decision, Q = open question) |
 | What to build next, what is done, known gaps | `design/roadmap.md` (orders the work; per-feature status is also in the `status` of each page in `docs/`) |
@@ -57,7 +58,7 @@ Start with `docs/index.md`, then the pages in `docs/` that touch your task, then
 - **Decided** in `design/decisions.md` binds the code. Change it only by a new decision from the author.
 - **Proposed** is not a commitment. Confirm with the author before building something that depends on it, then record the outcome in `design/decisions.md`.
 - When you make a choice the docs do not cover, state it and record it in `design/decisions.md`; do not bury it in code. If it changes behavior a user sees, it goes in `docs/` as well.
-- When a slice ends, mark it done in `design/roadmap.md` with its known gaps and update the `status` of the affected pages in `docs/`. Do not copy status into this file.
+- When a slice ends, mark it done in `design/roadmap.md` with its known gaps and update the affected pages in `docs/`. Do not copy status into this file.
 
 ## Language
 

@@ -1,18 +1,13 @@
 ---
 title: Resolving conflicts
-description: The three-pane conflict resolver, role-labeled sides, per-hunk actions, recorded resolutions and the record of who resolved each hunk.
-status: partial
+description: The three-pane conflict resolver, role-labeled sides, per-hunk actions, recorded resolutions and how each hunk was resolved.
+status: implemented
 order: 90
-preview: conflict-resolver
 ---
 
-When Git stops on a conflict, the resolver shows both sides next to the result. You choose what goes into each part of the file, and GitMaster records how each part was resolved.
-
-The conflict resolver is a preview feature, hidden in the release build. Start GitMaster with `GITMASTER_ENABLE_CONFLICT_RESOLVER=1` to turn it on.
+When Git stops on a conflict, the resolver shows both sides next to the result. You choose what goes into each part of the file, and each part shows how it was resolved.
 
 ## Layout
-
-> **Planned.** The resolver does not count the changes Git applied on its own, and it has no unified or stacked layout for small windows yet.
 
 The resolver has three panes:
 
@@ -57,7 +52,7 @@ Each conflict has its own choices. You can mix them, and you can edit the Result
 
 ## In the terminal companion
 
-The [terminal companion](terminal-companion.md#resolve-conflicts) resolves the same conflicts in a merge screen of its own, behind the same preview flag. It picks Left, Right or Both per conflict and applies, or writes a conflict in your editor. Apply replaces the file's current text with the Result in the companion as in the app: edits you already made in the file are not shown. A file the engine refuses or cannot parse is resolved outside the companion.
+The [terminal companion](terminal-companion.md#resolve-conflicts) resolves the same conflicts in a merge screen of its own. It picks Left, Right or Both per conflict and applies, or writes a conflict in your editor. Apply replaces the file's current text with the Result in the companion as in the app: edits you already made in the file are not shown. A file the engine refuses or cannot parse is resolved outside the companion.
 
 ## Recorded resolutions
 
@@ -70,4 +65,4 @@ When Git has a recorded resolution for the file, the resolver shows the banner *
 
 ## Who resolved each hunk
 
-The operation log records how every hunk was resolved: by you (**human**), or by a recorded resolution (**recorded resolution**). A hunk you choose or edit is **human**. A hunk whose text came from the recorded resolution, and that you have not changed since, is **recorded resolution**. Each hunk card shows its origin next to its choice.
+Each hunk is resolved by you (**human**), or by a recorded resolution (**recorded resolution**). A hunk you choose or edit is **human**. A hunk whose text came from the recorded resolution, and that you have not changed since, is **recorded resolution**. Each hunk card shows its origin next to its choice.

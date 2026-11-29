@@ -1,7 +1,7 @@
 ---
 title: First steps
 description: Start GitMaster, open a repository, learn the window, choose a theme and make your first commit.
-status: partial
+status: implemented
 order: 20
 ---
 
@@ -44,13 +44,13 @@ The window has four areas: the top bar across the top, the sidebar on the left, 
 
 ### Sidebar
 
-The sidebar lists the pages of the repository, then its branches, worktrees and workspaces. Its footer holds the stashes, the reflog and the settings.
+The sidebar lists the pages of the repository, then its branches, worktrees and workspaces. Its footer holds the stashes and the reflog.
 
-| Entry | What it opens | Status |
-|---|---|---|
-| **Changes** | Changed files, the diff of a file, and the commit composer. The badge shows the number of changed files. The page also hosts the conflict resolver. See [Working Copy](../guide/working-copy.md). | Implemented |
-| **History** | The commit history of the current branch. See [History](../guide/history.md). | Implemented |
-| **Code** | The Code page, with two tabs: **Files**, a folder tree and a read-only file viewer, and **Search**, the text search. See [Code navigation](../guide/code-navigation.md). | Implemented |
+| Entry | What it opens |
+|---|---|
+| **Changes** | Changed files, the diff of a file, and the commit composer. The badge shows the number of changed files. The page also hosts the conflict resolver. See [Working Copy](../guide/working-copy.md). |
+| **History** | The commit history of the current branch. See [History](../guide/history.md). |
+| **Code** | The Code page, with two tabs: **Files**, a folder tree and a read-only file viewer, and **Search**, the text search. See [Code navigation](../guide/code-navigation.md). |
 
 The **BRANCHES · <repo name>** section lists local branches, then remote branches, grouped by prefix such as `feature/`. A filter box above the list shows `N of M`. The current branch carries a **HEAD** badge, and the **+** button creates a branch. The section is folded by default. See [Branches](../guide/branches.md).
 
@@ -58,9 +58,7 @@ The **WORKTREES** section lists the worktrees of the repository, with the main c
 
 The **WORKSPACES** section lists your workspaces. It is folded by default. See [Workspaces](../guide/workspaces.md).
 
-The footer holds **Stashes**, with the number of stashed changes, **Reflog** and **Settings**. Stashes and reflog are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
-
-> **Planned.** **Settings** is not available yet: its entry is disabled and shows **Not available yet**.
+The footer holds **Stashes**, with the number of stashed changes, and **Reflog**. Stashes and reflog are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
 
 Drag the edge of the sidebar to resize it. Its width stays between 200 px and 40% of the window. Double-click the edge to return it to 240 px.
 
@@ -109,13 +107,11 @@ Press `Ctrl+K` (`⌘K` on macOS) to open the command palette. Type part of an ac
 
 ## Choose a theme
 
-GitMaster has a dark theme and a light theme, and follows your system appearance by default. Set the `GITMASTER_THEME` environment variable to `dark`, `light` or `system` before you start the app:
+GitMaster has a dark theme and a light theme, and follows your system appearance by default. Set the `GITMASTER_THEME` environment variable to `dark`, `light` or `system` before you start the app. The variable is the way to choose the theme:
 
 ```sh
 GITMASTER_THEME=light gitmaster ~/src/my-project
 ```
-
-> **Planned.** A theme setting in the app's interface is not available yet. The environment variable is the only way to choose the theme.
 
 ## Your first commit
 

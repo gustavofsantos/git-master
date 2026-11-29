@@ -1,7 +1,7 @@
 ---
 title: Compare changes
 description: The tabs of the Changes page that show the uncommitted changes, the changes of the branch against its base, and the changes between any two revisions.
-status: partial
+status: implemented
 order: 15
 ---
 
@@ -37,8 +37,6 @@ The tab compares the tip of the branch with the **merge base** of the branch and
 
 ## Compare two revisions
 
-> **Planned.** A field that Git cannot resolve is not marked yet; the message appears under the fields.
-
 The **Compare** tab shows the changes between two revisions you name. A revision is anything Git accepts: a branch, a remote branch such as `origin/main`, a tag, a full or short commit hash, `HEAD`, or an expression such as `HEAD~3` or `v1.2^`.
 
 1. Open the **Compare** tab, or run **Compare Revisions…** from the command palette.
@@ -62,8 +60,6 @@ Comparing a revision with itself shows **No changes between these revisions.**
 
 ## Changed files and diff
 
-> **Planned.** Shift+F10 does not open the file menu yet; right-click does.
-
 Both tabs show the changed files the way a commit's file list does, and the diff of every file in one continuous view, as in the [stacked diff of a commit](diff-and-staging.md#stacked-diff-of-a-commit):
 
 - Each file has its state letter (`M`, `A`, `D`, `R` for renamed), its path (a renamed file shows `old → new`) and its `+` and `−` counts.
@@ -72,12 +68,10 @@ Both tabs show the changed files the way a commit's file list does, and the diff
 
 The same two limits apply: a file with more than 5,000 lines shows `and N more lines, not shown.`, and after the first 200 files the last line reads `and N more files, not shown.`
 
-The diff is read-only. Select a file and open its menu (right-click, or `Shift+F10`) to **Copy File Path**.
+The diff is read-only. Select a file and right-click it to open its menu and choose **Copy File Path**.
 
 ## Staying current
 
-> **Planned.** The Reading indicator appears at once when nothing is on screen, not after about 300 ms, and a read that keeps a previous result shows no indicator.
-
 The tab reads again by itself when the repository changes: a commit, a fetch, a checkout or any other move of a reference. A revision typed as a name, such as `main`, follows the name, so the result is up to date. A revision typed as a hash never moves.
 
-Reading runs in the background, so the window stays responsive, and a new request cancels the one still running. A small indicator appears only when a read takes longer than about 300 ms. These reads do not add entries to the [Git commands panel](working-copy.md#git-commands-panel).
+Reading runs in the background, so the window stays responsive, and a new request cancels the one still running. While a read runs and nothing is on screen yet, a **Reading** indicator shows. When an earlier result is on screen, it stays until the new one arrives. These reads do not add entries to the [Git commands panel](working-copy.md#git-commands-panel).

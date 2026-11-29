@@ -1,7 +1,7 @@
 ---
 title: Workspaces
 description: Group branches of several repositories into one workspace, a Git repository whose submodules are worktrees of your own clones, to change and test them together.
-status: partial
+status: implemented
 order: 55
 ---
 
@@ -116,17 +116,13 @@ shared-lib  ─●───●───●   origin/main
 
 ### Add a following member
 
-> **Planned.** The app's **Add Repository to Workspace…** dialog has no **Follow** choice yet. Use `gitmaster workspace add --follow` (see [Command line](../reference/cli.md#add-a-member)).
-
-When you add a repository, choose **Follow** instead of a branch, and pick the remote branch, such as `origin/main`. The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member follows, so the workspace's history says it too.
+Add a following member from the command line: `gitmaster workspace add <repo> --follow origin/main` (see [Command line](../reference/cli.md#add-a-member)). The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member follows, so the workspace's history says it too.
 
 A following member is updated with the others; see [Update every member](#update-every-member).
 
 ### Start a branch in a following member
 
-When you need to change the repository a member follows, start a branch in it. The branch starts at the commit the member is on, and the member becomes a member on that branch: it is no longer updated from the remote branch it followed, and you commit and push in it as in any other member.
-
-> **Planned.** The app has no **Start Branch Here** command yet. Use `gitmaster workspace start-branch` (see [Command line](../reference/cli.md#change-what-a-member-follows)).
+When you need to change the repository a member follows, start a branch in it with `gitmaster workspace start-branch <member> <branch>` (see [Command line](../reference/cli.md#change-what-a-member-follows)). The branch starts at the commit the member is on, and the member becomes a member on that branch: it is no longer updated from the remote branch it followed, and you commit and push in it as in any other member.
 
 - Files you changed in the member stay changed, on the new branch.
 - The branch name must be free in that repository: a branch that exists already is refused, and so is a branch checked out in another worktree.
@@ -135,15 +131,13 @@ When you need to change the repository a member follows, start a branch in it. T
 
 ### Follow again
 
-When the change is merged, make the member follow its remote branch again. The member goes to the commit of the remote branch, on a detached HEAD, and the branch it was on stays in the repository with its commits.
-
-> **Planned.** The app has no **Follow** command for a member yet. Use `gitmaster workspace follow` (see [Command line](../reference/cli.md#change-what-a-member-follows)).
+When the change is merged, make the member follow its remote branch again with `gitmaster workspace follow <member> <remote>/<branch>` (see [Command line](../reference/cli.md#change-what-a-member-follows)). The member goes to the commit of the remote branch, on a detached HEAD, and the branch it was on stays in the repository with its commits.
 
 GitMaster refuses to follow while the member has staged, unstaged or untracked files, so nothing is left behind.
 
 ## Update every member
 
-**Update Workspace** brings every member up to date with its remote, with one rule that is the same for every member and every run:
+`gitmaster workspace update` (see [Command line](../reference/cli.md#update-a-workspace)), or the update command of the [terminal companion](terminal-companion.md#the-command-list), brings every member up to date with its remote, with one rule that is the same for every member and every run:
 
 1. **Fetch.** Each repository the members belong to is fetched once, from every remote, as **Fetch** does.
 2. **Target.** Each member has a target: for a member on a branch, the branch's upstream, such as `origin/feat/checkout-v2`; for a following member, the remote branch it follows.
@@ -163,8 +157,6 @@ Nothing else happens: no merge commit, no rebase, no stash, no push, and no comb
 | **failed** | Git failed, for example when a remote cannot be reached. Git's message is shown. |
 
 Running it again right away answers **up to date** for every member that moved, and the same skip for every member that did not, so it is safe to run as often as you like, before you start work or after you come back to a workspace.
-
-> **Planned.** The app has no **Update Workspace** command yet. Use `gitmaster workspace update` (see [Command line](../reference/cli.md#update-a-workspace)) or the [terminal companion](terminal-companion.md#the-command-list).
 
 ## Remove a workspace
 

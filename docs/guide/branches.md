@@ -1,7 +1,7 @@
 ---
 title: Branches
 description: The branch sidebar, the branch search, switching, creating and deleting branches, and the Fetch, Pull and Push with lease commands.
-status: partial
+status: implemented
 order: 40
 ---
 
@@ -139,16 +139,11 @@ Right-click a branch in the sidebar to open its menu. The items appear in this o
 | **Create Worktree** | Opens the Create Worktree dialog with this branch. See [Worktrees](worktrees.md). |
 | **Push With Lease** | Pushes the branch with lease. It works for the checked-out branch only. |
 | **Copy Branch Name** | Copies the name of the branch. |
-| **Rename Branch** | Listed, disabled. See [Rename a branch](#rename-a-branch). |
 | **Delete Branch** | Deletes the branch, after confirmation. The item is red. |
 
 A disabled item shows its reason in place of its shortcut. Items that delete work are red and ask for confirmation first. For the shortcuts of each item, see [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
 
 A branch that is checked out in a linked worktree has a different menu, for working with that worktree. See [Worktrees](worktrees.md#branch-menu-for-a-worktree-branch).
-
-## Rename a branch
-
-> **Planned.** Rename Branch is not available yet. Its item is listed in the branch menu, disabled.
 
 ## The description of a branch
 

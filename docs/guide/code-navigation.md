@@ -1,7 +1,7 @@
 ---
 title: Code navigation
 description: Open files, browse the project tree and search text in the active worktree with Quick Open, the Code page and the Search page.
-status: partial
+status: implemented
 order: 60
 ---
 
@@ -17,7 +17,7 @@ Code navigation works on the worktree of the window, the folder with the checkou
 
 It reads the files as they are on disk now. That includes uncommitted edits and new files, and it does not show an older commit. A file is read again each time you open it, so a change made by another program appears the next time you open that file.
 
-Quick Open and Search cover this folder only. Other branches, tags and commits are covered in [Browsing revisions](#browsing-revisions).
+Quick Open and Search cover this folder only, not other branches, tags or commits.
 
 ## How Git decides what is in the project
 
@@ -29,7 +29,7 @@ GitMaster keeps no list of project files of its own. What counts as part of the 
 
 ## Speed
 
-Quick Open answers from a file list kept in memory. Each text search runs in the background, so the window keeps responding while it works. When you start a new search, the previous one is stopped, and a late answer from it is discarded.
+Quick Open and the text search answer quickly and run in the background, so the window keeps responding while they work. When you start a new search, the previous one is stopped.
 
 ## Quick Open
 
@@ -152,12 +152,6 @@ Colouring gives up, and the file shows in plain text, in these cases:
 
 A file with a syntax error is still coloured as far as the parser can read it.
 
-### Keyboard in the file tree
-
-> **Planned.** Keyboard navigation of the file tree is not available in the app yet.
-
-The file tree is navigated with the keyboard, not only with the mouse.
-
 ## View File
 
 **View File** opens a file in the viewer on the **Files** tab of the **Code** page. It is available in two places.
@@ -232,21 +226,6 @@ A word that names a submodule's folder, or a path inside it, such as `service-a/
 ### Regular expressions
 
 With **.\*** on, the text is read as a regular expression in Git's extended syntax. Perl shorthand such as `\d` is not available. Write `[0-9]` instead.
-
-## Browsing revisions
-
-> **Planned.** Browsing files at a revision is not available in the app yet.
-
-Browsing lets you read the files of any branch, tag or commit, in the same read-only viewer.
-
-- On the **Code** page, choose a revision to browse it.
-- In the context menu of a commit, choose **Browse files at this commit**.
-
-## View file from a commit
-
-> **Planned.** Opening a file from a commit is not available in the app yet.
-
-From the diff or the detail of a commit, choose **View file** to see that file as it was in the commit.
 
 ## What it does not do
 

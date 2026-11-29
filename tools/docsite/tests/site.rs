@@ -113,13 +113,35 @@ fn build_refuses_a_directory_it_did_not_write() {
 
 #[test]
 fn a_preview_page_shows_the_badge_and_how_to_turn_it_on() {
-    let docs = docs();
+    let src = tempfile::tempdir().unwrap();
+    let root = src.path();
+    std::fs::write(
+        root.join("sections.toml"),
+        "[[section]]\ndir = \"guide\"\ntitle = \"Guide\"\norder = 10\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("index.md"),
+        "---\ntitle: Home\ndescription: The home page.\nstatus: implemented\norder: 0\n---\n\nHome.\n",
+    )
+    .unwrap();
+    std::fs::create_dir(root.join("guide")).unwrap();
+    std::fs::write(
+        root.join("guide/conflicts.md"),
+        "---\ntitle: Conflicts\ndescription: A preview page.\nstatus: implemented\norder: 10\npreview: conflict-resolver\n---\n\nBody.\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("guide/history.md"),
+        "---\ntitle: History\ndescription: A plain page.\nstatus: implemented\norder: 20\n---\n\nBody.\n",
+    )
+    .unwrap();
     let out = tempfile::tempdir().unwrap();
     let site = out.path().join("site");
     let args = [
         "build",
         "--docs",
-        docs.to_str().unwrap(),
+        root.to_str().unwrap(),
         "--out",
         site.to_str().unwrap(),
     ];
@@ -142,7 +164,7 @@ fn a_preview_page_shows_the_badge_and_how_to_turn_it_on() {
     assert!(availability.contains("Preview features"));
     assert!(availability.contains("GITMASTER_ENABLE_CONFLICT_RESOLVER=1"));
 
-    let status = docsite(&["status", "--docs", docs.to_str().unwrap()]);
+    let status = docsite(&["status", "--docs", root.to_str().unwrap()]);
     assert!(text(&status.stdout).contains("preview: conflict-resolver"));
 }
 

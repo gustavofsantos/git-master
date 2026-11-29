@@ -1,11 +1,11 @@
 ---
 title: Command palette
 description: Run any action by name from the command palette, opened with Ctrl+K, and use the context menus that run the same actions.
-status: partial
+status: implemented
 order: 70
 ---
 
-The command palette runs any action by name. Open it with `Ctrl+K` (`⌘K` on macOS). Every action is defined once, in one registry, and reached from three places: the keyboard, the menus and the palette. A key, a menu item and a palette row run the same action under the same rules.
+The command palette runs any action by name. Open it with `Ctrl+K` (`⌘K` on macOS). Every action can be reached from the keyboard, the menus and the palette. A key, a menu item and a palette row run the same action under the same rules.
 
 ## Open and search
 
@@ -69,16 +69,14 @@ A context menu lists the actions for the thing you point at. Open one in one of 
 
 The rules are the same for every menu:
 
-- Items come from the same registry as the palette. Each item shows its shortcut on the right.
+- Items are the same actions as the palette's. Each item shows its shortcut on the right.
 - Items are grouped, with a separator between groups.
 - A disabled item shows its reason in place of its shortcut. If the item has no shortcut, the reason is the item's note. If it has a shortcut, the reason appears as a tooltip when you point at the item.
 - A red item is destructive. When it discards work, the menu asks first, with a question and two buttons. When it opens a dialog, the dialog asks instead.
 
 ### Branch menu
 
-> **Planned.** The branch menu cannot be opened from the keyboard yet, and **Rename Branch** is not available yet.
-
-The branch menu lists, in groups: **Checkout Branch**; **New Branch…**, then **Create Worktree**; **Push With Lease**; **Copy Branch Name**; then **Rename Branch** and **Delete Branch**. **Delete Branch** is in red.
+The branch menu lists, in groups: **Checkout Branch**; **New Branch…**, then **Create Worktree**; **Push With Lease**; **Copy Branch Name**; then **Delete Branch**, in red.
 
 For a branch that is checked out in a linked worktree, the menu shows the worktree actions instead: **Switch to Worktree**, **Open in New Window**, **Reveal Worktree in File Manager**, **Copy Worktree Path** and **Remove Worktree** in red. See [Worktrees](worktrees.md).
 
@@ -93,17 +91,13 @@ The file menu lists, in groups:
 
 For a conflicted file, **Resolve Conflict** comes first.
 
-> **Note.** **Resolve Conflict** is a preview feature. See [Resolving conflicts](conflicts.md).
+See [Resolving conflicts](conflicts.md).
 
 Moving a file is also possible by dragging the file onto the sidebar. See [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree).
 
 ### Worktree menu
 
 The worktree menu lists **Switch to Worktree**, **Open in New Window**, **Reveal Worktree in File Manager**, **Copy Worktree Path**, **Lock Worktree** or **Unlock Worktree**, and **Remove Worktree** in red. On the row of a worktree whose folder is missing, it also lists **Prune Worktrees**.
-
-### Commit menus
-
-> **Planned.** Context menus for commits are not available yet.
 
 ## Every action from the keyboard
 

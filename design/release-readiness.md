@@ -9,7 +9,7 @@ What the first public release needs, as assessed on 2026-11-02. Each item is **d
 - **Dependencies.** No GPL-only dependency; a few are MPL-2.0 (file-level copyleft, compatible with Apache-2.0).
 - **Release pipeline.** A `v*` tag runs CI, builds Linux x86_64 and arm64 archives with the tag as the version, checks `--version`, publishes a GitHub release with checksums (a tag with `-` is a prerelease) and deploys the docs site and `install.sh` to GitHub Pages at `gitmaster.dev`. No macOS runners: macOS builds from source.
 - **CI** runs on `develop` as well as `main`, and cancels superseded runs.
-- **Preview features** (D169). The conflict resolver is hidden in the release build; `GITMASTER_ENABLE_CONFLICT_RESOLVER=1` turns it on, and `make` builds have it on. The docs site marks its page Preview.
+- **Conflict resolver** (D280). It is on in every build; there is no preview flag.
 - **Docs.** Every page was checked against the code: markers for built features removed, wrong labels, menus, keys and outputs corrected, examples added. `make docs` is clean.
 - **Stable tests.** A stress loop (full suite, repeated, half with 24 test threads, on a loaded machine) found wall-clock and race flakes; they are fixed, and one was a product bug (a working-tree snapshot could miss a same-size rewrite in the same timestamp tick).
 
