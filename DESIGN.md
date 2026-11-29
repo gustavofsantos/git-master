@@ -69,23 +69,23 @@ This file is the single guide to how GitMaster looks, reads and behaves on scree
 
 ## How to use this file
 
-- **Read it before drawing or building any screen.** It gathers, in one place, rules that are otherwise spread over `docs/`, `design/decisions.md`, `design/visual-identity.md`, `design/screens.md` and the code.
-- **Precedence when two sources disagree.** Behavior: `docs/` wins (it is the desired state of the product). Why a choice was made: `design/decisions.md` (D numbers below point there). Exact color values: `crates/gm-ui/src/theme.rs`. This file is then corrected in the same commit.
-- **Keep it true.** A change that alters a color, a size, a component or a pattern updates this file in the same commit. A new visual choice that this file does not cover is recorded in `design/decisions.md` and summarised here.
+- **Read it before drawing or building any screen.** It gathers, in one place, rules that are otherwise spread over `docs/`, `ARCHITECTURE.md`, `design/visual-identity.md` and the code.
+- **Precedence when two sources disagree.** Behavior: `docs/` wins (it describes what works today). Engineering rules: `ARCHITECTURE.md`. Exact color values: `crates/gm-ui/src/theme.rs`. This file is then corrected in the same commit.
+- **Keep it true.** A change that alters a color, a size, a component or a pattern updates this file in the same commit. A new visual choice that this file does not cover is added here.
 - **Language.** Everything is in English. The older design canvas (linked in `design/README.md`) has Portuguese labels: translate them, never copy them.
 
 ## The product in one paragraph
 
 GitMaster is a native desktop Git client joined to the tools an engineer needs to work with code. It rests on two pillars: **a complete and fast Git client** (Working Copy, diff and line staging, history and graph, branches, worktrees, workspaces, stashes, reflog, compare, conflicts, command palette) and **a workspace for working with code** (Quick Open, a folder tree, a read-only file viewer with syntax highlighting, text search). It is built for one engineer on one machine, in large repositories with many contributors. It has a second front end, the **terminal companion** (`gitmaster tui`), over the same engine.
 
-Not in the product (removed by D275, do not draw them): stacks and restack, agents, threads, memories, labels, the Inbox, local review and scorecards, workflows, MCP. Symbol navigation is out by D163 (no outline, no go to definition).
+Not in the product (do not draw them): stacks and restack, agents, threads, memories, labels, the Inbox, local review and scorecards, workflows, MCP, and symbol navigation (no outline, no go to definition).
 
 ## Design principles
 
 1. **Calm and dense.** The screen is a working tool for long sessions. Neutral warm greys carry the layout; color is spent on state and on code. Show a lot, but never crowd: one hairline, one row height, one rhythm.
-2. **State is always visible; actions appear on intent.** Sync state, the current branch, counts, conflicts and failures never hide. Buttons for an item appear when it is selected, hovered or asked for in the palette (D206). A control earns permanent space only when the current state makes it relevant.
-3. **Keyboard first, pointer complete.** Every action has a keyboard path; every pointer gesture (drag a file onto a branch) also has a palette and menu path (D109).
-4. **One action registry.** A shortcut, a menu item, a top bar button and a palette row are the same action, with the same name, the same enabled rule and the same reason when disabled (D206).
+2. **State is always visible; actions appear on intent.** Sync state, the current branch, counts, conflicts and failures never hide. Buttons for an item appear when it is selected, hovered or asked for in the palette. A control earns permanent space only when the current state makes it relevant.
+3. **Keyboard first, pointer complete.** Every action has a keyboard path; every pointer gesture (drag a file onto a branch) also has a palette and menu path.
+4. **One action registry.** A shortcut, a menu item, a top bar button and a palette row are the same action, with the same name, the same enabled rule and the same reason when disabled.
 5. **Show what Git says.** Labels use Git's terms. Git's errors appear unchanged. The UI never guesses state, never shows a stale value as current, and refreshes by itself.
 6. **The UI never blocks.** Long work streams in place with a progress label (**Fetching…**) and can be cancelled. Errors appear in the window, not in a blocking dialog. Settings save as they change; there is no Save button.
 7. **Never rely on color alone.** Every colored state also has a letter, an icon, a label, a position or a shape (the HEAD ring in the graph, `M`/`A`/`D`/`?` letters, `+5 −1` counts).
@@ -166,12 +166,12 @@ A tinted background is the accent mixed over `bg` at 9 to 13%. Text on a tint is
 
 ### History graph and worktree lanes
 
-- Graph lanes use the five accents that are not state colors, in this order: blue, violet, cyan, magenta, orange (`graph_lanes`). A lane's color comes from a hash of its branch name, stable across sessions (D36, D87).
+- Graph lanes use the five accents that are not state colors, in this order: blue, violet, cyan, magenta, orange (`graph_lanes`). A lane's color comes from a hash of its branch name, stable across sessions.
 - The trunk (`main`, `master`, `trunk`, local or remote) is drawn in `muted`.
 - HEAD's node has a ring. At most 8 columns; beyond that the row shows `+N`. Column width 14 px.
 - Worktrees take one of six colors from their name (`lanes`): blue, violet, green, grey, yellow, red.
 
-### Source code (D111)
+### Source code
 
 Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the editor, the selected row, the cursor row and the selection; no two roles share a color.
 
@@ -207,7 +207,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 - **Grid:** 4 px. Common paddings are 8 and 12 px horizontally (`px_2`, `px_3`), 4 and 8 px vertically; gaps of 4, 8 and 12 px. Dialog padding 16 px.
 - **Row heights:** sidebar row 28, sidebar header 26, Quick Open row 28, folder tree and search result rows 24, code and diff lines 20, two-line rows (stashes, reflog) 48. Buttons 26 (dialogs) and 28 (composer commit button). Window controls 28.
 - **Bars:** top bar 44 px; window header 36 px.
-- **Widths:** sidebar 240 px by default, between 200 px and 40% of the window, double-click resets (D57); the main area keeps at least 320 px. Dialogs 480 to 520 px wide, centred, 96 px from the top. Quick Open 640 px. Repository menu 360 px. Notices up to 480 px.
+- **Widths:** sidebar 240 px by default, between 200 px and 40% of the window, double-click resets; the main area keeps at least 320 px. Dialogs 480 to 520 px wide, centred, 96 px from the top. Quick Open 640 px. Repository menu 360 px. Notices up to 480 px.
 - **Radius:** 6 px (`rounded_md`) for buttons, inputs, menus, dialogs and panels; 2 px (`rounded_sm`) for inset blocks and small chips; full for dots and avatars; 10 px for the window frame the app draws on Linux.
 - **Borders:** 1 px hairlines. Floating layers (dialogs, menus, palette, popovers) get a `hairline_strong` outline and a large soft shadow; resting surfaces never have shadows.
 - **Elevation:** two levels only: the window (ground, panels) and floating layers above it. A dialog's backdrop is not dimmed; a click outside closes it.
@@ -215,7 +215,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 ## Icons
 
 - **Window:** Phosphor icons (MIT), regular and fill weights, painted in their parent's text color. 16 px in rows and buttons, 14 px beside counters. Bundled set today: check-square, square, caret-down, caret-right, check, folder, git-branch, magnifying-glass, warning, check-circle, terminal, and the window controls. Add new icons from Phosphor only, and keep them outline-first.
-- **Terminal companion:** Nerd Font glyphs only, no fallback (D238).
+- **Terminal companion:** Nerd Font glyphs only, no fallback.
 - Icons support a label; they rarely replace one. An icon-only button has a tooltip with its action's title.
 
 ## Window layout
@@ -237,11 +237,11 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Top bar**, three zones (D206): left, the repository name over **on <branch> ▾** (repository menu, branch picker; no path). Middle, **Selected** with the kind and name of the selection and up to three actions from its context menu (enabled, not destructive, not ask-first, in menu order, primary first and highlighted), then **⋯** with the palette shortcut, which opens the palette filtered to that selection. Right, one sync button whose label is the state: **Up to date**, **Push ↑N**, **Pull ↓N**, **Pull ↓N ↑M**, **Publish**, or **Fetching…** / **Pulling…** / **Pushing…** while it runs; its ▾ holds **Fetch**, **Pull**, **Push with lease**.
-- **Sidebar** on `ground`: the pages (**Changes** with a count badge, **History**, **Code**), then the folding sections **BRANCHES · <repo>** (filter box with `N of M`, prefix groups such as `feature/`, **HEAD** badge, **+**), **WORKTREES** (main checkout first; **here**, missing, locked; **+**, **×** on hover) and **WORKSPACES**. Sections start folded (D184). Footer: **Stashes** with a count, **Reflog**, **Settings**.
-- **Main area** on `editor`/`panel`: one page at a time. Pages with tabs draw one tab strip (Code: **Files | Search**; Changes: the compare tabs, D231).
+- **Top bar**, three zones: left, the repository name over **on <branch> ▾** (repository menu, branch picker; no path). Middle, **Selected** with the kind and name of the selection and up to three actions from its context menu (enabled, not destructive, not ask-first, in menu order, primary first and highlighted), then **⋯** with the palette shortcut, which opens the palette filtered to that selection. Right, one sync button whose label is the state: **Up to date**, **Push ↑N**, **Pull ↓N**, **Pull ↓N ↑M**, **Publish**, or **Fetching…** / **Pulling…** / **Pushing…** while it runs; its ▾ holds **Fetch**, **Pull**, **Push with lease**.
+- **Sidebar** on `ground`: the pages (**Changes** with a count badge, **History**, **Code**), then the folding sections **BRANCHES · <repo>** (filter box with `N of M`, prefix groups such as `feature/`, **HEAD** badge, **+**), **WORKTREES** (main checkout first; **here**, missing, locked; **+**, **×** on hover) and **WORKSPACES**. Sections start folded. Footer: **Stashes** with a count, **Reflog**, **Settings**.
+- **Main area** on `editor`/`panel`: one page at a time. Pages with tabs draw one tab strip (Code: **Files | Search**; Changes: the compare tabs).
 - **Status bar:** transient notices, what a drop will do during a drag, and the **Git commands** button, which turns red while the newest command failed. No path, no counts.
-- **One window, many roots:** switching worktree or workspace replaces the view in place and restores the page, selected file and draft message left there (D234).
+- **One window, many roots:** switching worktree or workspace replaces the view in place and restores the page, selected file and draft message left there.
 
 ## Pages
 
@@ -250,7 +250,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 - **Code:** **Files** (folder tree and a read-only viewer with line numbers and syntax colors) and **Search** (options **Aa**, **ab**, **.\***, a pathspec box; results grouped by file with a 56 px gutter).
 - **Conflicts** (preview feature): three panes, left, editable result, right. Sides are labelled by role (branch name, role such as "new parent", commit subject), never "ours" and "theirs". Counter "N of M conflicts resolved"; per hunk: left, right, both.
 - **Welcome screen:** the name, one line of description, **Open a repository**, and **Recent repositories** when there are any. Errors appear on the screen itself.
-- **Settings** (planned, D38): a modal with General, Git & Identity, Worktrees, Diff & Files and Conflict Resolver; every change saves at once.
+- **Settings** (planned): a modal with General, Git & Identity, Worktrees, Diff & Files and Conflict Resolver; every change saves at once.
 
 ## Components
 
@@ -270,7 +270,7 @@ A button that starts work shows its running label and 50% opacity while it runs 
 
 - Every long list is virtualized and has one fixed row height.
 - Row states: rest (no fill), hover (`selected_row` on buttons, text to `text` on muted labels), selected (`selected_row`), cursor in a diff or palette (`cursor_row`). Keyboard focus and selection move together.
-- Counts and badges are `muted` and right-aligned; they never shrink. Long branch names keep their last 16 characters and lose the head with an ellipsis; above 24 characters the full name is in the tooltip (D52, proposed).
+- Counts and badges are `muted` and right-aligned; they never shrink. Long branch names keep their last 16 characters and lose the head with an ellipsis; above 24 characters the full name is in the tooltip (proposed).
 - Grouping uses folder or prefix rows with a caret (caret-right folded, caret-down open).
 
 ### Checkboxes
@@ -293,7 +293,7 @@ Context menus and the branch and repository menus are floating panels with the s
 
 Notices are short sentences in the status bar, at most 480 px, that go away by themselves after 4 seconds; an error notice uses `error`. Persistent conditions say so once ("Watching is limited; refreshing when the window gains focus."). Tooltips (hint cards) are small floating panels with the full name or the action's title. Every icon-only or glyph-only button (**+**, **×**) has one.
 
-### Drag and drop (D109)
+### Drag and drop
 
 The ghost shows the file name. A target row that accepts is highlighted with a hint (`Commit to <branch>`, `Move to <worktree>`); one that refuses is dimmed with a "not allowed" pointer and the reason; while it checks, the hint reads `Checking…`. The status bar repeats what the drop will do.
 
@@ -308,7 +308,7 @@ The ghost shows the file name. A target row that accepts is highlighted with a h
 
 - **Shortcuts:** `⌘` on macOS is `Ctrl` on Linux and Windows. Diff views use `⇧⌘` combinations (`⇧⌘A` stage chunk, `⇧⌘S` stage lines, `⇧⌘N` next hunk). `Space` stages the selected item, `Enter` runs the primary action of a selected list item, `Esc` clears or closes, `Shift+F10` opens the context menu, `R` refreshes outside text fields. No new single-letter shortcuts. Every shortcut is listed in `docs/reference/keyboard-shortcuts.md`.
 - **Disabled actions explain themselves.** A key, a menu item and a palette row of a disabled action all give the same one-sentence reason. Prefer an action that answers with a message over a disabled button when the user needs to learn why (the resolver's Apply with conflicts pending).
-- **Confirmation** only before destructive or hard-to-undo steps (discard, force delete, drop a stash, remove a worktree). Force variants sit behind an explicit checkbox in the dialog (D55).
+- **Confirmation** only before destructive or hard-to-undo steps (discard, force delete, drop a stash, remove a worktree). Force variants sit behind an explicit checkbox in the dialog.
 - **Progress** is a label on the control that started the work, never a blocking spinner over the window.
 - **Motion:** the app draws no animations; state changes are immediate. Do not add decorative motion. Feedback comes from state, labels and color.
 - **Persistence:** no Save buttons. Choices that last (diff layout, preferences) live in Git config or the user's config directory, never in the working tree. Window-only state (folded sections, sidebar width, Viewed marks) is not saved.
@@ -328,11 +328,11 @@ The ghost shows the file name. A target row that accepts is highlighted with a h
 
 The same engine in a terminal (`gitmaster tui`), meant to sit beside an editor or a coding agent in tmux. Its own design rules:
 
-- A **stack of screens** (Status, Diff, File, Blame, History, Merge, Keys); `q` or `Esc` goes back to the screen below exactly as it was left; a breadcrumb at the bottom (`status › file › blame`) (D241).
-- Keys are borrowed from neovim, less, man and classic Unix tools before anything is invented (`/`, `n`, `N`, `] c`, `z a`, `Space` leader with a which-key menu, `?` for keys); a departure is recorded (D242).
-- Every prompt ignores cancel keys for its first second, and confirm keys too when the confirmation has a side effect (D242).
-- Colors come from the terminal's own palette, blended into backgrounds rather than reversed (D250); diff lines are tinted by kind, gutter and code alike (D263); code is syntax colored wherever it appears (D251). `NO_COLOR` turns color off.
-- Icons are Nerd Font glyphs only (D238).
+- A **stack of screens** (Status, Diff, File, Blame, History, Merge, Keys); `q` or `Esc` goes back to the screen below exactly as it was left; a breadcrumb at the bottom (`status › file › blame`).
+- Keys are borrowed from neovim, less, man and classic Unix tools before anything is invented (`/`, `n`, `N`, `] c`, `z a`, `Space` leader with a which-key menu, `?` for keys); a departure is recorded.
+- Every prompt ignores cancel keys for its first second, and confirm keys too when the confirmation has a side effect.
+- Colors come from the terminal's own palette, blended into backgrounds rather than reversed; diff lines are tinted by kind, gutter and code alike; code is syntax colored wherever it appears. `NO_COLOR` turns color off.
+- Icons are Nerd Font glyphs only.
 
 ## Accessibility
 
@@ -354,6 +354,6 @@ The same engine in a terminal (`gitmaster tui`), meant to sit beside an editor o
 
 - UI font: IBM Plex Sans and JetBrains Mono are placeholders; the final UI font for GPUI is not decided.
 - Dark variant screens are not drawn yet (V05).
-- Long branch names (D52) are still Proposed.
+- Long branch names are still Proposed.
 - Alternative app icon per theme, or only the dark icon (visual identity).
 - Linux desktop entry and window icon.

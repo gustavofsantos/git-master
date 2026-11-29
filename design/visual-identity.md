@@ -40,11 +40,11 @@ Theme rules: ink first (code is almost all `fg`), eight accents with the same OK
 - Surfaces: `bg` in the editor and the panels, `bg_hl` in the background and the sidebar, `border` for the lines.
 - States: green = ok/resolved, yellow = warning/stale, red = conflict/error, blue = selection and primary action.
 - Graph lanes: base = violet, ui = cyan, api = orange, main = fg_faint. Edge of a stale stack = yellow dashed.
-  - Implemented in the history graph (D87): five accents that are not state colors (blue, violet, cyan, magenta, orange), chosen by the hash of the name, and `main`, `master` and `trunk` in `fg_comment`/`faint`. Roles `graph_lanes` and `faint` in `theme.rs`.
+  - Implemented in the history graph: five accents that are not state colors (blue, violet, cyan, magenta, orange), chosen by the hash of the name, and `main`, `master` and `trunk` in `fg_comment`/`faint`. Roles `graph_lanes` and `faint` in `theme.rs`.
 - Background tints: the accent mixed over `bg` (9 to 13%). Text on a tint = the accent darkened 20 to 45% toward `fg_emph`.
 - The window dots use the accents of the dark variant.
 
-### Source code colors (D111)
+### Source code colors
 
 The file viewer colors twelve roles (`SyntaxRole`): comment, string, number, keyword, operator, function, type, constant, variable (parameters and reserved names such as `self`), property, punctuation and attribute (macros, decorators, tags and labels). Plain names keep `text`. The colors are the `syntax` array of `theme.rs`, in the order of the enum, and no view holds a literal.
 

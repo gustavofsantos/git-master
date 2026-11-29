@@ -4,12 +4,12 @@ What the first public release needs, as assessed on 2026-11-02. Each item is **d
 
 ## Done
 
-- **License.** Apache-2.0 for code and documentation (D170, `LICENSE`, `NOTICE`), declared in every crate. `CONTRIBUTING.md`, `SECURITY.md` and issue templates added.
+- **License.** Apache-2.0 for code and documentation (`LICENSE`, `NOTICE`), declared in every crate. `CONTRIBUTING.md`, `SECURITY.md` and issue templates added.
 - **History.** The full history (473 commits) was scanned for credentials (cloud keys, GitHub and model-provider tokens, private keys, chat tokens): only redaction test fixtures matched. The only personal data is the author's name, email and a home directory name in some paths.
 - **Dependencies.** No GPL-only dependency; a few are MPL-2.0 (file-level copyleft, compatible with Apache-2.0).
 - **Release pipeline.** A `v*` tag runs CI, builds Linux x86_64 and arm64 archives with the tag as the version, checks `--version`, publishes a GitHub release with checksums (a tag with `-` is a prerelease) and deploys the docs site and `install.sh` to GitHub Pages at `gitmaster.dev`. No macOS runners: macOS builds from source.
 - **CI** runs on `develop` as well as `main`, and cancels superseded runs.
-- **Conflict resolver** (D280). It is on in every build; there is no preview flag.
+- **Conflict resolver.** It is on in every build; there is no preview flag.
 - **Docs.** Every page was checked against the code: markers for built features removed, wrong labels, menus, keys and outputs corrected, examples added. `make docs` is clean.
 - **Stable tests.** A stress loop (full suite, repeated, half with 24 test threads, on a loaded machine) found wall-clock and race flakes; they are fixed, and one was a product bug (a working-tree snapshot could miss a same-size rewrite in the same timestamp tick).
 
@@ -23,8 +23,7 @@ What the first public release needs, as assessed on 2026-11-02. Each item is **d
 
 ## Open
 
-- **Seen in a window.** Most recent UI work was checked by tests only, and there is no automated UI test (D276). Go through the main flows by hand before the first tag.
-- **Terminals.** `docs/guide/terminals.md` describes a feature with no code (D148). The site marks it Planned; decide whether it stays in the docs for launch.
+- **Seen in a window.** Most recent UI work was checked by tests only, and there is no automated UI test. Go through the main flows by hand before the first tag.
 - **Cancellation timing tests.** About eight tests assert that a cancel lands within 0.5 to 5 s. They are the claims those tests exist for and were left as they are; widen them for debug builds if they flake in CI.
-- **The premium model** (Q10) is still open.
+- **The premium model** is still open.
 - **macOS.** No prebuilt binary and no CI build; a macOS build break would be found only by someone building from source.

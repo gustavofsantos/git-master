@@ -2,7 +2,7 @@
 # never touches ~/.cargo/bin.
 CARGO_AUDIT_VERSION := 0.22.2
 # Cargo's build output: ./target, or the directory CARGO_TARGET_DIR names (shared by worktrees,
-# see design/lessons.md "Disk use").
+# see CONTRIBUTING.md "Disk use of the build").
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 CARGO_AUDIT := $(TARGET_DIR)/tools/bin/cargo-audit
 

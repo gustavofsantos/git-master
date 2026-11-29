@@ -42,7 +42,7 @@ tree-sitter-html = "0.23"
 tree-sitter-css = "0.25"
 tree-sitter-clojure-orchard = "0.2"
 tree-sitter-lua = "0.4"
-# Without its `parser` feature: the grammars only, on `tree-sitter-language` (D260).
+# Without its `parser` feature: the grammars only, on `tree-sitter-language`.
 tree-sitter-md = { version = "0.5", default-features = false }
 gm-schema = { path = "crates/gm-schema" }
 gm-core = { path = "crates/gm-core" }
@@ -56,7 +56,7 @@ missing_errors_doc = "allow"   # fallible fns return the crate's one documented 
 must_use_candidate = "allow"   # noisy on query helpers
 assert_is_empty = "allow"      # assert!(x.is_empty()) reads fine in tests
 
-# Disk use (design/lessons.md "Disk use of the build"): line tables keep file and line in
+# Disk use (CONTRIBUTING.md, "Disk use of the build"): line tables keep file and line in
 # backtraces and panics; full debug info for every dependency is what made `target/debug` large.
 # Set CARGO_PROFILE_DEV_DEBUG=2 for a session that needs a debugger to see local variables.
 [profile.dev]

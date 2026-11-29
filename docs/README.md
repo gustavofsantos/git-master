@@ -10,13 +10,13 @@ This directory is the **official GitMaster documentation**. It is the source of 
 2. A page is added or extended in the same change that makes the feature work.
 3. A feature that is removed is removed from the pages in the same change.
 
-The docs never contain history, dates, slice names (`WF3`, `N4`), decision numbers (`D75`), "currently", "for now", "not yet" or "in a future version". Why a choice was made lives in [`design/decisions.md`](../design/decisions.md); in what order the work happens lives in [`design/roadmap.md`](../design/roadmap.md).
+The docs never contain history, dates, slice names (`WF3`, `N4`), decision numbers (`D75`), "currently", "for now", "not yet" or "in a future version". How the app is built lives in [`ARCHITECTURE.md`](../ARCHITECTURE.md); what is still to build lives in [`design/roadmap.md`](../design/roadmap.md).
 
 The window, the terminal companion and the command line drive the same engine, so an operation behaves the same way in each. A page says where an operation is available. When a front end does not offer an operation, the page names the front end that does, and does not apologize for the gap.
 
 ## Audience
 
-The pages are for people who use GitMaster, and they are published at docs.gitmaster.dev. They say what the app does and how to use it. They do not explain how it is built: no architecture, crates, engine, registries, caches, threads, data structures or decision numbers. A detail of the implementation is noise for the reader and hides what they came to find. Mention how something works inside only when a user has to act on it, such as the folder where data is kept or the program Git needs. Design rationale and implementation notes live in [`design/`](../design/).
+The pages are for people who use GitMaster, and they are published at docs.gitmaster.dev. They say what the app does and how to use it. They do not explain how it is built: no architecture, crates, engine, registries, caches, threads, data structures or decision numbers. A detail of the implementation is noise for the reader and hides what they came to find. Mention how something works inside only when a user has to act on it, such as the folder where data is kept or the program Git needs. Architecture and engineering rules live in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 ## Layout
 
