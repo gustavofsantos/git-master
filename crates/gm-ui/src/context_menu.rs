@@ -109,8 +109,7 @@ impl Item {
 }
 
 /// The menu of a branch row, in the order of the design: checkout, the ways to
-/// build on the branch, pushing, copying the name, then renaming and deleting.
-/// Actions the engine cannot run yet are listed disabled.
+/// build on the branch, pushing, copying the name, then deleting.
 pub(crate) fn branch_items(name: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     if let Some(worktree) = checked_out_in_worktree(name, ctx) {
         return worktree_branch_items(&worktree.path, name, ctx);
@@ -123,7 +122,6 @@ pub(crate) fn branch_items(name: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
         item(Action::CreateWorktree, 1),
         item(Action::PushWithLease, 3),
         item(Action::CopyBranchName, 4),
-        item(Action::RenameBranch, 5),
         item(Action::DeleteBranch, 5),
     ]
 }
@@ -706,7 +704,6 @@ mod tests {
                 "Create Worktree",
                 "Push With Lease",
                 "Copy Branch Name",
-                "Rename Branch",
                 "Delete Branch",
             ]
         );
@@ -721,7 +718,7 @@ mod tests {
     fn branch_menu_is_split_into_groups_by_the_separators() {
         let items = branch_items("feature", &ctx(&[]));
         let sizes: Vec<usize> = sections(&items).iter().map(|s| s.len()).collect();
-        assert_eq!(sizes, [1, 2, 1, 1, 2]);
+        assert_eq!(sizes, [1, 2, 1, 1, 1]);
     }
 
     #[test]
@@ -836,15 +833,6 @@ mod tests {
         );
         let elsewhere = branch_items("feature", &context);
         assert_eq!(find(&elsewhere, Action::CheckoutBranch).state, Ok(()));
-    }
-
-    #[test]
-    fn branch_items_the_engine_lacks_are_listed_disabled_with_a_reason() {
-        let items = branch_items("feature", &ctx(&[]));
-        assert_eq!(
-            find(&items, Action::RenameBranch).state,
-            Err("Not available yet")
-        );
     }
 
     #[test]

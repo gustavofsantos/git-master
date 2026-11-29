@@ -11,8 +11,7 @@ use std::sync::Arc;
 use gm_schema::{BranchEntry, WorkspaceRow, WorktreeEntry};
 
 use crate::action_registry::{
-    Action, ArgKind, Args, Category, Context as ActionContext, NOT_AVAILABLE, OPEN_STASHES, Reason,
-    stash_args,
+    Action, ArgKind, Args, Category, Context as ActionContext, OPEN_STASHES, Reason, stash_args,
 };
 use crate::fuzzy;
 use crate::stashes;
@@ -545,12 +544,6 @@ fn action_row(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry])
         // A commit is named by the panel it is shown in (the history's or the Reflog's), so
         // the palette lists it disabled. The palette has no picker of commits to offer.
         ArgKind::Commit => disabled_run(action, commit_reason(action)),
-    };
-    // A placeholder says it is not available, whatever its target would be.
-    let state = if action.available() {
-        state
-    } else {
-        Err(NOT_AVAILABLE)
     };
     Candidate {
         section,

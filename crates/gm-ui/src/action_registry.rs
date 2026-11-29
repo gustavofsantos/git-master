@@ -239,7 +239,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 68] = [
+const SPECS: [Spec; 66] = [
     spec(
         "file.stage",
         "Stage File",
@@ -330,13 +330,6 @@ const SPECS: [Spec; 68] = [
         Some("⇧⌘P"),
         ArgKind::Branch,
         Category::Remote,
-    ),
-    spec(
-        "branch.rename",
-        "Rename Branch",
-        Some("F2"),
-        ArgKind::Branch,
-        Category::Branches,
     ),
     spec(
         "branch.delete",
@@ -669,13 +662,6 @@ const SPECS: [Spec; 68] = [
         Category::WorkingCopy,
     ),
     spec(
-        "app.settings",
-        "Open Settings",
-        Some("⌘,"),
-        ArgKind::None,
-        Category::Repository,
-    ),
-    spec(
         "folder.stage",
         "Stage Folder",
         None,
@@ -745,7 +731,6 @@ pub enum Action {
     FocusCommitMessage,
     NewBranch,
     PushWithLease,
-    RenameBranch,
     DeleteBranch,
     CreateWorktree,
     NewWorktree,
@@ -805,8 +790,6 @@ pub enum Action {
     AddToWorkspace,
     /// Opens the dialog that removes one member of the open workspace (D256).
     RemoveWorkspaceMember,
-    /// Opens the settings dialog (D38). Planned: listed disabled until its slice lands.
-    OpenSettings,
     /// Stages every file of a folder of the Changes list, from its tri-state box (slice 2).
     StageFolder,
     /// Unstages every file of a folder of the Changes list, from its tri-state box (slice 2).
@@ -1121,7 +1104,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 68] = [
+    pub const ALL: [Action; 66] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1135,7 +1118,6 @@ impl Action {
         Action::FocusCommitMessage,
         Action::NewBranch,
         Action::PushWithLease,
-        Action::RenameBranch,
         Action::DeleteBranch,
         Action::CreateWorktree,
         Action::NewWorktree,
@@ -1184,7 +1166,6 @@ impl Action {
         Action::CheckOutMemberBranch,
         Action::AddToWorkspace,
         Action::RemoveWorkspaceMember,
-        Action::OpenSettings,
         Action::StageFolder,
         Action::UnstageFolder,
         Action::OpenWorktreeNewWindow,
@@ -1206,13 +1187,6 @@ impl Action {
     #[must_use]
     pub fn shortcut_label(self) -> Option<String> {
         self.spec().shortcut.map(shortcut_text)
-    }
-
-    /// Whether the engine can run the action at all yet. A placeholder is
-    /// listed disabled with `NOT_AVAILABLE` wherever it appears.
-    #[must_use]
-    pub fn available(self) -> bool {
-        !matches!(self, Action::RenameBranch | Action::OpenSettings)
     }
 
     /// Whether the palette lists the action at its top level. The folder boxes of the
@@ -1378,9 +1352,6 @@ impl Action {
         if !self.takes(args) {
             return Err("No target for this action");
         }
-        if !self.available() {
-            return Err(NOT_AVAILABLE);
-        }
         match self {
             Action::StageFile
             | Action::UnstageFile
@@ -1439,9 +1410,9 @@ impl Action {
             }
             _ if self.is_stash_rule() => stash_rule(self, ctx),
             Action::ResolveConflict => resolve_conflict_rule(args, ctx),
-            // The settings and New Workspace dialogs need no repository.
+            // The New Workspace dialog needs no repository.
             Action::NewWorkspace => Ok(()),
-            // The placeholders, refused above by `available`.
+            // An action with no rule is refused.
             _ => Err(NOT_AVAILABLE),
         }
     }
@@ -2168,42 +2139,8 @@ mod tests {
     }
 
     #[test]
-    fn placeholders_are_disabled_with_the_same_reason_whatever_the_target() {
-        let entries = [entry("a.txt", None, Some(Change::Modified))];
-        let context = ctx(&entries, "msg");
-        let placeholders = [Action::RenameBranch];
-        for action in placeholders {
-            let args = match action.spec().args {
-                ArgKind::Branch => Args::Branch("main".into()),
-                ArgKind::File => Args::File("a.txt".into()),
-                _ => Args::None,
-            };
-            assert_eq!(action.enabled(&args, &context), Err("Not available yet"));
-            assert_eq!(action.plan(&args, &context), Err("Not available yet"));
-        }
-    }
-
-    #[test]
-    fn available_is_false_exactly_for_the_placeholders_that_refuse_every_target() {
-        let entries = [entry("a.txt", None, Some(Change::Modified))];
-        let context = ctx(&entries, "msg");
-        for action in Action::ALL {
-            let args = match action.spec().args {
-                ArgKind::Branch => Args::Branch("main".into()),
-                ArgKind::File => Args::File("a.txt".into()),
-                _ => Args::None,
-            };
-            let refused = action.enabled(&args, &context) == Err(NOT_AVAILABLE);
-            assert_eq!(action.available(), !refused, "{action:?}");
-        }
-    }
-
-    #[test]
     fn fetch_pull_and_push_are_enabled_on_a_branch_and_send_their_command() {
         let context = ctx(&[], "");
-        assert!(Action::Fetch.available());
-        assert!(Action::Pull.available());
-        assert!(Action::PushWithLease.available());
         assert_eq!(
             Action::Fetch.plan(&Args::None, &context),
             Ok(Effect::Send(vec![CommandKind::Fetch]))
@@ -2304,7 +2241,6 @@ mod tests {
                 branch: Some("feature".into())
             })
         );
-        assert!(Action::CreateWorktree.available());
     }
 
     #[test]
@@ -2315,7 +2251,6 @@ mod tests {
             Action::NewWorktree.plan(&Args::None, &context),
             Ok(Effect::OpenWorktreeDialog { branch: None })
         );
-        assert!(Action::NewWorktree.available());
         assert!(Action::NewWorktree.opens_dialog());
         assert_eq!(Action::NewWorktree.spec().args, ArgKind::None);
         assert_eq!(Action::NewWorktree.spec().category, Category::Worktrees);
@@ -2909,7 +2844,6 @@ mod tests {
                 start: Some("feature".into())
             })
         );
-        assert!(Action::NewBranch.available());
         assert!(Action::NewBranch.opens_dialog());
         assert_eq!(Action::NewBranch.spec().args, ArgKind::OptionalBranch);
         let closed = Context {
@@ -2953,7 +2887,6 @@ mod tests {
             Action::DeleteBranch.plan(&branch("topic"), &context),
             Ok(Effect::OpenDeleteBranchDialog("topic".into()))
         );
-        assert!(Action::DeleteBranch.available());
         assert!(Action::DeleteBranch.destructive());
         assert!(Action::DeleteBranch.opens_dialog());
     }
@@ -2986,7 +2919,6 @@ mod tests {
         )];
         let new = [untracked("a.txt")];
         let staged_only = [entry("a.txt", Some(Change::Modified), None)];
-        assert!(Action::DiscardFile.available());
         assert_eq!(
             Action::DiscardFile.enabled(&file, &ctx(&modified, "")),
             Ok(())
@@ -3005,7 +2937,6 @@ mod tests {
         let staged_only = [entry("a.txt", Some(Change::Added), None)];
         let new = [untracked("a.txt")];
         let clean = [entry("a.txt", None, None)];
-        assert!(Action::DiscardAllChanges.available());
         assert_eq!(
             Action::DiscardAllChanges.enabled(&file, &ctx(&staged_only, "")),
             Ok(())
@@ -3273,7 +3204,6 @@ mod tests {
             assert_eq!(action.id(), id);
             assert_eq!(action.spec().title, title);
             assert_eq!(action.spec().shortcut, None);
-            assert!(action.available());
         }
         assert_eq!(Action::CheckoutCommit.spec().category, Category::Branches);
         assert_eq!(
@@ -3561,7 +3491,6 @@ mod tests {
         for action in [Action::MoveFileToBranch, Action::MoveFileToWorktree] {
             assert_eq!(action.spec().shortcut, None);
             assert_eq!(action.spec().category, Category::WorkingCopy);
-            assert!(action.available());
             assert!(!action.destructive());
         }
     }
@@ -3756,7 +3685,6 @@ mod tests {
             Category::WorkingCopy
         );
         assert_eq!(Action::ResolveConflict.spec().shortcut, None);
-        assert!(Action::ResolveConflict.available());
         assert!(!Action::ResolveConflict.destructive());
         assert!(!Action::ResolveConflict.opens_dialog());
     }
@@ -4256,7 +4184,6 @@ mod tests {
             (Action::CreateWorktree, "⌥⌘W"),
             (Action::PushWithLease, "⇧⌘P"),
             (Action::CopyBranchName, "⌥⌘C"),
-            (Action::RenameBranch, "F2"),
             (Action::DeleteBranch, "⌫"),
         ];
         for (action, shortcut) in expected {
