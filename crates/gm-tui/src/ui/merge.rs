@@ -4,12 +4,15 @@
 //! the three panes aligned are `gm_view::merge_rows`. This file holds what the companion adds:
 //! the screen's tree of rows, the actions, and the reads and writes through the engine.
 
+use std::collections::HashMap;
+
 use gm_core::conflict::{Resolution, Segment};
 use gm_schema::{CommandKind, Event};
 use gm_view::conflict::ResolverState;
 use gm_view::merge_rows::{self, MergeLayout, PaneWidths};
 
 use super::{App, Pending, Screen, View};
+use crate::data::{ColorJob, ColorTarget, LineColors, MergePane, split_colors};
 use crate::draw::wrap_rows;
 use crate::nav::sections::Section;
 use crate::status::{self, Item};
@@ -62,6 +65,9 @@ pub struct Merge {
     pub layout: MergeLayout,
     /// What the layout was built for; `None` once a pick changed the Result.
     built_for: Option<(Columns, bool)>,
+    /// The text each pane's colors were asked for, and the colors that came back.
+    colored_text: [Option<String>; 3],
+    colors: [HashMap<(usize, usize), LineColors>; 3],
 }
 
 impl Merge {
@@ -70,7 +76,53 @@ impl Merge {
             state,
             layout: MergeLayout::default(),
             built_for: None,
+            colored_text: [None, None, None],
+            colors: [HashMap::new(), HashMap::new(), HashMap::new()],
         }
+    }
+
+    /// The colors of line `line` of `pane`, when they came back.
+    pub fn colors(&self, pane: MergePane, line: usize) -> Option<&LineColors> {
+        self.colors[pane.index()].get(&(line, 0))
+    }
+
+    /// Takes the colors of a finished job, unless the pane's text changed since: a late answer
+    /// would paint the newer text with the older offsets.
+    pub fn take_colors(
+        &mut self,
+        pane: MergePane,
+        job: &ColorJob,
+        spans: &[gm_schema::HighlightSpan],
+    ) -> bool {
+        if self.colored_text[pane.index()].as_deref() != Some(job.text.as_str()) {
+            return false;
+        }
+        self.colors[pane.index()] = split_colors(job, spans);
+        true
+    }
+
+    /// The jobs that color the panes whose text changed since they were last asked for.
+    fn color_jobs(&mut self) -> Vec<ColorJob> {
+        let path = self.state.path().to_owned();
+        let mut jobs = Vec::new();
+        for pane in MergePane::ALL {
+            let lines = match pane {
+                MergePane::Left => &self.layout.lines.left,
+                MergePane::Right => &self.layout.lines.right,
+                MergePane::Result => &self.layout.lines.result,
+            };
+            let mut job = ColorJob::new(ColorTarget::Merge(pane), &path);
+            for (index, line) in lines.iter().enumerate() {
+                job.push(Some((index, 0)), line);
+            }
+            if self.colored_text[pane.index()].as_deref() == Some(job.text.as_str()) {
+                continue;
+            }
+            self.colored_text[pane.index()] = Some(job.text.clone());
+            self.colors[pane.index()].clear();
+            jobs.extend(job.finish());
+        }
+        jobs
     }
 
     /// The conflict under the cursor row `row`, or `None` on a shared row.
@@ -80,9 +132,9 @@ impl Merge {
 
     /// Lays the rows out again for `columns` when something changed, and gives `view` one
     /// row for each. The cursor stays on its conflict, at the same offset in it.
-    fn relayout(&mut self, view: &mut View, columns: Columns, wrap: bool) {
+    fn relayout(&mut self, view: &mut View, columns: Columns, wrap: bool) -> Vec<ColorJob> {
         if self.built_for == Some((columns, wrap)) {
-            return;
+            return Vec::new();
         }
         let cursor = view.tree.cursor_index().unwrap_or(0);
         let anchor = self
@@ -102,6 +154,7 @@ impl Merge {
         view.tree
             .move_to(at.min(self.layout.rows.len().saturating_sub(1)));
         self.built_for = Some((columns, wrap));
+        self.color_jobs()
     }
 
     /// The Result changed: the next draw lays the rows out again.
@@ -129,7 +182,7 @@ const OUTSIDE: &str = "Resolve it outside the companion.";
 
 impl App {
     /// The Merge screen on top of the stack.
-    pub(super) fn merge(&self) -> Option<&Merge> {
+    pub(crate) fn merge(&self) -> Option<&Merge> {
         match self.stack.top() {
             Screen::Merge { merge, .. } => Some(merge),
             _ => None,
@@ -147,7 +200,8 @@ impl App {
     pub(crate) fn merge_fit(&mut self, width: usize) {
         let wrap = self.wraps();
         if let Screen::Merge { view, merge } = self.stack.top_mut() {
-            merge.relayout(view, Columns::of(width), wrap);
+            let jobs = merge.relayout(view, Columns::of(width), wrap);
+            self.color_jobs.extend(jobs);
         }
     }
 
@@ -470,7 +524,7 @@ fn skipped_note(skipped: &[(String, String)]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Instant;
 
     use gm_schema::{
@@ -481,10 +535,10 @@ mod tests {
     use super::*;
     use crate::ui::tests::key;
 
-    const TWO: &str = "top\n<<<<<<< main\nleft one\n=======\nright one\n>>>>>>> feature/x\nmiddle\n<<<<<<< main\nleft two\n=======\nright two\n>>>>>>> feature/x\nend\n";
+    pub(crate) const TWO: &str = "top\n<<<<<<< main\nleft one\n=======\nright one\n>>>>>>> feature/x\nmiddle\n<<<<<<< main\nleft two\n=======\nright two\n>>>>>>> feature/x\nend\n";
     const THREE: &str = "<<<<<<< main\na-left\n=======\na-right\n>>>>>>> x\n<<<<<<< main\nb-left\n=======\nb-right\n>>>>>>> x\n<<<<<<< main\nc-left\n=======\nc-right\n>>>>>>> x\n";
 
-    fn entry(path: &str, conflicted: bool) -> StatusEntry {
+    pub(crate) fn entry(path: &str, conflicted: bool) -> StatusEntry {
         StatusEntry {
             path: path.to_owned(),
             orig_path: None,
@@ -496,7 +550,7 @@ mod tests {
         }
     }
 
-    fn status(entries: Vec<StatusEntry>) -> RepoStatus {
+    pub(crate) fn status(entries: Vec<StatusEntry>) -> RepoStatus {
         RepoStatus {
             root: "/repo".to_owned(),
             branch: BranchInfo {
@@ -508,7 +562,7 @@ mod tests {
         }
     }
 
-    fn app_with(paths: &[&str], flag: bool) -> App {
+    pub(crate) fn app_with(paths: &[&str], flag: bool) -> App {
         let mut entries: Vec<StatusEntry> = paths.iter().map(|p| entry(p, true)).collect();
         entries.push(entry("plain.rs", false));
         let mut app = App::new(status(entries));
@@ -519,7 +573,7 @@ mod tests {
         app
     }
 
-    fn side(branch: &str, role: &str, subject: &str) -> ConflictSide {
+    pub(crate) fn side(branch: &str, role: &str, subject: &str) -> ConflictSide {
         ConflictSide {
             branch: branch.into(),
             role: role.into(),
@@ -527,7 +581,7 @@ mod tests {
         }
     }
 
-    fn read(path: &str, text: &str) -> ConflictFileRead {
+    pub(crate) fn read(path: &str, text: &str) -> ConflictFileRead {
         ConflictFileRead {
             path: path.into(),
             operation: ConflictOperation::Merge,
@@ -540,7 +594,7 @@ mod tests {
     }
 
     /// Moves the cursor of Status to the file `path`.
-    fn goto(app: &mut App, path: &str) {
+    pub(crate) fn goto(app: &mut App, path: &str) {
         for _ in 0..30 {
             if matches!(app.tree().current().map(|s| &s.item),
                 Some(Item::File { path: p, .. }) if p == path)
@@ -552,7 +606,7 @@ mod tests {
         panic!("{path} is not on Status");
     }
 
-    fn read_commands(app: &mut App) -> Vec<String> {
+    pub(crate) fn read_commands(app: &mut App) -> Vec<String> {
         app.take_commands()
             .into_iter()
             .filter_map(|kind| match kind {
@@ -563,7 +617,7 @@ mod tests {
     }
 
     /// Sends the `ReadConflict` the app asked for and answers it with `answer`.
-    fn answer_read(app: &mut App, id: u64, answer: ConflictFileRead) {
+    pub(crate) fn answer_read(app: &mut App, id: u64, answer: ConflictFileRead) {
         let kind = CommandKind::ReadConflict {
             path: answer.path.clone(),
         };
@@ -579,7 +633,7 @@ mod tests {
         });
     }
 
-    fn open(app: &mut App, path: &str, text: &str) {
+    pub(crate) fn open(app: &mut App, path: &str, text: &str) {
         goto(app, path);
         key(app, "<cr>", Instant::now());
         assert_eq!(read_commands(app), [path]);
@@ -587,11 +641,11 @@ mod tests {
         assert!(app.merge().is_some(), "the merge screen is open");
     }
 
-    fn counter(app: &App) -> String {
+    pub(crate) fn counter(app: &App) -> String {
         app.merge().unwrap().state.counter_label()
     }
 
-    fn pick(app: &mut App, keys: &str) {
+    pub(crate) fn pick(app: &mut App, keys: &str) {
         key(app, keys, Instant::now());
     }
 

@@ -27,9 +27,9 @@ use crate::scrollbar::Bar;
 use crate::status::{self, Item, LineChange, Mark};
 use crate::ui::{App, Click, Hit, MIN_HEIGHT, MIN_WIDTH, Overlay};
 
-const DIM: Style = Style::new().fg(Color::DarkGray);
-const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
-const ON: Style = Style::new().add_modifier(Modifier::REVERSED);
+pub(crate) const DIM: Style = Style::new().fg(Color::DarkGray);
+pub(crate) const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
+pub(crate) const ON: Style = Style::new().add_modifier(Modifier::REVERSED);
 /// The scroll bar's thumb (D265).
 const THUMB: Style = Style::new().fg(Color::Gray);
 const SCROLL_THUMB: &str = "█";
@@ -173,12 +173,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 // ---- The screen's rows ----
 
 /// Where the screen's rows start, how far they can, and where the cursor has to go.
-struct Placement {
-    scroll: usize,
+pub(crate) struct Placement {
+    pub scroll: usize,
     /// The furthest start: the last rows fill the screen from it.
-    max: usize,
+    pub max: usize,
     /// The row the cursor is carried to, when the mouse moved the view off it (D265).
-    carry: Option<usize>,
+    pub carry: Option<usize>,
 }
 
 /// How many terminal lines `row` takes, `width` columns wide: a line of code, of a file or a
@@ -200,7 +200,7 @@ fn row_height(app: &App, row: &Row<'_, Item>, width: usize) -> usize {
 /// Places the top screen's rows in `height` lines of `width` columns. After a cursor move the
 /// view follows the cursor, showing its row whole; after the mouse moved the view, the view
 /// stays and the cursor is carried onto the nearest row shown whole (D265).
-fn place_rows(app: &App, height: usize, width: usize) -> Placement {
+pub(crate) fn place_rows(app: &App, height: usize, width: usize) -> Placement {
     let rows = app.view().tree.rows();
     let cursor = app.view().tree.cursor_index().unwrap_or(0);
     let height_of = |row: &Row<'_, Item>| row_height(app, row, width);
@@ -276,6 +276,10 @@ fn row_lines(
 }
 
 fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
+    if app.merge().is_some() {
+        crate::merge_screen::draw(frame, app, body);
+        return;
+    }
     // The last column is the scroll bar's (D265).
     let track = Rect {
         x: body.x + body.width.saturating_sub(1),
@@ -369,7 +373,7 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
 
 /// The scroll bar (D265), when there is something to scroll: the thumb, as long as the share
 /// of the rows on screen, on an empty track. It takes clicks over the rows.
-fn draw_bar(frame: &mut Frame, app: &mut App, track: Rect, bar: Bar) {
+pub(crate) fn draw_bar(frame: &mut Frame, app: &mut App, track: Rect, bar: Bar) {
     app.bar = None;
     if !bar.needed() {
         return;
@@ -929,7 +933,10 @@ pub(crate) fn wrap_rows(chars: &[char], room: usize) -> Vec<(usize, usize)> {
 
 /// Cuts `spans` into the `rows` of [`wrap_rows`], keeping each piece's style; the characters
 /// between rows (the spaces at a break) are left out. No span is empty.
-fn split_spans(spans: Vec<Span<'static>>, rows: &[(usize, usize)]) -> Vec<Vec<Span<'static>>> {
+pub(crate) fn split_spans(
+    spans: Vec<Span<'static>>,
+    rows: &[(usize, usize)],
+) -> Vec<Vec<Span<'static>>> {
     let mut out: Vec<Vec<Span<'static>>> = vec![Vec::new(); rows.len().max(1)];
     let mut row = 0;
     let mut at = 0;
@@ -1089,7 +1096,7 @@ fn letter_color(letter: char, group: Group) -> Color {
 
 /// The spans of a line's code: its colored ranges in their role's color, the rest plain;
 /// tabs as spaces; cut at `room` columns. `whole` colors the whole line instead.
-fn code_spans(
+pub(crate) fn code_spans(
     text: &str,
     colors: Option<&LineColors>,
     whole: Option<Style>,

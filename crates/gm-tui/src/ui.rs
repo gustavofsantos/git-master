@@ -33,8 +33,8 @@ use crate::picker::Picker;
 use crate::spinner::Spinner;
 use crate::status::{self, Item, line_of};
 
-mod merge;
-pub(crate) use merge::{Merge, MergeRead};
+pub(crate) mod merge;
+pub(crate) use merge::{Columns, Merge, MergeRead};
 
 /// Smaller than this, only a message shows (D235 (9)).
 pub const MIN_WIDTH: u16 = 80;
@@ -679,6 +679,17 @@ impl App {
                     .is_some_and(|diff| diff_color_jobs(*group, diff).contains(job));
                 if current {
                     file.colors.extend(split_colors(job, spans));
+                    self.dirty = true;
+                }
+            }
+            ColorTarget::Merge(pane) => {
+                let found = self.stack.iter_mut().find_map(|screen| match screen {
+                    Screen::Merge { merge, .. } => Some(merge),
+                    _ => None,
+                });
+                if let Some(merge) = found
+                    && merge.take_colors(*pane, job, spans)
+                {
                     self.dirty = true;
                 }
             }
@@ -2072,6 +2083,13 @@ impl App {
 
     /// What the menu's title says it acts on.
     pub fn target_title(&self) -> String {
+        if let Some(merge) = self.merge() {
+            let at = self.tree().cursor_index().unwrap_or(0);
+            return match merge.conflict_at(at) {
+                Some(index) => format!("Conflict {} · {}", index + 1, merge.state.path()),
+                None => merge.state.path().to_owned(),
+            };
+        }
         if let Some((first, last)) = self.tree().selection() {
             return format!("{} rows selected", last - first + 1);
         }

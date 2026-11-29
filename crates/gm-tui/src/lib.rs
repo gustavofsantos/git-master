@@ -14,6 +14,7 @@ mod icons;
 mod image_rows;
 mod images;
 mod kitty;
+mod merge_screen;
 mod nav;
 mod palette;
 mod picker;

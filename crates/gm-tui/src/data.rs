@@ -225,6 +225,29 @@ pub enum ColorTarget {
     },
     /// The lines the Blame screen shows.
     Blame,
+    /// The text of one pane of the Merge screen (D277).
+    Merge(MergePane),
+}
+
+/// A pane of the Merge screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MergePane {
+    Left,
+    Right,
+    Result,
+}
+
+impl MergePane {
+    pub const ALL: [MergePane; 3] = [MergePane::Left, MergePane::Right, MergePane::Result];
+
+    /// The position of the pane among [`MergePane::ALL`].
+    pub fn index(self) -> usize {
+        match self {
+            MergePane::Left => 0,
+            MergePane::Right => 1,
+            MergePane::Result => 2,
+        }
+    }
 }
 
 /// A text to color, what it colors, and where each of its lines starts.
