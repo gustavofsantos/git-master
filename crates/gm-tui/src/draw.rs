@@ -2102,7 +2102,12 @@ pub(crate) mod tests {
             rows[at + 1]
         );
         assert!(rows[at + 2].contains("│ ●") && rows[at + 2].contains("feature work"));
-        assert!(rows[at + 3].contains("├─╯"), "{}", rows[at + 3]);
+        assert!(rows[at + 3].contains("● │") && rows[at + 3].contains("main work"));
+        assert!(
+            rows[at + 4].trim_start().starts_with("├─╯"),
+            "{}",
+            rows[at + 4]
+        );
     }
 
     #[test]

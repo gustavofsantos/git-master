@@ -119,6 +119,10 @@ pub fn commit_cells(row: &GraphRow, head: bool, columns: usize) -> Vec<Cell> {
     for link in row.through.iter().filter(|l| l.column < MAX_COLUMNS) {
         canvas.vertical(link.column, link.tint);
     }
+    // A lane that shifts left below the node still runs past it, at its own column.
+    for shift in row.shifts.iter().filter(|s| s.from < MAX_COLUMNS) {
+        canvas.vertical(shift.from, shift.tint);
+    }
     let mut cells = canvas.cells();
     if row.column < MAX_COLUMNS
         && let Some(cell) = cells.get_mut(row.column * LANE_CELLS)
@@ -131,12 +135,13 @@ pub fn commit_cells(row: &GraphRow, head: bool, columns: usize) -> Vec<Cell> {
     cells
 }
 
-/// The connector row where lanes split below the commit `row`, or `None` when its parents
-/// are in lanes that go straight down.
+/// The connector row below the commit `row`, where its parents' lanes split away from the
+/// node and where a lane shifts into one on its left; `None` when everything goes straight
+/// down.
 #[must_use]
 pub fn fork_cells(row: &GraphRow, columns: usize) -> Option<Vec<Cell>> {
     let bends = row.outgoing.iter().any(|link| link.column != row.column);
-    if !bends {
+    if !bends && row.shifts.is_empty() {
         return None;
     }
     let mut canvas = Canvas::new(columns);
@@ -150,18 +155,29 @@ pub fn fork_cells(row: &GraphRow, columns: usize) -> Option<Vec<Cell>> {
             canvas.bend(row.column, link.column, UP, DOWN, link.tint);
         }
     }
+    for shift in row
+        .shifts
+        .iter()
+        .filter(|s| s.from < MAX_COLUMNS && s.to < MAX_COLUMNS)
+    {
+        canvas.bend(shift.from, shift.to, UP, DOWN, shift.tint);
+    }
     Some(canvas.cells())
 }
 
-/// The connector row where lanes join above the commit `row`, or `None` when none does.
+/// The connector row above the commit `row`, where the other lanes that wait for it end at
+/// its node; `None` when none does.
 #[must_use]
 pub fn join_cells(row: &GraphRow, columns: usize) -> Option<Vec<Cell>> {
-    if row.converging.is_empty() && row.shifts.is_empty() {
+    if row.converging.is_empty() {
         return None;
     }
     let mut canvas = Canvas::new(columns);
     for link in row.through.iter().filter(|l| l.column < MAX_COLUMNS) {
         canvas.vertical(link.column, link.tint);
+    }
+    for shift in row.shifts.iter().filter(|s| s.from < MAX_COLUMNS) {
+        canvas.vertical(shift.from, shift.tint);
     }
     if row.incoming && row.column < MAX_COLUMNS {
         canvas.vertical(row.column, row.tint);
@@ -170,13 +186,6 @@ pub fn join_cells(row: &GraphRow, columns: usize) -> Option<Vec<Cell>> {
         if row.column < MAX_COLUMNS {
             canvas.bend(link.column, row.column, UP, DOWN, link.tint);
         }
-    }
-    for shift in row
-        .shifts
-        .iter()
-        .filter(|s| s.from < MAX_COLUMNS && s.to < MAX_COLUMNS)
-    {
-        canvas.bend(shift.from, shift.to, UP, DOWN, shift.tint);
     }
     Some(canvas.cells())
 }
@@ -229,9 +238,9 @@ mod tests {
     fn a_merge_forks_into_a_second_lane_and_the_lanes_join_again() {
         let layout = merge_history();
         assert_eq!(drawn(&layout, 0), ["●", "├─╮"]);
-        // The lane of `b` shifts into the lane of `a`, which waits for the same parent.
-        assert_eq!(drawn(&layout, 1), ["│ ●", "├─╯"]);
-        assert_eq!(drawn(&layout, 2), ["●"]);
+        // The lane of `b` shifts into the lane of `a` below `a`: they wait for the same parent.
+        assert_eq!(drawn(&layout, 1), ["│ ●"]);
+        assert_eq!(drawn(&layout, 2), ["● │", "├─╯"]);
         assert_eq!(drawn(&layout, 3), ["●"]);
     }
 

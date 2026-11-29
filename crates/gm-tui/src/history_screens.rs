@@ -142,8 +142,8 @@ pub fn history(repo: &Repo) -> Vec<Section<Item>> {
     let mut out = vec![Section::leaf(
         "head",
         Item::Header {
-            label: "History:",
-            text: format!("{} ({count} commits)", list.scope_name()),
+            label: "Scope:",
+            text: format!("{} · {count} commits", list.scope_name()),
         },
     )];
     match (&list.error, list.unborn, list.commits.is_empty()) {
