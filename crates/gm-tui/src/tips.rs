@@ -11,6 +11,7 @@ pub const TIPS: &[&str] = &[
     "{select.toggle} selects lines, and {stage} stages only those.",
     "{file.find} finds a file by its name; end the query with :120 to open it at line 120.",
     "{go.branch} shows the branch's changes against its base.",
+    "{history.open} draws how the commits of every branch connect; {open} on one opens it.",
     "{diff.layout} shows the diffs side by side: the old lines on the left, the new on the right.",
     "{view.wrap} switches between wrapping long lines and cutting them at the edge.",
     "{help.keys} lists every key; {search.start} searches the screen.",

@@ -306,6 +306,14 @@ const SPECS: &[Spec] = &[
         OneShot,
     ),
     spec(
+        "history.reload",
+        "reload history",
+        "Read the History screen again from the top, keeping the cursor on its commit.",
+        "History",
+        MOVE,
+        OneShot,
+    ),
+    spec(
         "view.wrap",
         "wrap long lines",
         "Wrap long lines of code, in files and diffs, or cut them at the edge.",
@@ -558,6 +566,7 @@ const NORMAL: &[(&str, &str)] = &[
     ("g b", "blame.open"),
     ("g h", "history.open"),
     ("<space> h s", "history.scope"),
+    ("<space> h r", "history.reload"),
     ("<space> d b", "go.branch"),
     ("<space> d s", "diff.layout"),
     ("<space> d w", "view.wrap"),
