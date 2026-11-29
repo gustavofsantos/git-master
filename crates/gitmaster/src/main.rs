@@ -14,27 +14,12 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 
 fn main() {
-    // The preview features (D169): each `GITMASTER_ENABLE_<ID>` variable, else the build's default.
-    let vars = std::env::vars_os()
-        .map(|(key, value)| {
-            (
-                key.to_string_lossy().into_owned(),
-                value.to_string_lossy().into_owned(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let (features, warnings) = gm_schema::features::resolve(cfg!(feature = "preview"), vars);
-    for warning in &warnings {
-        eprintln!("gitmaster: {warning}");
-    }
+    // Every gated area is on: the conflict resolver graduated from its preview flag (D169).
+    let features = gm_schema::FeatureSet::all();
     let mut args = std::env::args().skip(1);
     let first = args.next();
     if first.as_deref() == Some("--version") {
         println!("gitmaster {}", version());
-        let enabled: Vec<&str> = features.enabled().map(gm_schema::Feature::id).collect();
-        if !enabled.is_empty() {
-            println!("preview features: {}", enabled.join(", "));
-        }
         return;
     }
     if first.as_deref() == Some("tui") {

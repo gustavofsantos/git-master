@@ -34,7 +34,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev
-      # The public build uses no cargo features. Never pass --features preview here.
       - name: Build
         env:
           GITMASTER_VERSION: ${{ github.ref_name }}
