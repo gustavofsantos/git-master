@@ -90,7 +90,7 @@ pub const SYNTAX_ROLES: usize = 12;
 pub const LANE_COUNT: usize = 6;
 
 /// How many colours `graph_lane` picks from.
-pub const GRAPH_SLOTS: usize = 5;
+pub use gm_view::history_graph::GRAPH_SLOTS;
 
 pub const LIGHT: Palette = Palette {
     ground: 0xee_ede7,

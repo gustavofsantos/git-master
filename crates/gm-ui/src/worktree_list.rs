@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use gm_schema::WorktreeEntry;
+pub use gm_view::history_graph::name_hash;
 
 /// One row of the section.
 #[derive(Debug, PartialEq, Eq)]
@@ -91,15 +92,6 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
 pub fn lane_of(name: &str, lanes: usize) -> usize {
     let lanes = u64::try_from(lanes).unwrap_or(1).max(1);
     usize::try_from(name_hash(name) % lanes).unwrap_or(0)
-}
-
-/// FNV-1a, 64 bit. Fixed by its definition, so it is the same in every
-/// session and build (unlike the standard hasher, which is seeded).
-#[must_use]
-pub fn name_hash(name: &str) -> u64 {
-    name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 #[cfg(test)]
