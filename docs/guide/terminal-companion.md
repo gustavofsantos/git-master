@@ -139,6 +139,7 @@ A row ending in `…` opens a list of its own, stacked on the one before. The ne
 | `g b` | Open who last changed each line of the file at the cursor on the **Blame** screen. |
 | `g h` | Open the commit graph on the **History** screen. |
 | `Space h s` | On **History**, switch between every ref and the current branch. |
+| `Space h r` | On **History**, read the list again from the top. |
 | `Space C` | Commit the staged changes, with a message written in a text box. |
 | `Space F` | Fetch every remote. |
 | `Space p` | Pull: fast-forward the branch to its upstream. |
@@ -226,15 +227,13 @@ git config --global gitmaster-open.tsv.command "pln -d tab"
 
 **History** (`g h`) shows how the repository's commits connect. It lists the commits of every local branch, remote branch and tag, and of HEAD, newest first in topological order, with a graph to the left of each commit. It is read-only.
 
-> **Planned.** The History screen is not available yet.
-
 Each commit takes one row: the graph, the short hash, the refs that point at it (branches, remotes, tags, and `HEAD`), the subject and when it was written. The graph draws one lane per line of history, in box-drawing characters: `●` is a commit, `│` a lane that goes on. Where lanes split or join between two commits, a row of lane characters without text sits between them, such as `├─╮` for a merge. Where they do not, there is none. A lane that starts at a branch takes its color from the name of that branch, and the color is the same in every session; the main line (`main`, `master` or `trunk`) is dim. The commit HEAD points at has a node of its own shape, so the graph does not rely on color alone. The graph draws up to eight lanes; a row that needs more shows `+N` for the lanes beyond the eighth. When the line is too narrow, the subject is cut first, never the graph or the hash.
 
 The cursor moves from commit to commit; the rows that join lanes are not selectable. `Enter` on a commit opens it on the **Diff** screen, and `q` comes back to History with the cursor where it was. `/` finds a commit by its subject, its hash or the name of a ref that points at it. More commits are read as the cursor nears the end of the list.
 
-`Space h s` switches the list between every ref and the current branch; the screen names the one it shows. Reading history writes nothing to the repository.
+`Space h s` switches the list between every ref and the current branch; the screen names the one it shows. `Space h r` reads the list again from the top. Reading history writes nothing to the repository.
 
-The list follows the repository. When a branch is moved from another pane, by a commit, a rebase or a fetch, the list is read again from the top and the cursor stays on the commit it was on when that commit is still there. A graph read again can draw its lanes differently from the one before, since a new commit can change which lane a line of history sits in.
+The list follows HEAD. When HEAD moves from another pane, by a commit, a rebase or a checkout, the list is read again from the top and the cursor stays on the commit it was on when that commit is still there. A change to another branch, a tag or a remote does not move the list by itself: `Space h r` shows it. A graph read again can draw its lanes differently from the one before, since a new commit can change which lane a line of history sits in.
 
 ## Tips
 

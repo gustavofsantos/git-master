@@ -785,3 +785,178 @@ mod merge_real_git {
         assert!(right.contains("commit being replayed"), "{right}");
     }
 }
+
+/// The History screen against a real repository: the graph of a merge, the pages of a long
+/// history, the list read again after a rebase, and nothing written (D278).
+#[cfg(test)]
+mod history_real_git {
+    use std::fmt::Write as _;
+    use std::io::Write as _;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    use crate::graph_cells;
+    use crate::remote_real_git::{git, pump};
+    use crate::status::Item;
+    use crate::ui::App;
+    use crate::ui::merge::tests::pick;
+
+    /// A linear history of `count` commits on `main`, made in one `git fast-import` so it
+    /// takes no time.
+    fn long_history(dir: &Path, count: usize) {
+        git(dir, &["init", "-q", "-b", "main"]);
+        git(dir, &["config", "user.email", "test@example.com"]);
+        git(dir, &["config", "user.name", "Test"]);
+        let mut stream = String::new();
+        for n in 1..=count {
+            let message = format!("commit {n}");
+            let content = format!("version {n}");
+            write!(
+                stream,
+                "commit refs/heads/main\nmark :{n}\ncommitter Test <test@example.com> {} +0000\ndata {}\n{message}\n",
+                1_700_000_000 + n,
+                message.len()
+            )
+            .unwrap();
+            if n > 1 {
+                writeln!(stream, "from :{}", n - 1).unwrap();
+            }
+            write!(
+                stream,
+                "M 100644 inline f.txt\ndata {}\n{content}\n\n",
+                content.len()
+            )
+            .unwrap();
+        }
+        let mut child = Command::new("git")
+            .args(["fast-import", "--quiet"])
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(stream.as_bytes())
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        git(dir, &["checkout", "-q", "-f", "main"]);
+    }
+
+    /// `feat` with two commits, merged into `main` without a fast-forward.
+    fn merged(dir: &Path) {
+        git(dir, &["checkout", "-q", "-b", "feat"]);
+        for name in ["one", "two"] {
+            std::fs::write(dir.join(format!("{name}.txt")), name).unwrap();
+            git(dir, &["add", "."]);
+            git(dir, &["commit", "-q", "-m", &format!("feat {name}")]);
+        }
+        git(dir, &["checkout", "-q", "main"]);
+        std::fs::write(dir.join("main.txt"), "main").unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", "main work"]);
+        git(dir, &["merge", "-q", "--no-ff", "-m", "Merge feat", "feat"]);
+    }
+
+    fn open_history(app: &mut App, opened: &crate::Opened) {
+        pick(app, "g h");
+        pump(app, opened, |app| {
+            app.repo
+                .history
+                .as_ref()
+                .is_some_and(|list| list.walk == crate::history_screens::Walk::Open)
+        });
+    }
+
+    fn cursor_oid(app: &App) -> Option<String> {
+        let list = app.repo.history.as_ref()?;
+        match &app.view().tree.current()?.item {
+            Item::HistoryCommit { index } => list.commits.get(*index).map(|c| c.oid.clone()),
+            _ => None,
+        }
+    }
+
+    fn refs(dir: &Path) -> String {
+        git(dir, &["for-each-ref"])
+    }
+
+    #[test]
+    fn a_real_merge_draws_its_fork_and_its_join_and_the_pages_do_not_move_it() {
+        let dir = tempfile::tempdir().unwrap();
+        long_history(dir.path(), 450);
+        merged(dir.path());
+        let before = refs(dir.path());
+        let opened = crate::open(dir.path()).unwrap();
+        let mut app = App::new(opened.status.clone());
+        open_history(&mut app, &opened);
+
+        let list = app.repo.history.as_ref().unwrap();
+        assert_eq!(list.commits.len(), 200, "the first page");
+        assert_eq!(list.commits[0].subject, "Merge feat");
+        let columns = list.layout.width_columns();
+        let fork = graph_cells::fork_cells(list.layout.row(0).unwrap(), columns).unwrap();
+        assert!(graph_cells::text(&fork).starts_with("├─╮"), "{fork:?}");
+        let top = list.layout.row(0).unwrap().clone();
+
+        // The cursor at the end asks for the next pages; the rows above never change.
+        pick(&mut app, "G");
+        pump(&mut app, &opened, |app| {
+            app.repo
+                .history
+                .as_ref()
+                .is_some_and(|list| list.commits.len() > 200)
+        });
+        let list = app.repo.history.as_ref().unwrap();
+        assert_eq!(list.layout.row(0), Some(&top));
+        assert_eq!(list.layout.len(), list.commits.len());
+
+        // Reading wrote no ref.
+        assert_eq!(refs(dir.path()), before);
+    }
+
+    #[test]
+    fn a_rebase_from_another_pane_reads_the_list_again_and_keeps_the_cursor() {
+        let dir = tempfile::tempdir().unwrap();
+        long_history(dir.path(), 60);
+        git(dir.path(), &["checkout", "-q", "-b", "topic"]);
+        std::fs::write(dir.path().join("topic.txt"), "topic").unwrap();
+        git(dir.path(), &["add", "."]);
+        git(dir.path(), &["commit", "-q", "-m", "topic work"]);
+        git(dir.path(), &["checkout", "-q", "main"]);
+        std::fs::write(dir.path().join("later.txt"), "later").unwrap();
+        git(dir.path(), &["add", "."]);
+        git(dir.path(), &["commit", "-q", "-m", "later on main"]);
+        git(dir.path(), &["checkout", "-q", "topic"]);
+        let opened = crate::open(dir.path()).unwrap();
+        let mut app = App::new(opened.status.clone());
+        open_history(&mut app, &opened);
+
+        // The cursor on a commit the rebase leaves alone.
+        let wanted = app
+            .repo
+            .history
+            .as_ref()
+            .unwrap()
+            .commits
+            .iter()
+            .position(|c| c.subject == "commit 30")
+            .unwrap();
+        let id = format!("commit/{wanted}");
+        assert!(app.view_mut().tree.move_to_id(&id));
+        let wanted_oid = cursor_oid(&app).unwrap();
+        let old_tip = git(dir.path(), &["rev-parse", "topic"]);
+
+        git(dir.path(), &["rebase", "-q", "main"]);
+        let new_tip = git(dir.path(), &["rev-parse", "topic"]);
+        assert_ne!(old_tip, new_tip);
+        opened.watch.request();
+        pump(&mut app, &opened, |app| {
+            app.repo.history.as_ref().is_some_and(|list| {
+                list.index_of(&new_tip).is_some() && list.index_of(&old_tip).is_none()
+            })
+        });
+        assert_eq!(cursor_oid(&app), Some(wanted_oid));
+    }
+}

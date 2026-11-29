@@ -183,7 +183,7 @@ pub fn join_cells(row: &GraphRow, columns: usize) -> Option<Vec<Cell>> {
 
 /// The text a glyph row spells.
 #[cfg(test)]
-fn text(cells: &[Cell]) -> String {
+pub(crate) fn text(cells: &[Cell]) -> String {
     cells.iter().map(|cell| cell.glyph).collect()
 }
 
