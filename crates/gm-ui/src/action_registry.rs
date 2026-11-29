@@ -10,8 +10,8 @@
 use std::path::PathBuf;
 
 use gm_schema::{
-    CommandKind, DiffSide, Feature, FeatureSet, HunkId, StageTarget, StashEntry, StatusEntry,
-    WorkspaceRow, WorktreeEntry,
+    CommandKind, DiffSide, HunkId, StageTarget, StashEntry, StatusEntry, WorkspaceRow,
+    WorktreeEntry,
 };
 
 use crate::compare::ChangesTab;
@@ -233,8 +233,6 @@ pub struct Context<'a> {
     pub selected_file: Option<&'a str>,
     /// The submodules of the status and the last read of each (D175); `None` when no status is loaded.
     pub submodules: Option<&'a Submodules>,
-    /// The preview features that are on (D169): an action of a feature that is off is hidden.
-    pub features: FeatureSet,
     /// The members of the workspace the window shows, by folder name; empty in a plain
     /// repository and until the engine answered (D256).
     pub members: &'a [String],
@@ -1122,9 +1120,6 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 /// The reason of an action the engine cannot run yet, whatever its target.
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
-/// Why a preview action is not enabled while its feature is off (D169).
-pub(crate) const PREVIEW_OFF: Reason = "This is a preview feature.";
-
 impl Action {
     pub const ALL: [Action; 68] = [
         Action::StageFile,
@@ -1218,23 +1213,6 @@ impl Action {
     #[must_use]
     pub fn available(self) -> bool {
         !matches!(self, Action::RenameBranch | Action::OpenSettings)
-    }
-
-    /// The preview feature the action belongs to, if any (D169). Its menus, its palette
-    /// entry and its toolbar button are hidden while the feature is off.
-    #[must_use]
-    pub fn feature(self) -> Option<Feature> {
-        (self == Action::ResolveConflict).then_some(Feature::ConflictResolver)
-    }
-
-    /// Whether a window with `features` offers the action at all: false only for a preview
-    /// action whose feature is off.
-    #[must_use]
-    pub fn offered(self, features: FeatureSet) -> bool {
-        match self.feature() {
-            Some(feature) => features.is_enabled(feature),
-            None => true,
-        }
     }
 
     /// Whether the palette lists the action at its top level. The folder boxes of the
@@ -1397,10 +1375,6 @@ impl Action {
 
     /// Whether the action can run now with `args`; the reason when it cannot.
     pub fn enabled(self, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
-        // A preview action whose feature is off never runs (D169); the menus do not list it.
-        if !self.offered(ctx.features) {
-            return Err(PREVIEW_OFF);
-        }
         if !self.takes(args) {
             return Err("No target for this action");
         }
@@ -2097,7 +2071,6 @@ mod tests {
         Context {
             repo_open: true,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             busy: None,
             entries,
@@ -2276,7 +2249,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&entries, "")
         };
@@ -2351,7 +2323,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -2409,7 +2380,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -2583,7 +2553,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -2654,7 +2623,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             root: None,
             ..ctx(&entries, "")
@@ -2687,7 +2655,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             root: None,
             ..ctx(&entries, "")
@@ -2738,7 +2705,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -2949,7 +2915,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3083,7 +3048,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&modified, "")
         };
@@ -3147,7 +3111,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3196,7 +3159,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3220,7 +3182,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3256,7 +3217,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3286,7 +3246,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -3343,7 +3302,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&modified, "")
         };
@@ -3463,7 +3421,6 @@ mod tests {
             let closed = Context {
                 repo_open: false,
                 selected_file: None,
-                features: FeatureSet::all(),
                 members: &[],
                 root: None,
                 ..with_stashes(&stashes)
@@ -3566,7 +3523,6 @@ mod tests {
         let closed = Context {
             repo_open: false,
             selected_file: None,
-            features: FeatureSet::all(),
             members: &[],
             ..ctx(&[], "")
         };
@@ -4355,50 +4311,6 @@ mod tests {
             Ok(Effect::Send(vec![CommandKind::ReadConflict {
                 path: "a.txt".into(),
             }]))
-        );
-    }
-
-    #[test]
-    fn only_the_resolver_is_a_preview_action() {
-        assert_eq!(
-            Action::ResolveConflict.feature(),
-            Some(Feature::ConflictResolver)
-        );
-        let preview = Action::ALL
-            .iter()
-            .filter(|action| action.feature().is_some())
-            .count();
-        assert_eq!(preview, 1);
-    }
-
-    #[test]
-    fn with_the_resolver_off_the_palette_and_menus_leave_it_out() {
-        let off = Context {
-            features: FeatureSet::none(),
-            ..ctx(&[], "")
-        };
-        let offered: Vec<Action> = Action::ALL
-            .into_iter()
-            .filter(|action| action.listed_in_palette() && action.offered(off.features))
-            .collect();
-        assert!(!offered.contains(&Action::ResolveConflict));
-        assert!(offered.contains(&Action::Commit));
-        assert_eq!(
-            Action::ResolveConflict.enabled(&Args::File("a.txt".into()), &off),
-            Err(PREVIEW_OFF)
-        );
-        let (on, _) = gm_schema::features::resolve(
-            false,
-            [(
-                "GITMASTER_ENABLE_CONFLICT_RESOLVER".to_owned(),
-                "1".to_owned(),
-            )],
-        );
-        assert!(Action::ResolveConflict.offered(on));
-        assert!(
-            Action::ALL
-                .into_iter()
-                .all(|action| action.offered(ctx(&[], "").features))
         );
     }
 }

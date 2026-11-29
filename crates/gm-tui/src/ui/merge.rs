@@ -279,9 +279,9 @@ impl App {
             .collect()
     }
 
-    /// The conflicted file under the cursor of Status, when the merge screen is available.
+    /// The conflicted file under the cursor of Status, on Status.
     pub(super) fn merge_target(&self) -> Option<String> {
-        if !self.merge_available() || !matches!(self.stack.top(), Screen::Status(_)) {
+        if !matches!(self.stack.top(), Screen::Status(_)) {
             return None;
         }
         match &self.tree().current()?.item {
@@ -652,13 +652,10 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn app_with(paths: &[&str], flag: bool) -> App {
+    pub(crate) fn app_with(paths: &[&str]) -> App {
         let mut entries: Vec<StatusEntry> = paths.iter().map(|p| entry(p, true)).collect();
         entries.push(entry("plain.rs", false));
         let mut app = App::new(status(entries));
-        if flag {
-            app.features = gm_schema::FeatureSet::all();
-        }
         app.take_commands();
         app
     }
@@ -740,18 +737,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn enter_on_a_conflicted_file_opens_nothing_when_the_flag_is_off() {
-        let mut app = app_with(&["a.rs"], false);
-        goto(&mut app, "a.rs");
-        key(&mut app, "<cr>", Instant::now());
-        assert!(read_commands(&mut app).is_empty());
-        assert!(app.merge().is_none());
-        assert_eq!(app.stack.depth(), 1);
-    }
-
-    #[test]
     fn enter_on_a_conflicted_file_reads_it_and_the_answer_opens_the_screen() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         assert!(counter(&app).starts_with("0 of 2"), "{}", counter(&app));
         assert_eq!(app.stack.trail().last().unwrap(), "merge/a.rs");
@@ -759,7 +746,7 @@ pub(crate) mod tests {
 
     #[test]
     fn enter_on_a_file_that_is_not_conflicted_does_not_read_a_conflict() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         goto(&mut app, "plain.rs");
         key(&mut app, "<cr>", Instant::now());
         assert!(read_commands(&mut app).is_empty());
@@ -768,7 +755,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_pick_counts_and_clear_takes_it_back() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         pick(&mut app, "<space> m r");
@@ -779,7 +766,7 @@ pub(crate) mod tests {
 
     #[test]
     fn next_unresolved_goes_to_the_first_conflict_from_the_top_then_to_the_next() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         let firsts: Vec<usize> = (0..2)
             .map(|c| app.merge().unwrap().layout.first_row_of(c).unwrap())
@@ -800,7 +787,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_pick_on_a_shared_row_changes_nothing_and_says_so() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "<space> m r");
         assert!(counter(&app).starts_with("0 of 2"));
@@ -820,7 +807,7 @@ pub(crate) mod tests {
 
     #[test]
     fn apply_with_conflicts_left_sends_nothing_and_names_them() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", THREE);
         pick(&mut app, "<space> m l");
         pick(&mut app, "<space> m a");
@@ -831,7 +818,7 @@ pub(crate) mod tests {
 
     #[test]
     fn apply_sends_the_result_and_one_human_origin_per_conflict() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         let sent = apply_all(&mut app, "<space> m l");
         let resolve = sent
@@ -852,7 +839,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_engine_refusal_keeps_the_screen_and_its_picks_and_shows_the_reason() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         let sent = apply_all(&mut app, "<space> m r");
         let kind = sent
@@ -877,7 +864,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_recorded_text_applied_after_review_sends_the_rerere_origin() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         goto(&mut app, "a.rs");
         key(&mut app, "<cr>", Instant::now());
         read_commands(&mut app);
@@ -922,7 +909,7 @@ pub(crate) mod tests {
 
     #[test]
     fn after_apply_the_next_conflicted_file_opens() {
-        let mut app = app_with(&["a.rs", "b.rs"], true);
+        let mut app = app_with(&["a.rs", "b.rs"]);
         open(&mut app, "a.rs", TWO);
         assert_eq!(finish(&mut app, &["b.rs"]), ["b.rs"]);
         answer_read(&mut app, 21, read("b.rs", TWO));
@@ -932,7 +919,7 @@ pub(crate) mod tests {
 
     #[test]
     fn after_the_last_apply_the_stack_is_back_on_status() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         assert!(finish(&mut app, &[]).is_empty());
         assert_eq!(app.stack.depth(), 1);
@@ -941,7 +928,7 @@ pub(crate) mod tests {
 
     #[test]
     fn next_file_opens_the_next_conflicted_file_without_applying() {
-        let mut app = app_with(&["a.rs", "b.rs"], true);
+        let mut app = app_with(&["a.rs", "b.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] f");
         let sent = app.take_commands();
@@ -955,7 +942,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_conflict_the_engine_refuses_keeps_status_and_shows_the_reason() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         goto(&mut app, "a.rs");
         key(&mut app, "<cr>", Instant::now());
         let kind = app.take_commands().remove(0);
@@ -973,7 +960,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_text_with_a_stray_marker_keeps_status_and_says_to_resolve_it_outside() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         goto(&mut app, "a.rs");
         key(&mut app, "<cr>", Instant::now());
         read_commands(&mut app);
@@ -993,7 +980,7 @@ pub(crate) mod tests {
 
     #[test]
     fn moving_on_skips_a_refused_file_names_it_and_opens_the_one_after() {
-        let mut app = app_with(&["a.rs", "b.rs", "c.rs"], true);
+        let mut app = app_with(&["a.rs", "b.rs", "c.rs"]);
         open(&mut app, "a.rs", TWO);
         let queue = finish(&mut app, &["b.rs", "c.rs"]);
         assert_eq!(queue, ["b.rs"]);
@@ -1015,7 +1002,7 @@ pub(crate) mod tests {
 
     #[test]
     fn back_returns_to_status_as_it_was() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         let on = app.stack.root().view().tree.cursor_index();
         pick(&mut app, "q");
@@ -1025,7 +1012,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_side_titles_name_the_role_and_never_ours_or_theirs() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         let state = &app.merge().unwrap().state;
         for side in [
@@ -1052,7 +1039,7 @@ pub(crate) mod tests {
 
     #[test]
     fn editing_an_unresolved_conflict_offers_both_sides_between_markers() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         pick(&mut app, "<space> m e");
@@ -1066,7 +1053,7 @@ pub(crate) mod tests {
 
     #[test]
     fn editing_a_picked_conflict_offers_its_choice() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         pick(&mut app, "<space> m r");
@@ -1076,7 +1063,7 @@ pub(crate) mod tests {
 
     #[test]
     fn editing_on_a_shared_row_asks_for_nothing() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "<space> m e");
         assert!(app.take_requests().is_empty());
@@ -1090,7 +1077,7 @@ pub(crate) mod tests {
 
     #[test]
     fn text_saved_with_a_marker_leaves_the_conflict_unresolved_and_says_why() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         for saved in [
@@ -1106,7 +1093,7 @@ pub(crate) mod tests {
 
     #[test]
     fn text_saved_without_markers_resolves_the_conflict_as_the_engineers() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         app.conflict_edited("a.rs", 0, "my own\ntext\n");
@@ -1118,7 +1105,7 @@ pub(crate) mod tests {
 
     #[test]
     fn text_saved_without_a_final_newline_keeps_the_next_line_on_its_own_line() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", TWO);
         pick(&mut app, "] c");
         app.conflict_edited("a.rs", 0, "merged");

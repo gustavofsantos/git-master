@@ -61,7 +61,7 @@ pub(crate) fn for_items(kind: &'static str, subject: String, items: &[Item]) -> 
 
 #[cfg(test)]
 mod tests {
-    use gm_schema::{Change, FeatureSet, StatusEntry};
+    use gm_schema::{Change, StatusEntry};
 
     use super::*;
     use crate::action_registry::Context as ActionContext;
@@ -95,7 +95,6 @@ mod tests {
             remote_running: false,
             selected_file: None,
             submodules: None,
-            features: FeatureSet::all(),
             members: &[],
         }
     }

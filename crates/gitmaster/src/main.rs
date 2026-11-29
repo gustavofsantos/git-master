@@ -14,8 +14,6 @@ use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 
 fn main() {
-    // Every gated area is on: the conflict resolver graduated from its preview flag (D169).
-    let features = gm_schema::FeatureSet::all();
     let mut args = std::env::args().skip(1);
     let first = args.next();
     if first.as_deref() == Some("--version") {
@@ -25,7 +23,7 @@ fn main() {
     if first.as_deref() == Some("tui") {
         // The terminal companion (D235): no window, no GPUI.
         let words: Vec<String> = args.collect();
-        std::process::exit(gm_tui::command(&words, features));
+        std::process::exit(gm_tui::command(&words));
     }
     if let Some(name) = first.as_deref() {
         let words: Vec<String> = args.by_ref().collect();
@@ -73,7 +71,7 @@ fn main() {
         path: path.to_string_lossy().into_owned(),
         from_argument,
     };
-    gm_ui::run(engine, command_log, watch, start, features);
+    gm_ui::run(engine, command_log, watch, start);
 }
 
 /// Runs the one-shot subcommand `name` that lives in `gm-core` (`worktree`, `workspace`) and returns its exit status, or `None` when `name` is not one of them.

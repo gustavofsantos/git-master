@@ -10,7 +10,7 @@ use std::time::Duration;
 use gm_core::EngineHandle;
 use gm_core::command_log::CommandLog;
 use gm_core::watch::{Notice, Notices, WatchHandle};
-use gm_schema::{CommandKind, DiffSide, Event, FeatureSet, FileDiff, HistoryScope, OperationId};
+use gm_schema::{CommandKind, DiffSide, Event, FileDiff, HistoryScope, OperationId};
 use gpui::{
     ClipboardItem, Context, Div, Entity, FocusHandle, KeyDownEvent, Render, ScrollHandle,
     Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
@@ -130,8 +130,6 @@ pub struct StatusView {
     pub(crate) code_tree_width: f32,
     /// The commit message box's height, in logical pixels, as dragged.
     pub(crate) commit_height: f32,
-    /// The preview features that are on (D169); a feature that is off has no surface here.
-    pub(crate) features: FeatureSet,
     /// Which sidebar sections are folded.
     pub(crate) sidebar_folded: Folded,
     /// The sidebar's branch filter: the typed query (D53).
@@ -227,7 +225,6 @@ impl StatusView {
         command_log: CommandLog,
         watch: (WatchHandle, Notices),
         start: StartPath,
-        features: FeatureSet,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -406,7 +403,6 @@ impl StatusView {
             left_width: resize::LEFT_DEFAULT,
             code_tree_width: resize::CODE_TREE_DEFAULT,
             commit_height: resize::COMMIT_DEFAULT,
-            features,
             sidebar_folded: Folded::default(),
             sidebar_filter: BranchFilter::default(),
             sidebar_input,
@@ -1151,8 +1147,6 @@ impl StatusView {
         let message = self.composer.read(cx).text(cx);
         let planned = action.plan(args, &self.action_context(&message));
         match planned {
-            // A preview action whose feature is off does nothing at all, not even a notice (D169).
-            Err(action_registry::PREVIEW_OFF) => {}
             Err(reason) => self.notify_user(reason, cx),
             Ok(Effect::Send(kinds)) => self.send_commands(action, kinds, cx),
             Ok(Effect::Copy(text)) => self.copy_text(text.clone(), &format!("Copied {text}"), cx),
@@ -1261,7 +1255,6 @@ impl StatusView {
     pub(crate) fn action_context<'a>(&'a self, message: &'a str) -> ActionContext<'a> {
         ActionContext {
             repo_open: self.model.status().is_some(),
-            features: self.features,
             members: self.model.members.listed(),
             selected_file: self.model.selected_path(),
             submodules: Some(&self.model.submodules),

@@ -390,7 +390,7 @@ mod tests {
     }
 
     fn merge_app(text: &str) -> App {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         open(&mut app, "a.rs", text);
         app
     }
@@ -499,7 +499,7 @@ mod tests {
 
     #[test]
     fn a_recorded_resolution_shows_the_banner_and_review_leaves_only_the_result() {
-        let mut app = app_with(&["a.rs"], true);
+        let mut app = app_with(&["a.rs"]);
         goto(&mut app, "a.rs");
         crate::ui::tests::key(&mut app, "<cr>", Instant::now());
         read_commands(&mut app);

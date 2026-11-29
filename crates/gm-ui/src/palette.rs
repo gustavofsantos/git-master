@@ -461,7 +461,7 @@ pub(crate) fn build_scoped(items: &[(Action, Args)], ctx: &ActionContext<'_>) ->
 fn top_level(query: &str, ctx: &ActionContext<'_>, branches: &[BranchEntry]) -> Vec<Candidate> {
     let mut candidates: Vec<Candidate> = Action::ALL
         .into_iter()
-        .filter(|action| action.listed_in_palette() && action.offered(ctx.features))
+        .filter(|action| action.listed_in_palette())
         .map(|action| action_row(action, ctx, branches))
         .collect();
     if !query.is_empty() {
@@ -792,7 +792,6 @@ mod tests {
             repo_open: true,
             selected_file: None,
             submodules: None,
-            features: gm_schema::FeatureSet::all(),
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
@@ -1418,36 +1417,6 @@ mod tests {
         let picks = build(Stage::Pick(Action::MoveFileToWorktree), "", &ctx, &[]);
         assert_eq!(find(&picks, "ui").state, Ok(()));
         assert_eq!(find(&picks, "main").state, Err(SAME_WORKTREE));
-    }
-
-    #[test]
-    fn a_preview_action_is_listed_only_while_its_feature_is_on() {
-        let entries: [StatusEntry; 0] = [];
-        let off = ActionContext {
-            features: gm_schema::FeatureSet::none(),
-            ..ctx_with(&entries, "")
-        };
-        let on = ActionContext {
-            features: gm_schema::FeatureSet::all(),
-            ..ctx_with(&entries, "")
-        };
-        // A row runs its action, or picks its target first; either way it lists the action.
-        let lists_preview = |candidates: &[Candidate]| {
-            candidates.iter().any(|candidate| match &candidate.choice {
-                Choice::Run { action, .. } | Choice::Pick(action) => action.feature().is_some(),
-            })
-        };
-        assert!(!lists_preview(&build(Stage::Actions, "", &off, &[])));
-        assert!(lists_preview(&build(Stage::Actions, "", &on, &[])));
-        assert!(
-            build(Stage::Actions, "", &off, &[])
-                .iter()
-                .any(|candidate| candidate.choice
-                    == Choice::Run {
-                        action: Action::Commit,
-                        args: Args::None
-                    })
-        );
     }
 
     #[test]

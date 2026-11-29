@@ -108,14 +108,6 @@ impl Item {
     }
 }
 
-/// The items a menu offers: a preview action whose feature is off is left out (D169).
-fn offered_items(items: Vec<Item>, ctx: &ActionContext<'_>) -> Vec<Item> {
-    items
-        .into_iter()
-        .filter(|item| item.action.offered(ctx.features))
-        .collect()
-}
-
 /// The menu of a branch row, in the order of the design: checkout, the ways to
 /// build on the branch, pushing, copying the name, then renaming and deleting.
 /// Actions the engine cannot run yet are listed disabled.
@@ -125,18 +117,15 @@ pub(crate) fn branch_items(name: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     }
     let target = Args::Branch(name.to_owned());
     let item = |action, group| Item::new(action, target.clone(), group, ctx);
-    offered_items(
-        vec![
-            item(Action::CheckoutBranch, 0),
-            item(Action::NewBranch, 1),
-            item(Action::CreateWorktree, 1),
-            item(Action::PushWithLease, 3),
-            item(Action::CopyBranchName, 4),
-            item(Action::RenameBranch, 5),
-            item(Action::DeleteBranch, 5),
-        ],
-        ctx,
-    )
+    vec![
+        item(Action::CheckoutBranch, 0),
+        item(Action::NewBranch, 1),
+        item(Action::CreateWorktree, 1),
+        item(Action::PushWithLease, 3),
+        item(Action::CopyBranchName, 4),
+        item(Action::RenameBranch, 5),
+        item(Action::DeleteBranch, 5),
+    ]
 }
 
 /// The menu of a file row: stage or unstage (both are listed, each disabled
@@ -176,21 +165,18 @@ pub(crate) fn file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
         items.insert(2, item(Action::CheckOutMemberBranch, 0));
         items.insert(3, item(Action::RemoveWorkspaceMember, 0));
     }
-    offered_items(items, ctx)
+    items
 }
 
 /// The menu of a changed file of the Branch or Compare tab (D231 (5)). The diff is read-only,
 /// so Copy File Path is its only action.
 pub(crate) fn compare_file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
-    offered_items(
-        vec![Item::new(
-            Action::CopyFilePath,
-            Args::File(path.to_owned()),
-            0,
-            ctx,
-        )],
+    vec![Item::new(
+        Action::CopyFilePath,
+        Args::File(path.to_owned()),
+        0,
         ctx,
-    )
+    )]
 }
 
 /// The menu of a stash row: apply and pop, then drop in its own group. Drop
@@ -255,17 +241,14 @@ fn checked_out_in_worktree<'a>(
 fn worktree_branch_items(path: &str, name: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     let worktree = Args::Worktree(path.to_owned());
     let branch = Args::Branch(name.to_owned());
-    offered_items(
-        vec![
-            Item::new(Action::OpenWorktree, worktree.clone(), 0, ctx),
-            Item::new(Action::OpenWorktreeNewWindow, worktree.clone(), 0, ctx),
-            Item::new(Action::RevealWorktree, worktree.clone(), 1, ctx),
-            Item::new(Action::CopyWorktreePath, worktree.clone(), 1, ctx),
-            Item::new(Action::NewBranch, branch, 2, ctx),
-            Item::new(Action::RemoveWorktree, worktree, 4, ctx),
-        ],
-        ctx,
-    )
+    vec![
+        Item::new(Action::OpenWorktree, worktree.clone(), 0, ctx),
+        Item::new(Action::OpenWorktreeNewWindow, worktree.clone(), 0, ctx),
+        Item::new(Action::RevealWorktree, worktree.clone(), 1, ctx),
+        Item::new(Action::CopyWorktreePath, worktree.clone(), 1, ctx),
+        Item::new(Action::NewBranch, branch, 2, ctx),
+        Item::new(Action::RemoveWorktree, worktree, 4, ctx),
+    ]
 }
 
 /// The menu of a worktree row: open it, reveal and copy its folder, lock or
@@ -688,7 +671,6 @@ mod tests {
         ActionContext {
             repo_open: true,
             selected_file: None,
-            features: gm_schema::FeatureSet::all(),
             members: &[],
             busy: None,
             entries,
@@ -1048,7 +1030,6 @@ mod tests {
         let closed = ActionContext {
             repo_open: false,
             selected_file: None,
-            features: gm_schema::FeatureSet::all(),
             members: &[],
             root: None,
             ..ctx(&[])

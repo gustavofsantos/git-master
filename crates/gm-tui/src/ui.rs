@@ -398,8 +398,6 @@ pub struct App {
     merge_reading: Option<MergeRead>,
     /// The conflicted files to open after the Result being applied is staged.
     merge_applying: Option<Vec<String>>,
-    /// The preview features that are on (D169); the merge screen needs the conflict resolver's.
-    pub features: gm_schema::FeatureSet,
     /// Status's Commits section has to be read again once History lets go of the engine's
     /// walk (D278 (6)).
     commits_stale: bool,
@@ -461,19 +459,11 @@ impl App {
             quit_armed: None,
             merge_reading: None,
             merge_applying: None,
-            features: gm_schema::FeatureSet::none(),
             commits_stale: false,
         };
         app.rebuild();
         app.ask_for_reads();
         app
-    }
-
-    /// Whether the merge screen is offered: the conflict resolver's preview flag is on (D277 (6)).
-    #[must_use]
-    pub fn merge_available(&self) -> bool {
-        self.features
-            .is_enabled(gm_schema::Feature::ConflictResolver)
     }
 
     /// Shows the diffs in the chosen layout if `width` columns hold it (D252 (3)), keeping
@@ -2419,14 +2409,6 @@ pub(crate) mod tests {
             conflicted: false,
             submodule: None,
         }
-    }
-
-    #[test]
-    fn the_merge_screen_is_offered_only_with_the_conflict_resolver_flag() {
-        let mut app = app();
-        assert!(!app.merge_available());
-        app.features = gm_schema::FeatureSet::all();
-        assert!(app.merge_available());
     }
 
     fn app() -> App {

@@ -129,7 +129,6 @@ pub fn run(
     command_log: CommandLog,
     watch: (gm_core::watch::WatchHandle, gm_core::watch::Notices),
     start: StartPath,
-    features: gm_schema::FeatureSet,
 ) {
     Application::new()
         .with_assets(assets::Assets)
@@ -176,9 +175,7 @@ pub fn run(
                 ..WindowOptions::default()
             };
             let opened = cx.open_window(options, move |window, cx| {
-                cx.new(|cx| {
-                    StatusView::new(engine, command_log, watch, start, features, window, cx)
-                })
+                cx.new(|cx| StatusView::new(engine, command_log, watch, start, window, cx))
             });
             if let Err(error) = opened {
                 eprintln!("gitmaster: {error}");
