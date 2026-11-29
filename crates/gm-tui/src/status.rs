@@ -116,6 +116,10 @@ pub enum Item {
     BlameLine {
         index: usize,
     },
+    /// A commit of the History screen, by its index in `Repo::history` (D278).
+    HistoryCommit {
+        index: usize,
+    },
     /// A group of the Keys screen.
     KeyGroup {
         title: &'static str,
@@ -161,6 +165,14 @@ impl Item {
                 .as_ref()
                 .and_then(|history| history.commits.get(*index))
                 .map_or_default(|commit| format!("{} {}", commit.short, commit.subject)),
+            Item::HistoryCommit { index } => repo
+                .history
+                .as_ref()
+                .and_then(|list| list.commits.get(*index))
+                .map_or_default(|commit| {
+                    let refs: Vec<&str> = commit.refs.iter().map(|r| r.name.as_str()).collect();
+                    format!("{} {} {}", commit.short, refs.join(" "), commit.subject)
+                }),
             Item::KeyGroup { title, .. } => (*title).to_owned(),
             Item::BlameRun { first, .. } => repo
                 .blame

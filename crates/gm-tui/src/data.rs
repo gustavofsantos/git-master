@@ -140,6 +140,8 @@ pub struct Repo {
     pub blame: Option<(String, Vec<BlameEntry>)>,
     /// The colors of the blamed lines, by index (D251 (4)).
     pub blame_colors: HashMap<usize, LineColors>,
+    /// What the History screen shows, while it is on the stack (D278).
+    pub history: Option<crate::history_screens::HistoryList>,
 }
 
 /// A file of the working tree, cut into lines, with the colors of its code.

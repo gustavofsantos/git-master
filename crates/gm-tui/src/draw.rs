@@ -1076,6 +1076,17 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
         Item::Commits { .. } | Item::Commit { .. } | Item::Stashes { .. } | Item::Stash { .. } => {
             history_line(app, row)
         }
+        Item::HistoryCommit { index } => app
+            .repo
+            .history
+            .as_ref()
+            .and_then(|list| list.commits.get(*index))
+            .map_or_default(|commit| {
+                Line::from(vec![
+                    Span::styled(format!("{} ", commit.short), color(Color::Yellow)),
+                    Span::raw(commit.subject.clone()),
+                ])
+            }),
         Item::FileLine { index, mark } => {
             file_line_rows(app, *index, *mark, NO_GUTTER, width, false).swap_remove(0)
         }

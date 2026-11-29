@@ -73,6 +73,11 @@ impl<S: Addressed> Stack<S> {
         self.screens.truncate(depth.max(1).min(self.screens.len()));
     }
 
+    /// Every screen, root first.
+    pub fn iter_screens(&self) -> impl Iterator<Item = &S> {
+        self.screens.iter()
+    }
+
     /// Every screen, root first, so engine events reach them all.
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut S> {
         self.screens.iter_mut()

@@ -21,6 +21,7 @@ use crate::data::{
     ColorJob, ColorTarget, FileText, Group, Repo, blame_color_job, diff_color_jobs, split_colors,
 };
 use crate::diff_screen::{self, DiffKind};
+use crate::history_screens::{self, HistoryList, Keep, Walk};
 use crate::nav::Mode;
 use crate::nav::action::{Behavior, Registry};
 use crate::nav::defaults;
@@ -81,6 +82,8 @@ pub enum Screen {
         view: View,
         merge: Box<Merge>,
     },
+    /// The commits of every ref, with the graph of how they connect (D278).
+    History(View),
 }
 
 impl Screen {
@@ -91,7 +94,8 @@ impl Screen {
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
             | Screen::Blame { view, .. }
-            | Screen::Merge { view, .. } => view,
+            | Screen::Merge { view, .. }
+            | Screen::History(view) => view,
         }
     }
 
@@ -102,7 +106,8 @@ impl Screen {
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
             | Screen::Blame { view, .. }
-            | Screen::Merge { view, .. } => view,
+            | Screen::Merge { view, .. }
+            | Screen::History(view) => view,
         }
     }
 }
@@ -116,6 +121,7 @@ impl Addressed for Screen {
             Screen::File { path, .. } => format!("file/{path}"),
             Screen::Blame { path, .. } => format!("blame/{path}"),
             Screen::Merge { merge, .. } => format!("merge/{}", merge.state.path()),
+            Screen::History(_) => "history".to_owned(),
         }
     }
 }
@@ -243,6 +249,10 @@ enum Pending {
     File,
     /// The blame the Blame screen shows.
     Blame,
+    /// The first page of the History screen's walk (D278).
+    HistoryFirst,
+    /// A page after it.
+    HistoryPage,
     /// An image for the File screen or a diff (D268).
     Image(crate::images::ImageKey),
     Write(&'static str),
@@ -390,6 +400,9 @@ pub struct App {
     merge_applying: Option<Vec<String>>,
     /// The preview features that are on (D169); the merge screen needs the conflict resolver's.
     pub features: gm_schema::FeatureSet,
+    /// Status's Commits section has to be read again once History lets go of the engine's
+    /// walk (D278 (6)).
+    commits_stale: bool,
 }
 
 /// How long after a first `Ctrl+C` a second one quits (D271).
@@ -449,6 +462,7 @@ impl App {
             merge_reading: None,
             merge_applying: None,
             features: gm_schema::FeatureSet::none(),
+            commits_stale: false,
         };
         app.rebuild();
         app.ask_for_reads();
@@ -508,6 +522,7 @@ impl App {
     }
 
     pub fn take_commands(&mut self) -> Vec<CommandKind> {
+        self.reconcile_history();
         std::mem::take(&mut self.commands)
     }
 
@@ -624,7 +639,11 @@ impl App {
             },
             CommandKind::LoadBranchChange { .. } => Pending::Range,
             CommandKind::LoadRevisionStack { .. } => Pending::Stack,
-            CommandKind::LoadHistory { .. } => Pending::Commits,
+            CommandKind::LoadHistory {
+                scope: HistoryScope::Ref { .. },
+            } => Pending::Commits,
+            CommandKind::LoadHistory { .. } => Pending::HistoryFirst,
+            CommandKind::LoadHistoryPage { .. } => Pending::HistoryPage,
             CommandKind::LoadCommitDetail { .. } => Pending::CommitDetail,
             CommandKind::LoadBlame { .. } => Pending::Blame,
             CommandKind::ReadImage { path, at } => Pending::Image((path.clone(), at.clone())),
@@ -723,6 +742,7 @@ impl App {
             Event::StatusLoaded { status, .. } => {
                 self.repo.status.clone_from(status);
                 self.ask_for_reads();
+                self.history_follows_refs();
                 // The Blame screen's file may have changed too: its uncommitted lines move.
                 let blamed = self
                     .stack
@@ -763,18 +783,30 @@ impl App {
                 self.repo
                     .files
                     .retain(|(group, _), _| *group != Group::Branch);
-                // The branch's own commits: those of the range, as `git log base..tip`.
-                self.commands.push(CommandKind::LoadHistory {
-                    scope: HistoryScope::Ref {
-                        name: format!("{}..{}", range.base, range.tip),
-                    },
-                });
+                // The branch's own commits: those of the range, as `git log base..tip`. The
+                // engine has one walk, and History owns it while it is open (D278 (6)).
+                self.commits_stale = true;
             }
             Event::HistoryLoaded { id, history }
                 if self.in_flight.get(id) == Some(&Pending::Commits) =>
             {
                 self.in_flight.remove(id);
                 self.repo.commits = Some(history.clone());
+            }
+            Event::HistoryLoaded { id, history }
+                if matches!(
+                    self.in_flight.get(id),
+                    Some(Pending::HistoryFirst | Pending::HistoryPage)
+                ) =>
+            {
+                let first = self.in_flight.remove(id) == Some(Pending::HistoryFirst);
+                if let Some(list) = self.repo.history.as_mut() {
+                    if first {
+                        list.first_page(history.clone());
+                    } else {
+                        list.next_page(history.clone());
+                    }
+                }
             }
             Event::StashesListed { stashes, .. } => self.repo.stashes.clone_from(stashes),
             Event::BranchDescriptionRead { branch, text, .. } => {
@@ -977,6 +1009,8 @@ impl App {
                         | Pending::CommitStack
                         | Pending::File
                         | Pending::Blame
+                        | Pending::HistoryFirst
+                        | Pending::HistoryPage
                         | Pending::Image(_)
                 )
             )
@@ -993,7 +1027,15 @@ impl App {
                 self.repo.range_error = Some(reason);
                 self.repo.commits = None;
             }
+            // A read superseded by History's walk keeps what Status has, and asks again later.
+            Some(Pending::Commits) if state == OperationState::Cancelled => {
+                self.commits_stale = true;
+            }
             Some(Pending::Commits) => self.repo.commits = None,
+            Some(Pending::HistoryFirst | Pending::HistoryPage)
+                if state == OperationState::Cancelled => {}
+            Some(Pending::HistoryFirst) => self.history_failed(&reason, false),
+            Some(Pending::HistoryPage) => self.history_failed(&reason, true),
             Some(Pending::Image(key)) => {
                 self.repo
                     .images
@@ -1165,9 +1207,11 @@ impl App {
                         view.tree.move_to_id(&format!("line/{at}"));
                     }
                 }
+                Screen::History(view) => view.tree.set(history_screens::history(repo)),
                 Screen::Status(_) | Screen::Keys(_) | Screen::Merge { .. } => {}
             }
         }
+        self.settle_history_cursor();
         // A diff screen's files are read once, together.
         if let Some((group, path)) = wanted.into_iter().next() {
             self.ask_diff(group, &path);
@@ -1490,6 +1534,8 @@ impl App {
         let allowed = match self.stack.top() {
             // The Keys screen only moves, folds, searches and goes back.
             Screen::Keys(_) => moves,
+            // History moves, searches, opens a commit and switches its scope (D278).
+            Screen::History(_) => moves || matches!(name, "open" | "history.scope"),
             Screen::Diff { .. } | Screen::Status(_) => {
                 !name.starts_with("merge.") || name == "merge.open"
             }
@@ -1502,7 +1548,10 @@ impl App {
             Screen::File { .. } | Screen::Blame { .. } => {
                 moves
                     || name.starts_with("select.")
-                    || matches!(name, "open" | "go.branch" | "file.open" | "blame.open")
+                    || matches!(
+                        name,
+                        "open" | "go.branch" | "file.open" | "blame.open" | "history.open"
+                    )
             }
         };
         if !allowed {
@@ -1527,6 +1576,8 @@ impl App {
                 .is_some_and(|(g, _)| g.stages() == Some(true)),
             "commit" => self.repo.status.entries.iter().any(|e| e.staged.is_some()),
             "workspace.update" => self.workspace.is_some(),
+            "history.open" => !matches!(self.stack.top(), Screen::History(_)),
+            "history.scope" => matches!(self.stack.top(), Screen::History(_)),
             "remote.pull" => self.repo.status.branch.upstream.is_some(),
             "remote.push" => self.repo.status.branch.head.is_some(),
             "go.branch" => self.repo.range.is_some(),
@@ -1856,6 +1907,8 @@ impl App {
                 }
             }
             "go.branch" => self.open_diff(DiffKind::Branch),
+            "history.open" => self.open_history(),
+            "history.scope" => self.history_switch_scope(),
             "commands.open" => self.open_commands(None),
             "workspace.update" => {
                 if let Some(workspace) = self.workspace.clone() {
@@ -1947,6 +2000,10 @@ impl App {
                 let (_, lines) = self.repo.blame.as_ref()?;
                 lines.get(*first)?.commit.clone()
             }
+            Item::HistoryCommit { index } => {
+                let list = self.repo.history.as_ref()?;
+                Some(list.commits.get(*index)?.oid.clone())
+            }
             _ => None,
         }
     }
@@ -1983,6 +2040,190 @@ impl App {
             .position(|address| address.starts_with(prefix))
         {
             self.stack.back_to(at);
+        }
+    }
+
+    // ---- History (D278) ----
+
+    /// Whether the History screen is on the stack: read from it when a read is about to
+    /// start, not tracked through the ways a screen can leave it (D278 (6)).
+    fn history_open(&self) -> bool {
+        self.stack
+            .trail()
+            .iter()
+            .any(|address| address == "history")
+    }
+
+    /// The tree of the History screen, when it is on the stack.
+    fn history_tree(&self) -> Option<&Tree<Item>> {
+        self.stack.iter_screens().find_map(|screen| match screen {
+            Screen::History(view) => Some(&view.tree),
+            _ => None,
+        })
+    }
+
+    /// The commit the cursor is on, in the History screen.
+    fn history_cursor_oid(&self) -> Option<String> {
+        let list = self.repo.history.as_ref()?;
+        match &self.history_tree()?.current()?.item {
+            Item::HistoryCommit { index } => list.commits.get(*index).map(|c| c.oid.clone()),
+            _ => None,
+        }
+    }
+
+    /// Opens the History screen on every ref, read from the top.
+    pub(crate) fn open_history(&mut self) {
+        if !self.history_open() {
+            let mut list = HistoryList::new(HistoryScope::AllRefs);
+            list.fingerprint = self.branch_fingerprint();
+            self.repo.history = Some(list);
+        }
+        self.stack.open(Screen::History(View::default()));
+        self.rebuild();
+    }
+
+    fn branch_fingerprint(&self) -> (Option<String>, Option<String>) {
+        let branch = &self.repo.status.branch;
+        (branch.head.clone(), branch.oid.clone())
+    }
+
+    /// Reads the list again from the top, and brings the cursor back to the commit it is on.
+    fn history_reload(&mut self) {
+        let oid = self.history_cursor_oid();
+        if let Some(list) = self.repo.history.as_mut() {
+            list.keep = oid.map(|oid| Keep {
+                oid,
+                rows: list.commits.len(),
+            });
+            list.walk = Walk::Wanted;
+        }
+    }
+
+    /// Switches the History screen between every ref and the current branch.
+    pub(crate) fn history_switch_scope(&mut self) {
+        if let Some(list) = self.repo.history.as_mut() {
+            list.scope = list.other_scope();
+        }
+        self.history_reload();
+        self.rebuild();
+    }
+
+    /// The refs moved when HEAD or its branch did: the screen reads the list again. A change
+    /// of the working tree does not move them.
+    fn history_follows_refs(&mut self) {
+        let fingerprint = self.branch_fingerprint();
+        let moved = self
+            .repo
+            .history
+            .as_ref()
+            .is_some_and(|list| list.fingerprint != fingerprint && list.walk != Walk::Wanted);
+        if moved && self.history_open() {
+            self.history_reload();
+        }
+    }
+
+    /// A read of the walk failed. A page that cannot continue its walk, because a ref moved,
+    /// reads the list again from the top once and shows nothing of it; any other failure, and
+    /// a second such failure, shows the error and reads nothing more.
+    fn history_failed(&mut self, reason: &str, page: bool) {
+        let lost = page
+            && reason.contains("is not in the history")
+            && self.repo.history.as_ref().is_some_and(|list| !list.retried);
+        if lost {
+            if let Some(list) = self.repo.history.as_mut() {
+                list.retried = true;
+            }
+            self.history_reload();
+            return;
+        }
+        if let Some(list) = self.repo.history.as_mut() {
+            list.walk = Walk::Failed;
+            list.error = Some(reason.to_owned());
+        }
+        self.notice = Some(reason.to_owned());
+    }
+
+    /// What the History screen and Status need of the engine's one walk, asked for in the
+    /// order that keeps it consistent: History reads from the top when it wants to, pages
+    /// forward while a reload looks for its commit, and Status's Commits come back once
+    /// History has gone.
+    fn reconcile_history(&mut self) {
+        if self.history_open() {
+            let fingerprint = self.branch_fingerprint();
+            if let Some(list) = self.repo.history.as_mut() {
+                match list.walk {
+                    Walk::Wanted => {
+                        list.walk = Walk::Starting;
+                        list.fingerprint = fingerprint;
+                        self.commands.push(CommandKind::LoadHistory {
+                            scope: list.scope.clone(),
+                        });
+                    }
+                    Walk::Open if list.seeking() => self.history_page(),
+                    _ => {}
+                }
+            }
+        } else {
+            if self.repo.history.take().is_some() {
+                self.commits_stale = true;
+            }
+            if self.commits_stale {
+                self.commits_stale = false;
+                if let Some(range) = &self.repo.range {
+                    self.commands.push(CommandKind::LoadHistory {
+                        scope: HistoryScope::Ref {
+                            name: format!("{}..{}", range.base, range.tip),
+                        },
+                    });
+                }
+            }
+        }
+    }
+
+    /// Asks for the page after the last commit read, while the walk is open.
+    pub(crate) fn history_page(&mut self) {
+        let Some(list) = self.repo.history.as_mut() else {
+            return;
+        };
+        if list.walk != Walk::Open || !list.more {
+            return;
+        }
+        let Some(after) = list.last().map(str::to_owned) else {
+            return;
+        };
+        list.walk = Walk::Paging;
+        self.commands.push(CommandKind::LoadHistoryPage { after });
+    }
+
+    /// Puts the cursor on the commit a reload keeps, once it is read, or drops the wish when
+    /// the reading is over without it.
+    fn settle_history_cursor(&mut self) {
+        let Some(list) = self.repo.history.as_mut() else {
+            return;
+        };
+        let Some(keep) = list.keep.clone() else {
+            return;
+        };
+        // Only a list that has been read again says where the commit is.
+        if !matches!(list.walk, Walk::Open | Walk::Failed) {
+            return;
+        }
+        let found = list.index_of(&keep.oid);
+        if found.is_none() && list.seeking() {
+            return;
+        }
+        list.keep = None;
+        for screen in self.stack.iter_mut() {
+            if let Screen::History(view) = screen {
+                match found {
+                    Some(index) => {
+                        view.tree.move_to_id(&format!("commit/{index}"));
+                    }
+                    None => {
+                        view.tree.move_to_id("head");
+                    }
+                }
+            }
         }
     }
 
@@ -3290,7 +3531,9 @@ pub(crate) mod tests {
         app.sent(
             OperationId(3),
             &CommandKind::LoadHistory {
-                scope: gm_schema::HistoryScope::CurrentBranch,
+                scope: gm_schema::HistoryScope::Ref {
+                    name: "b0..t9".to_owned(),
+                },
             },
         );
         app.apply(&Event::HistoryLoaded {
@@ -3885,5 +4128,317 @@ pub(crate) mod tests {
             app.notice.as_deref(),
             Some("Updated 1 · up to date 0 · skipped 1: billing has changes")
         );
+    }
+
+    // ---- The History screen (D278) ----
+
+    fn hc(oid: &str) -> gm_schema::CommitSummary {
+        gm_schema::CommitSummary {
+            oid: oid.to_owned(),
+            parents: Vec::new(),
+            short: oid.to_owned(),
+            subject: format!("subject {oid}"),
+            refs: Vec::new(),
+            author_time: 0,
+        }
+    }
+
+    fn page(oids: &[&str], more: bool) -> gm_schema::History {
+        gm_schema::History {
+            commits: oids.iter().map(|oid| hc(oid)).collect(),
+            unborn: false,
+            more,
+        }
+    }
+
+    fn all_refs() -> CommandKind {
+        CommandKind::LoadHistory {
+            scope: HistoryScope::AllRefs,
+        }
+    }
+
+    /// Opens History and answers its first read with `oids`.
+    fn history_with(oids: &[&str], more: bool) -> App {
+        let now = Instant::now();
+        let mut app = app();
+        key(&mut app, "g h", now);
+        let asked = app.take_commands();
+        assert_eq!(asked, [all_refs()]);
+        app.sent(OperationId(10), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(10),
+            history: page(oids, more),
+        });
+        app
+    }
+
+    fn history_rows(app: &App) -> Vec<usize> {
+        app.tree()
+            .rows()
+            .iter()
+            .filter_map(|row| match row.section.item {
+                Item::HistoryCommit { index } => Some(index),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn cursor_oid(app: &App) -> Option<String> {
+        app.history_cursor_oid()
+    }
+
+    fn failed(app: &mut App, id: u64, detail: &str) {
+        app.apply(&Event::OperationChanged {
+            id: OperationId(id),
+            state: OperationState::Failed,
+            detail: Some(detail.to_owned()),
+        });
+    }
+
+    #[test]
+    fn history_opens_on_every_ref_and_reads_once() {
+        let mut app = history_with(&["a", "b", "c"], true);
+        assert_eq!(app.stack.trail(), ["status", "history"]);
+        assert_eq!(history_rows(&app), [0, 1, 2]);
+        assert!(app.take_commands().is_empty(), "nothing asked twice");
+        assert_eq!(app.repo.history.as_ref().unwrap().layout.len(), 3);
+    }
+
+    #[test]
+    fn an_unborn_head_shows_a_note_and_no_commits() {
+        let now = Instant::now();
+        let mut app = app();
+        key(&mut app, "g h", now);
+        let asked = app.take_commands();
+        app.sent(OperationId(10), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(10),
+            history: gm_schema::History {
+                commits: Vec::new(),
+                unborn: true,
+                more: false,
+            },
+        });
+        assert!(history_rows(&app).is_empty());
+        assert!(shown(&app).iter().any(|row| row.contains("No commits yet")));
+    }
+
+    #[test]
+    fn a_page_that_cannot_continue_its_walk_reads_the_list_again_and_keeps_the_cursor() {
+        let mut app = history_with(&["a", "b", "c"], true);
+        app.tree_mut().move_to_id("commit/2");
+        assert_eq!(cursor_oid(&app).as_deref(), Some("c"));
+        app.history_page();
+        let asked = app.take_commands();
+        assert_eq!(
+            asked,
+            [CommandKind::LoadHistoryPage {
+                after: "c".to_owned()
+            }]
+        );
+        app.sent(OperationId(11), &asked[0]);
+        failed(&mut app, 11, "commit c is not in the history");
+        assert!(app.notice.is_none(), "{:?}", app.notice);
+        let asked = app.take_commands();
+        assert_eq!(asked, [all_refs()], "from the top, not another page");
+        app.sent(OperationId(12), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(12),
+            history: page(&["x", "a", "b", "c"], true),
+        });
+        assert_eq!(history_rows(&app), [0, 1, 2, 3]);
+        assert_eq!(cursor_oid(&app).as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn a_commit_that_is_gone_puts_the_cursor_on_the_first_row() {
+        let mut app = history_with(&["a", "b", "c"], false);
+        app.tree_mut().move_to_id("commit/2");
+        app.history_reload();
+        app.rebuild();
+        let asked = app.take_commands();
+        app.sent(OperationId(11), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(11),
+            history: page(&["x", "y"], false),
+        });
+        assert_eq!(cursor_oid(&app), None, "on the header, no commit");
+        assert_eq!(app.tree().current().map(|s| s.id.as_str()), Some("head"));
+    }
+
+    #[test]
+    fn a_reload_pages_forward_until_the_cursor_commit_is_read() {
+        let mut app = history_with(&["a", "b", "c", "d"], true);
+        app.tree_mut().move_to_id("commit/3");
+        app.history_reload();
+        app.rebuild();
+        let asked = app.take_commands();
+        assert_eq!(asked, [all_refs()]);
+        app.sent(OperationId(11), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(11),
+            history: page(&["n", "a", "b"], true),
+        });
+        let asked = app.take_commands();
+        assert_eq!(
+            asked,
+            [CommandKind::LoadHistoryPage {
+                after: "b".to_owned()
+            }]
+        );
+        app.sent(OperationId(12), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(12),
+            history: page(&["c", "d"], true),
+        });
+        assert_eq!(cursor_oid(&app).as_deref(), Some("d"));
+        assert!(app.take_commands().is_empty(), "found: no more pages");
+    }
+
+    #[test]
+    fn git_failing_does_not_loop() {
+        let mut app = history_with(&["a", "b"], true);
+        app.history_reload();
+        app.rebuild();
+        let asked = app.take_commands();
+        app.sent(OperationId(11), &asked[0]);
+        failed(&mut app, 11, "git is broken");
+        assert!(app.take_commands().is_empty(), "no retry of a first page");
+        assert_eq!(app.notice.as_deref(), Some("git is broken"));
+        // A page that is lost twice shows the error the second time.
+        let mut app = history_with(&["a", "b"], true);
+        for round in 0..2u64 {
+            app.history_page();
+            let asked = app.take_commands();
+            if round == 0 {
+                app.sent(OperationId(20), &asked[0]);
+                failed(&mut app, 20, "commit b is not in the history");
+                let again = app.take_commands();
+                assert_eq!(again, [all_refs()]);
+                app.sent(OperationId(21), &again[0]);
+                app.apply(&Event::HistoryLoaded {
+                    id: OperationId(21),
+                    history: page(&["a", "b"], true),
+                });
+                // The reload's cursor wish is met; the failure counter has not been cleared by a
+                // page that continued the walk.
+            } else {
+                app.sent(OperationId(22), &asked[0]);
+                failed(&mut app, 22, "commit b is not in the history");
+                assert!(app.take_commands().is_empty());
+                assert!(app.notice.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn statuss_commits_wait_while_history_is_open_and_come_back_when_it_closes() {
+        use gm_schema::RevisionRange;
+        let now = Instant::now();
+        let mut app = app();
+        key(&mut app, "g h", now);
+        app.take_commands();
+        app.sent(
+            OperationId(1),
+            &CommandKind::LoadBranchChange { base: None },
+        );
+        app.apply(&Event::RevisionRangeLoaded {
+            id: OperationId(1),
+            range: RevisionRange {
+                base: "b0".to_owned(),
+                tip: "t9".to_owned(),
+                ..RevisionRange::default()
+            },
+        });
+        let asked = app.take_commands();
+        assert!(
+            !asked.iter().any(|c| matches!(
+                c,
+                CommandKind::LoadHistory {
+                    scope: HistoryScope::Ref { .. }
+                }
+            )),
+            "{asked:?}"
+        );
+        // A click on the trail closes History: Status's read is asked for.
+        app.stack.back_to(0);
+        let asked = app.take_commands();
+        assert_eq!(
+            asked,
+            [CommandKind::LoadHistory {
+                scope: HistoryScope::Ref {
+                    name: "b0..t9".to_owned()
+                }
+            }]
+        );
+    }
+
+    #[test]
+    fn the_two_reads_of_the_walk_are_told_apart_by_their_operation() {
+        let now = Instant::now();
+        let mut app = app();
+        key(&mut app, "g h", now);
+        let asked = app.take_commands();
+        app.sent(OperationId(10), &asked[0]);
+        app.sent(
+            OperationId(5),
+            &CommandKind::LoadHistory {
+                scope: HistoryScope::Ref {
+                    name: "b0..t9".to_owned(),
+                },
+            },
+        );
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(5),
+            history: page(&["s1"], false),
+        });
+        assert_eq!(app.repo.commits.as_ref().map(|h| h.commits.len()), Some(1));
+        assert!(app.repo.history.as_ref().unwrap().commits.is_empty());
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(10),
+            history: page(&["h1", "h2"], false),
+        });
+        assert_eq!(app.repo.history.as_ref().unwrap().commits.len(), 2);
+        assert_eq!(app.repo.commits.as_ref().map(|h| h.commits.len()), Some(1));
+    }
+
+    #[test]
+    fn switching_the_scope_reads_the_current_branch_and_says_so() {
+        let now = Instant::now();
+        let mut app = history_with(&["a", "b"], false);
+        key(&mut app, "<space> h s", now);
+        let asked = app.take_commands();
+        assert_eq!(
+            asked,
+            [CommandKind::LoadHistory {
+                scope: HistoryScope::CurrentBranch
+            }]
+        );
+        assert!(
+            shown(&app)[0].contains("current branch"),
+            "{:?}",
+            shown(&app)
+        );
+    }
+
+    #[test]
+    fn a_file_save_does_not_reload_the_list_but_a_moved_head_does() {
+        let mut app = history_with(&["a", "b"], false);
+        let same = app.repo.status.clone();
+        app.apply(&Event::StatusLoaded {
+            id: OperationId(30),
+            status: same.clone(),
+        });
+        assert!(
+            !app.take_commands().contains(&all_refs()),
+            "the working tree is not the refs"
+        );
+        let mut moved = same;
+        moved.branch.oid = Some("b77".to_owned());
+        app.apply(&Event::StatusLoaded {
+            id: OperationId(31),
+            status: moved,
+        });
+        assert!(app.take_commands().contains(&all_refs()));
     }
 }

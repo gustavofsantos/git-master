@@ -10,6 +10,7 @@ mod data;
 mod diff_screen;
 mod draw;
 mod help;
+mod history_screens;
 mod icons;
 mod image_rows;
 mod images;
