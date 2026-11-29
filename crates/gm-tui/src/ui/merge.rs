@@ -11,7 +11,7 @@ use gm_schema::{CommandKind, Event};
 use gm_view::conflict::ResolverState;
 use gm_view::merge_rows::{self, MergeLayout, PaneWidths};
 
-use super::{App, Pending, Screen, View};
+use super::{App, Pending, Request, Screen, View};
 use crate::data::{ColorJob, ColorTarget, LineColors, MergePane, split_colors};
 use crate::draw::wrap_rows;
 use crate::nav::sections::Section;
@@ -99,6 +99,58 @@ impl Merge {
         }
         self.colors[pane.index()] = split_colors(job, spans);
         true
+    }
+
+    /// The conflict `index` as its hunk, in file order.
+    fn hunk(&self, index: usize) -> Option<&gm_core::conflict::Hunk> {
+        self.state
+            .segments()
+            .iter()
+            .filter_map(|segment| match segment {
+                Segment::Conflict(hunk) => Some(hunk),
+                Segment::Text(_) => None,
+            })
+            .nth(index)
+    }
+
+    /// What the editor starts with for conflict `index`: its chosen text, or both sides
+    /// between conflict markers while it has no choice.
+    pub fn edit_text(&self, index: usize) -> Option<String> {
+        let hunk = self.hunk(index)?;
+        if let Some(chosen) = merge_rows::chosen_text(hunk) {
+            return Some(chosen);
+        }
+        let label = |marker: &str, label: &str| {
+            if label.is_empty() {
+                format!("{marker}\n")
+            } else {
+                format!("{marker} {label}\n")
+            }
+        };
+        Some(format!(
+            "{}{}{}{}{}",
+            label("<<<<<<<", &hunk.left_label),
+            hunk.left,
+            "=======\n",
+            hunk.right,
+            label(">>>>>>>", &hunk.right_label),
+        ))
+    }
+
+    /// The text conflict `index` takes from what the editor saved, ending in a line ending so
+    /// the next shared line stays on its own line; `None` when it still has a conflict marker
+    /// or a stray one.
+    fn edited_text(&self, index: usize, saved: &str) -> Option<String> {
+        let hunk = self.hunk(index)?;
+        match gm_core::conflict::parse(saved) {
+            Ok(doc) if doc.conflict_count() == 0 => {}
+            _ => return None,
+        }
+        let mut text = saved.to_owned();
+        if !text.is_empty() && !text.ends_with('\n') && !hunk.close_eol.is_empty() {
+            text.push_str(&hunk.eol);
+        }
+        Some(text)
     }
 
     /// The jobs that color the panes whose text changed since they were last asked for.
@@ -371,6 +423,7 @@ impl App {
                 self.merge_fit(usize::from(self.width).min(1000));
             }
             "merge.apply" => self.merge_apply(),
+            "merge.edit" => self.merge_edit(),
             "merge.review" => {
                 if let Some(merge) = self.merge_mut() {
                     if merge.state.recorded_banner().is_some() {
@@ -437,6 +490,43 @@ impl App {
             merge.state.select(index);
         }
         self.tree_mut().move_to(first);
+    }
+
+    /// `Space m e`: ask the loop to write the conflict under the cursor in the editor.
+    fn merge_edit(&mut self) {
+        let Some(index) = self.merge_current() else {
+            return;
+        };
+        let Some(merge) = self.merge() else {
+            return;
+        };
+        let Some(text) = merge.edit_text(index) else {
+            return;
+        };
+        let path = merge.state.path().to_owned();
+        self.requests
+            .push(Request::EditConflict { path, index, text });
+    }
+
+    /// What the editor saved for conflict `index` of `path`: the conflict takes it as its
+    /// text, unless it still has a conflict marker, which leaves the conflict as it was.
+    pub(crate) fn conflict_edited(&mut self, path: &str, index: usize, saved: &str) {
+        let Some(merge) = self.merge_mut() else {
+            return;
+        };
+        if merge.state.path() != path {
+            return;
+        }
+        let Some(text) = merge.edited_text(index, saved) else {
+            self.notice = Some(
+                "The text still has conflict markers, so the conflict stays unresolved.".to_owned(),
+            );
+            return;
+        };
+        merge.state.choose(index, Resolution::Custom(text));
+        merge.changed();
+        self.merge_fit(usize::from(self.width).min(1000));
+        self.notice = Some(format!("Conflict {} written.", index + 1));
     }
 
     /// Apply: send the Result, or say which conflicts are left.
@@ -948,5 +1038,98 @@ pub(crate) mod tests {
                 "{title}"
             );
         }
+    }
+
+    fn requested_edit(app: &mut App) -> (usize, String) {
+        app.take_requests()
+            .into_iter()
+            .find_map(|request| match request {
+                Request::EditConflict { index, text, .. } => Some((index, text)),
+                _ => None,
+            })
+            .expect("an EditConflict request")
+    }
+
+    #[test]
+    fn editing_an_unresolved_conflict_offers_both_sides_between_markers() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "] c");
+        pick(&mut app, "<space> m e");
+        let (index, text) = requested_edit(&mut app);
+        assert_eq!(index, 0);
+        assert_eq!(
+            text,
+            "<<<<<<< main\nleft one\n=======\nright one\n>>>>>>> feature/x\n"
+        );
+    }
+
+    #[test]
+    fn editing_a_picked_conflict_offers_its_choice() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "] c");
+        pick(&mut app, "<space> m r");
+        pick(&mut app, "<space> m e");
+        assert_eq!(requested_edit(&mut app).1, "right one\n");
+    }
+
+    #[test]
+    fn editing_on_a_shared_row_asks_for_nothing() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "<space> m e");
+        assert!(app.take_requests().is_empty());
+        assert!(
+            app.notice
+                .clone()
+                .unwrap()
+                .contains("No conflict under the cursor")
+        );
+    }
+
+    #[test]
+    fn text_saved_with_a_marker_leaves_the_conflict_unresolved_and_says_why() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "] c");
+        for saved in [
+            "<<<<<<< main\nleft one\n=======\nright one\n>>>>>>> feature/x\n",
+            "a\n=======\nb\n",
+        ] {
+            app.notice = None;
+            app.conflict_edited("a.rs", 0, saved);
+            assert!(counter(&app).starts_with("0 of 2"), "{}", counter(&app));
+            assert!(app.notice.clone().unwrap().contains("conflict markers"));
+        }
+    }
+
+    #[test]
+    fn text_saved_without_markers_resolves_the_conflict_as_the_engineers() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "] c");
+        app.conflict_edited("a.rs", 0, "my own\ntext\n");
+        assert!(counter(&app).starts_with("1 of 2"));
+        let state = &app.merge().unwrap().state;
+        assert_eq!(state.origins()[0], HunkOrigin::Human);
+        assert!(state.result_text().contains("top\nmy own\ntext\nmiddle"));
+    }
+
+    #[test]
+    fn text_saved_without_a_final_newline_keeps_the_next_line_on_its_own_line() {
+        let mut app = app_with(&["a.rs"], true);
+        open(&mut app, "a.rs", TWO);
+        pick(&mut app, "] c");
+        app.conflict_edited("a.rs", 0, "merged");
+        assert!(
+            app.merge()
+                .unwrap()
+                .state
+                .result_text()
+                .contains("top\nmerged\nmiddle")
+        );
+        let rows = &app.merge().unwrap().layout.lines.result;
+        assert!(rows.contains(&"merged".to_owned()) && rows.contains(&"middle".to_owned()));
     }
 }

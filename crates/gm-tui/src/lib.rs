@@ -272,12 +272,10 @@ fn run(opened: Opened, features: gm_schema::FeatureSet) -> io::Result<()> {
                     app.redraw();
                 }
                 Request::Graphics(text) => graphics(&text)?,
-                Request::Edit { path, line } => {
-                    // The editor takes the terminal; the companion takes it back after.
+                // The editor takes the terminal; the companion takes it back after.
+                request @ (Request::Edit { .. } | Request::EditConflict { .. }) => {
                     drop(screen);
-                    if let Err(error) = edit(&path, line, &app.openers) {
-                        app.notify(format!("The editor did not start: {error}"));
-                    }
+                    in_editor(&mut app, request);
                     screen = Screen::take()?;
                     screen.terminal.clear()?;
                     app.redraw();
@@ -318,6 +316,77 @@ fn edit(
         .args(rest)
         .status()
         .map(|_| ())
+}
+
+/// Runs the editor a request asks for.
+fn in_editor(app: &mut App, request: Request) {
+    match request {
+        Request::Edit { path, line } => {
+            if let Err(error) = edit(&path, line, &app.openers) {
+                app.notify(format!("The editor did not start: {error}"));
+            }
+        }
+        Request::EditConflict { path, index, text } => {
+            conflict_in_editor(app, &path, index, &text);
+        }
+        _ => {}
+    }
+}
+
+/// Writes conflict `index` of `path` in the editor and hands what it saved to the merge screen.
+fn conflict_in_editor(app: &mut App, path: &str, index: usize, text: &str) {
+    let name = Path::new(path).file_name().map_or_else(
+        || path.to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    match edit_conflict(&name, text) {
+        Ok(saved) => app.conflict_edited(path, index, &saved),
+        Err(error) => app.notify(format!("The editor did not start: {error}")),
+    }
+}
+
+/// Writes `text` in the editor and gives back what it saved (D277). The text goes in a
+/// temporary file named `name`, so the editor knows its language, in a folder of its own
+/// outside the repository; the folder is removed afterwards. `$VISUAL`, else `$EDITOR`, else
+/// `vi`; the openers of D272 do not apply, since a fragment must go to an editor.
+fn edit_conflict(name: &str, text: &str) -> io::Result<String> {
+    let editor = std::env::var("VISUAL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| {
+            std::env::var("EDITOR")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        });
+    edit_text_with(editor.as_deref(), name, text)
+}
+
+/// `edit_conflict` with the editor chosen by the caller.
+fn edit_text_with(editor: Option<&str>, name: &str, text: &str) -> io::Result<String> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join(name);
+    std::fs::write(&file, text)?;
+    let words = conflict_argv(editor, &file.to_string_lossy());
+    let (program, rest) = words
+        .split_first()
+        .ok_or_else(|| io::Error::other("no program"))?;
+    std::process::Command::new(program).args(rest).status()?;
+    std::fs::read_to_string(&file)
+}
+
+/// The editor and its arguments, then `file`: the editor variable may hold arguments
+/// (`code -w`), split on spaces.
+fn conflict_argv(editor: Option<&str>, file: &str) -> Vec<String> {
+    let mut words: Vec<String> = editor
+        .unwrap_or("vi")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    if words.is_empty() {
+        words.push("vi".to_owned());
+    }
+    words.push(file.to_owned());
+    words
 }
 
 /// What opens `path` at `line`: the command configured for its extension (D272), with the
@@ -367,6 +436,50 @@ fn cell_pixels() -> (u16, u16) {
                 (size.height / size.rows).max(1),
             )
         })
+}
+
+#[cfg(test)]
+mod conflict_editor_tests {
+    use super::*;
+
+    #[test]
+    fn the_editor_command_names_the_editor_and_the_file_never_an_opener() {
+        assert_eq!(
+            conflict_argv(Some("code -w"), "/tmp/x/a.csv"),
+            ["code", "-w", "/tmp/x/a.csv"]
+        );
+        assert_eq!(conflict_argv(None, "/tmp/x/a.rs"), ["vi", "/tmp/x/a.rs"]);
+        assert_eq!(
+            conflict_argv(Some("  "), "/tmp/x/a.rs"),
+            ["vi", "/tmp/x/a.rs"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_editor_round_trip_uses_a_temporary_file_outside_the_repository_and_removes_it() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let tools = tempfile::tempdir().unwrap();
+        let script = tools.path().join("editor.sh");
+        let seen = tools.path().join("seen");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"$1\" > {}\nprintf 'merged\\n' > \"$1\"\n",
+                seen.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let saved =
+            edit_text_with(Some(&script.to_string_lossy()), "lib.rs", "<<<<<<< a\n").unwrap();
+        assert_eq!(saved, "merged\n");
+        let used = std::fs::read_to_string(&seen).unwrap();
+        let used = std::path::Path::new(used.trim());
+        assert_eq!(used.file_name().unwrap(), "lib.rs");
+        assert!(!used.exists(), "the temporary folder is gone");
+        assert!(used.starts_with(std::env::temp_dir()), "{}", used.display());
+    }
 }
 
 #[cfg(test)]

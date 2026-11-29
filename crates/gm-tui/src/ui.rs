@@ -218,6 +218,14 @@ pub enum Request {
     },
     /// Write these graphics commands to the terminal: images sent, placed, deleted (D268).
     Graphics(String),
+    /// Write conflict `index` of the merge screen of `path` in the editor: `text` goes in a
+    /// temporary file named after `path`, and what the editor saves comes back through
+    /// `App::conflict_edited` (D277).
+    EditConflict {
+        path: String,
+        index: usize,
+        text: String,
+    },
 }
 
 /// What a read or a write in flight is for.
