@@ -1,4 +1,4 @@
-//! Syntax highlighting for the file viewer (N4, D92, D111): tree-sitter grammars compiled into
+//! Syntax highlighting for the file viewer (N4): tree-sitter grammars compiled into
 //! the binary, with the product's own highlight queries (`queries/<language>/`). The module is
 //! pure: text in, spans out. It reads no file and touches no repository.
 
@@ -39,7 +39,7 @@ pub enum Language {
     Css,
     Clojure,
     Lua,
-    /// The block grammar; the inline grammar reads the text of its `inline` nodes (D260).
+    /// The block grammar; the inline grammar reads the text of its `inline` nodes.
     Markdown,
 }
 
@@ -367,7 +367,7 @@ pub fn highlight_within(
     Some(spans)
 }
 
-/// The inline grammar's query (D260), compiled on first use and kept.
+/// The inline grammar's query, compiled on first use and kept.
 #[cfg(feature = "syntax-md")]
 fn compiled_inline() -> Option<&'static Compiled> {
     static CACHE: OnceLock<Option<Compiled>> = OnceLock::new();
@@ -386,7 +386,7 @@ fn compiled_inline() -> Option<&'static Compiled> {
         .as_ref()
 }
 
-/// Adds the captures of Markdown's inline text (D260): the inline grammar parses each
+/// Adds the captures of Markdown's inline text: the inline grammar parses each
 /// `inline` node of the block `tree` on its own, so the work grows with the file (one parse
 /// over all the ranges at once grew with their square). Its patterns are numbered after the
 /// block query's `after` patterns. `None` when the time ran out.
@@ -602,7 +602,7 @@ mod tests {
                 );
             }
         }
-        // Markdown's inline query compiles on a grammar of its own (D260).
+        // Markdown's inline query compiles on a grammar of its own.
         let inline = compiled_inline().expect("the Markdown inline query compiles");
         for (name, role) in inline.query.capture_names().iter().zip(&inline.roles) {
             assert!(
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(started.elapsed() < HIGHLIGHT_BUDGET);
     }
 
-    /// D260: the same measurement for Markdown, whose inline grammar is a second pass, on the
+    /// The same measurement for Markdown, whose inline grammar is a second pass, on the
     /// repository's own documentation. Run with `--release` as above.
     #[test]
     #[ignore = "a measurement for release builds"]

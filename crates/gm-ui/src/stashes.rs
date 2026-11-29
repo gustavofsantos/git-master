@@ -1,4 +1,4 @@
-//! The stash list of the Stashes page (B2, D94), with no GPUI in it: the
+//! The stash list of the Stashes page (B2), with no GPUI in it: the
 //! listing the engine answered, the read in flight, its failure and the stash
 //! the user selected. Ids follow dispatch order, so an answer older than the one
 //! shown, or than the read in flight, is superseded and dropped.

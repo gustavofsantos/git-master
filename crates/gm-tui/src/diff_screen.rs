@@ -1,6 +1,6 @@
-//! The Diff and File screens (D241, M4). Diff shows the branch against its base (D237) or
+//! The Diff and File screens (M4). Diff shows the branch against its base or
 //! one commit, read-only, as on Status. File shows a whole file of the working tree, colored,
-//! with the lines not yet committed marked (D258).
+//! with the lines not yet committed marked.
 
 use gm_schema::{FileDiff, Hunk, LineKind};
 
@@ -121,7 +121,7 @@ fn index_to_worktree(n: u32, unstaged: Option<&FileDiff>) -> Option<u32> {
     u32::try_from(i64::from(n) + offset).ok()
 }
 
-/// What line `line_index` of `hunk` is in the shared gutter (D262): in its run of removed and
+/// What line `line_index` of `hunk` is in the shared gutter: in its run of removed and
 /// added lines, the first added lines replace the removed ones (modified) and the rest are new
 /// (added); a removed line is removed; a context line is `None`.
 pub fn run_change(hunk: &Hunk, line_index: usize) -> Option<LineChange> {
@@ -248,7 +248,7 @@ fn marks(repo: &Repo, path: &str, count: usize) -> Vec<Mark> {
     marks
 }
 
-/// The File screen's sections: every line of the file, none folded away (D258 (8)). The path
+/// The File screen's sections: every line of the file, none folded away. The path
 /// is on the mode line, so there is no header.
 pub fn file(repo: &Repo, path: &str) -> Vec<Section<Item>> {
     let note = |text: &str| Section::leaf("note", Item::Note(text.to_owned()));

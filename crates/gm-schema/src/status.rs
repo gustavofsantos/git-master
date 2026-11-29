@@ -50,13 +50,13 @@ pub struct StatusEntry {
     pub unstaged: Option<Change>,
     pub untracked: bool,
     pub conflicted: bool,
-    /// Set when the path is a submodule (D175); `None` for a file.
+    /// Set when the path is a submodule; `None` for a file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submodule: Option<SubmoduleChange>,
 }
 
 /// What changed in a submodule, from the `<sub>` field of `git status`
-/// porcelain v2 (D175). Each flag is one letter of `S<c><m><u>`.
+/// porcelain v2. Each flag is one letter of `S<c><m><u>`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SubmoduleChange {
     /// The submodule's HEAD is not the commit the repository records: it may be
@@ -77,7 +77,7 @@ pub struct LineCounts {
     pub deleted: u32,
 }
 
-/// `git diff --numstat` of both sides of the working tree (D236 (8)). A binary file and an
+/// `git diff --numstat` of both sides of the working tree. A binary file and an
 /// untracked file have no entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangeStats {
@@ -95,7 +95,7 @@ pub struct RepoStatus {
     pub entries: Vec<StatusEntry>,
 }
 
-/// Why `RemoveWorktree` refuses a worktree (D31). The engine derives them from
+/// Why `RemoveWorktree` refuses a worktree. The engine derives them from
 /// the facts of one inspection; the order here is the order they are listed in.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -189,7 +189,7 @@ impl Blocker {
 }
 
 impl WorktreeInspection {
-    /// Whether the removal may go ahead (D31). A hard blocker always refuses.
+    /// Whether the removal may go ahead. A hard blocker always refuses.
     /// A soft one (locked, dirty, unpushed) refuses unless `force` is set, which
     /// is the user's confirmation. The message says why.
     pub fn check_removal(&self, force: bool) -> Result<(), String> {

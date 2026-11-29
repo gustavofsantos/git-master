@@ -78,7 +78,7 @@ pub struct Palette {
     /// accents of design/visual-identity.md that are not state colours (not red, yellow, green).
     pub graph_lanes: [u32; GRAPH_SLOTS],
     /// The colours of source code in the file viewer, one per `SyntaxRole` in the order of that
-    /// enum (N4, D111). Text with no role keeps `text`. Each keeps 4.5:1 on every background
+    /// enum (N4). Text with no role keeps `text`. Each keeps 4.5:1 on every background
     /// the viewer draws code on.
     pub syntax: [u32; SYNTAX_ROLES],
 }

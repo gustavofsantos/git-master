@@ -1,4 +1,4 @@
-//! The scroll bar at the right edge of a screen (D265): where its thumb sits for a scroll
+//! The scroll bar at the right edge of a screen: where its thumb sits for a scroll
 //! position, and which scroll position a thumb dragged to a row gives. Pure, in rows of the
 //! screen's list (a wrapped line of code is one row), so it needs no height of every row.
 

@@ -1,4 +1,4 @@
-//! The remove-worktree dialog (slice 1c, W5; D31). The engine inspects the
+//! The remove-worktree dialog (slice 1c, W5). The engine inspects the
 //! worktree when the dialog opens and checks the removal again when it is sent;
 //! this module only shows what the inspection says and sends what the user
 //! confirms. The rules are pure and tested here: which blockers the dialog

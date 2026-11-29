@@ -1,5 +1,5 @@
 //! Pure model behind the diff pane: the flat rows of its list, the cursor moves
-//! over them, and the line selection that stage and unstage act on (D24).
+//! over them, and the line selection that stage and unstage act on.
 //! Nothing here touches GPUI, so every rule is unit-tested on its own.
 
 use std::collections::BTreeSet;
@@ -46,7 +46,7 @@ pub struct Controls {
     pub line_selection: bool,
     /// The chunk buttons in each hunk header, and the keys that act on a hunk.
     pub chunk_actions: bool,
-    /// The "Unified | Split" switch in the file header (D39).
+    /// The "Unified | Split" switch in the file header.
     pub layout_selector: bool,
 }
 
@@ -173,7 +173,7 @@ pub fn build_rows(diffs: Diffs<'_>, side: Side) -> Vec<Row> {
     rows
 }
 
-/// How a diff is laid out (D39). Unified lists each hunk's lines one after the
+/// How a diff is laid out. Unified lists each hunk's lines one after the
 /// other; Split puts the old and the new side of each row next to each other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
@@ -216,7 +216,7 @@ pub struct SplitRows {
 }
 
 /// The split rows of one side, built from the same hunks as `build_rows`. The
-/// pairing is `pair_hunk`'s (D24 uses the same pairs for its warning).
+/// pairing is `pair_hunk`'s (the half-staged pair warning uses the same pairs).
 pub fn split_rows(diffs: Diffs<'_>, side: Side) -> SplitRows {
     let mut out = SplitRows::default();
     for (hunk_index, hunk) in diffs.hunks(side).iter().enumerate() {
@@ -460,7 +460,7 @@ pub fn step_from_top(starts: &[usize], top: usize, forward: bool) -> Option<usiz
 }
 
 /// The new-side line of each unified row, `None` where the row has none: a hunk
-/// header, a removed line or a row of the stack itself (D232).
+/// header, a removed line or a row of the stack itself.
 #[must_use]
 pub fn unified_new_lines(rows: &[Row], diffs: Diffs<'_>) -> Vec<Option<u32>> {
     rows.iter()
@@ -476,7 +476,7 @@ pub fn unified_new_lines(rows: &[Row], diffs: Diffs<'_>) -> Vec<Option<u32>> {
 }
 
 /// The new-side line of each split row, `None` where the row has no new cell: a
-/// header, a banner or a pair with only a removed line (D232).
+/// header, a banner or a pair with only a removed line.
 #[must_use]
 pub fn split_new_lines(rows: &[SplitRow], diffs: Diffs<'_>) -> Vec<Option<u32>> {
     rows.iter()
@@ -494,7 +494,7 @@ fn new_no_of(key: LineKey, diffs: Diffs<'_>) -> Option<u32> {
     diffs.hunk(side, hunk_index)?.lines.get(line_index)?.new_no
 }
 
-/// The file Open File acts on and the line it opens (D232).
+/// The file Open File acts on and the line it opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpenTarget {
     pub file: usize,
@@ -528,7 +528,7 @@ fn line_near(new_lines: &[Option<u32>], span: Range<usize>, from: usize) -> Opti
     after.or(before)
 }
 
-/// The file that owns the top row and the line Open File opens for it (D232).
+/// The file that owns the top row and the line Open File opens for it.
 /// `new_lines` holds each row's new-side line, in the active layout. The line is
 /// the top row's, or the next one in the same file, else the nearest before it.
 #[must_use]
@@ -542,7 +542,7 @@ pub fn open_target(starts: &[usize], new_lines: &[Option<u32>], top: usize) -> O
     }
 }
 
-/// The line the Open File button of `file` opens (D232): the top row's line when
+/// The line the Open File button of `file` opens: the top row's line when
 /// the top row is in that file, else the file's first new-side line.
 #[must_use]
 pub fn file_open_line(
@@ -560,7 +560,7 @@ pub fn file_open_line(
     line_near(new_lines, span, from)
 }
 
-/// Why Open File refuses a file, with the reason it shows (D232). A deleted file
+/// Why Open File refuses a file, with the reason it shows. A deleted file
 /// is not on disk, and a binary file has no lines.
 #[must_use]
 pub fn open_file_refusal(deleted: bool, binary: bool) -> Option<&'static str> {
@@ -1738,7 +1738,7 @@ mod real_git {
     }
 
     /// Stages the lines `keys` select, the way the pane's Stage Selected Lines
-    /// does (D24). Returns the index blob after it.
+    /// does. Returns the index blob after it.
     fn stage_keys(dir: &Path, keys: &[LineKey]) -> Vec<u8> {
         let diff = SubprocessGit::default()
             .diff(dir, "f.txt", DiffSide::Unstaged)

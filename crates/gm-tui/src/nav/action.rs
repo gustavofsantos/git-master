@@ -1,4 +1,4 @@
-//! The action registry (D241 (3), D242 (7)): every action the companion can run, by a
+//! The action registry: every action the companion can run, by a
 //! stable name, with what the menu, the keys screen and a future palette show of it, and
 //! where it applies. An action never depends on the key or click that names it: it finds
 //! its target in the context.
@@ -49,7 +49,7 @@ impl Registry {
     }
 
     /// The actions whose title or description holds every word of `query`, ignoring case,
-    /// in registry order: what a palette lists (D242 (7)); used by tests until a palette is.
+    /// in registry order: what a palette lists; used by tests until a palette is.
     #[cfg(test)]
     pub fn search(&self, query: &str) -> Vec<&Spec> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();

@@ -1,4 +1,4 @@
-//! Keys and key sequences in one notation, for the code and for a person's key map (D241):
+//! Keys and key sequences in one notation, for the code and for a person's key map:
 //! `j`, `G`, `<space>`, `<tab>`, `<cr>`, `<esc>`, `<c-s>`, `<s-down>`, `<pagedown>`, and
 //! sequences separated by spaces, such as `<space> s` or `g g`. The notation is vim's.
 

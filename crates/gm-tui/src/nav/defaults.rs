@@ -1,4 +1,4 @@
-//! The default key maps and the actions they name (D241 (5), D242 (2)): the universal keys,
+//! The default key maps and the actions they name: the universal keys,
 //! vim's for muscle memory, the leader `Space` and its menu, and what is borrowed from
 //! less and the Unix terminal. A person's map, later, replaces bindings by action name.
 

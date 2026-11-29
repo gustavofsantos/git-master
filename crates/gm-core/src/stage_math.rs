@@ -1,4 +1,4 @@
-//! Pure line-selection math behind stage and unstage (D24).
+//! Pure line-selection math behind stage and unstage.
 //!
 //! Content is split into lines on `\n` only, so a `\r` stays part of its line
 //! and CRLF survives. Only the last line of a file may lack its terminator; a

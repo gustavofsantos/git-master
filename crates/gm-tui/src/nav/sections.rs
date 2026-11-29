@@ -1,4 +1,4 @@
-//! The section tree every screen is made of (D241 (1)): foldable sections under one cursor,
+//! The section tree every screen is made of: foldable sections under one cursor,
 //! with a selection of rows. A section's id is stable across refreshes, so folds and the
 //! cursor stay where they were when the content is read again. What a section is about
 //! (a file, a hunk, a line, a thread) is the screen's own payload, `T`.

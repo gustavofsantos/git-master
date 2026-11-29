@@ -118,7 +118,7 @@ pub fn parse_unified(path: &str, raw: &[u8]) -> Result<FileDiff, GitError> {
     Ok(diff)
 }
 
-/// The id of a hunk (D21): FNV-1a over the path and the hunk's lines. Line
+/// The id of a hunk: FNV-1a over the path and the hunk's lines. Line
 /// numbers and the header text are left out, so an edit above the hunk keeps
 /// its id. The hash is written out by hand because `DefaultHasher` is not
 /// stable across releases.

@@ -1,4 +1,4 @@
-//! Text search with `git grep` (design/code-navigation.md, N3, D44). The pieces here are pure,
+//! Text search with `git grep`. The pieces here are pure,
 //! so they are tested without a repository: the checked request and the
 //! arguments it makes, the parsing of Git's records, the limits, the order of
 //! the answer and the shape of a result line. The adapter starts Git and feeds
@@ -84,7 +84,7 @@ impl GrepRequest {
     }
 }
 
-/// The searches a request becomes when the project has submodules (D175): the
+/// The searches a request becomes when the project has submodules: the
 /// repository's own search, and one search per submodule that is searched.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Split {

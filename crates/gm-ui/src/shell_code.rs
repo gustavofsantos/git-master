@@ -1,4 +1,4 @@
-//! The Code page (design/code-navigation.md, N2): the folder tree on the left and a read-only
+//! The Code page: the folder tree on the left and a read-only
 //! viewer of one file on the right. The tree and the viewer's state come from
 //! `code_page.rs`; the engine lists a folder from the file list it holds in
 //! memory and reads the file from disk. Every request goes out with an
@@ -41,7 +41,7 @@ pub(crate) struct CodeView {
     /// folders above it may still be listing.
     pub(crate) reveal_scroll: bool,
     /// The lines picked to comment on, 0-based, as (where the press began, where
-    /// it is now) (D141).
+    /// it is now).
     pub(crate) picked: Option<(usize, usize)>,
     /// A press on a line number is held: moving over lines extends `picked`.
     pub(crate) picking: bool,

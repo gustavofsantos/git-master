@@ -1,4 +1,4 @@
-//! The file picker (`Space o`, D258): a query typed over the screen, the files of the
+//! The file picker (`Space o`): a query typed over the screen, the files of the
 //! worktree it matches as the engine ranks them (`SearchFiles`, N1), and the one to open on
 //! the File screen. Pure: the overlay, the keys and the drawing live in `ui.rs` and
 //! `draw.rs`.

@@ -490,7 +490,7 @@ mod with_a_script_for_git {
     }
 }
 
-/// The S-A benchmark through the adapter the app uses (design/code-navigation.md, N3).
+/// The text search benchmark through the adapter the app uses.
 ///
 /// `GM_BENCH_REPO=<repo with a worktree> cargo test -p gm-core --test grep_real_git
 /// -- --ignored --nocapture grep_timings`. The repository comes from the `gen.sh <files> <dir> checkout`

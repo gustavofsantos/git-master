@@ -1,4 +1,4 @@
-//! The Reflog page's model (B3, D95), with no GPUI in it: the entries of HEAD
+//! The Reflog page's model (B3), with no GPUI in it: the entries of HEAD
 //! the engine read, a page at a time, the read in flight and its failure, the
 //! entry the user selected, and the detached checkout in flight. Ids follow
 //! dispatch order: an answer to a request that is no longer the one in flight

@@ -584,7 +584,7 @@ fn pick_state(
 }
 
 /// The paths a file action can pick: the Working Copy's rows, or, for Remove from Workspace, the
-/// workspace's members, which a clean member is too, though no row lists it (D256).
+/// workspace's members, which a clean member is too, though no row lists it.
 fn file_targets(action: Action, ctx: &ActionContext<'_>) -> Vec<String> {
     if action == Action::RemoveWorkspaceMember {
         ctx.members.to_vec()
@@ -622,7 +622,7 @@ fn listed_worktrees(ctx: &ActionContext<'_>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// An action that picks one of the listed workspaces (D183).
+/// An action that picks one of the listed workspaces.
 fn workspace_pick(action: Action, ctx: &ActionContext<'_>) -> (Choice, Result<(), Reason>) {
     let targets: Vec<Args> = listed_workspaces(ctx)
         .into_iter()
@@ -634,7 +634,7 @@ fn workspace_pick(action: Action, ctx: &ActionContext<'_>) -> (Choice, Result<()
     )
 }
 
-/// The workspaces the palette can pick, by name, as the sidebar lists them (D183).
+/// The workspaces the palette can pick, by name, as the sidebar lists them.
 fn listed_workspaces(ctx: &ActionContext<'_>) -> Vec<(String, String)> {
     let mut rows: Vec<&WorkspaceRow> = ctx.workspaces.iter().collect();
     rows.sort_by(|a, b| a.name.cmp(&b.name));

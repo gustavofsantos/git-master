@@ -1,4 +1,4 @@
-//! The command list (`Space Space`, D270): the commands that apply where you are, a key column and a
+//! The command list (`Space Space`): the commands that apply where you are, a key column and a
 //! short description, filtered by the words typed. A row of a group in `SUBLISTS` opens a list
 //! of its own, stacked on the one before. Pure: the overlay, the keys and the drawing live in
 //! `ui.rs` and `draw.rs`.
@@ -8,7 +8,7 @@ use gm_schema::{MemberUpdate, UpdateResult};
 use crate::nav::action::Spec;
 
 /// The registry groups whose actions are listed in a list of their own, with the description of
-/// the row that opens it (D270 (5)).
+/// the row that opens it.
 pub const SUBLISTS: &[(&str, &str)] = &[("Diff", "Diffs and long lines")];
 
 /// What a row runs.
@@ -40,7 +40,7 @@ pub struct CommandList {
 }
 
 /// Whether an action belongs in the list: the moves, the folds, the text box's own keys and
-/// going back only make sense as keys (D270 (3)).
+/// going back only make sense as keys.
 fn listed(spec: &Spec) -> bool {
     !matches!(spec.group, "Move" | "Fold" | "Write")
         && !matches!(
@@ -114,7 +114,7 @@ impl CommandList {
     }
 
     /// The indices of the rows the typed text keeps: those whose description holds every word,
-    /// ignoring case, in their order (D270 (4)).
+    /// ignoring case, in their order.
     pub fn shown(&self) -> Vec<usize> {
         let words: Vec<String> = self
             .query
@@ -162,7 +162,7 @@ impl CommandList {
     }
 }
 
-/// The hint line after Update Workspace (D269 (4)): how many members moved, were up to date,
+/// The hint line after Update Workspace: how many members moved, were up to date,
 /// skipped or failed, then each member that did not move and why.
 pub fn update_summary(members: &[MemberUpdate]) -> String {
     let count = |result| members.iter().filter(|m| m.result == result).count();

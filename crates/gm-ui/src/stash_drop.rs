@@ -1,4 +1,4 @@
-//! The drop dialog of a stash (B2, D94). Dropping a stash removes its changes
+//! The drop dialog of a stash (B2). Dropping a stash removes its changes
 //! from the stash list for good, so the dialog asks first and says what is lost.
 //! The rules that say what the dialog shows are pure and tested here; the window
 //! side is the `impl StatusView` at the bottom. A refusal (the list moved on) is

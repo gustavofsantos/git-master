@@ -1,4 +1,4 @@
-//! The row layout behind the terminal companion's merge screen (D277): the two
+//! The row layout behind the terminal companion's merge screen: the two
 //! sides of a conflicted file over its Result, kept on the same rows. Every
 //! region of the file takes the same number of rows in all three panes, so one
 //! scroll offset moves them together. A pane that has less to show in a region

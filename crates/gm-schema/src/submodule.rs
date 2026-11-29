@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// How many commits one `LoadSubmodule` answers (D175). When the submodule
+/// How many commits one `LoadSubmodule` answers. When the submodule
 /// gained more, the answer says `more`.
 pub const SUBMODULE_COMMIT_LIMIT: usize = 200;
 
@@ -16,7 +16,7 @@ pub struct SubmoduleCommit {
     pub author_time: i64,
 }
 
-/// The state of one submodule as its row shows it (D175), read without
+/// The state of one submodule as its row shows it, read without
 /// changing anything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SubmoduleDetail {

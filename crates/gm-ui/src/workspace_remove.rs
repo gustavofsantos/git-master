@@ -1,5 +1,5 @@
-//! The Remove Workspace dialog (D183 (4); D31's dialog pattern), which also removes one member of
-//! a workspace (D256 (5)). The engine inspects the workspace
+//! The Remove Workspace dialog (the remove-worktree dialog's pattern), which also removes one member of
+//! a workspace. The engine inspects the workspace
 //! when the dialog opens and checks the removal again when it is sent; this module only shows what
 //! the inspection says and sends what the user confirms. The rules are pure and tested here: which
 //! blockers the dialog lists, when Remove is enabled, what the checkbox names and what an outcome
@@ -219,10 +219,10 @@ impl WorkspaceRemoval {
 /// carries the keys, and the error it shows.
 pub(crate) struct RemoveWorkspaceDialog {
     pub(crate) path: String,
-    /// The member to remove, its folder name; `None` removes the whole workspace (D256 (5)).
+    /// The member to remove, its folder name; `None` removes the whole workspace.
     pub(crate) member: Option<String>,
     /// The window shows this workspace: the removal runs with `closing` and closes the window
-    /// (D186 (3)).
+    ///.
     pub(crate) closing: bool,
     pub(crate) confirmed: bool,
     pub(crate) focus: FocusHandle,
@@ -262,7 +262,7 @@ impl StatusView {
     }
 
     /// Opens the dialog for the member `member` of the workspace this window shows, and asks the
-    /// engine what removing it would lose (D256 (5)).
+    /// engine what removing it would lose.
     pub(crate) fn open_remove_member_dialog(
         &mut self,
         member: &str,
@@ -345,7 +345,7 @@ impl StatusView {
             cx.notify();
             return;
         }
-        // The checkbox is the force (D31): it is ticked only when blockers were listed.
+        // The checkbox is the force: it is ticked only when blockers were listed.
         let kind = match member {
             Some(member) => CommandKind::RemoveWorkspaceMember {
                 workspace: path,
@@ -377,7 +377,7 @@ impl StatusView {
             .and_then(|dialog| dialog.member.clone());
         match (outcome, member) {
             // A member's removal keeps the window on its workspace; the engine read its status
-            // again (D256 (5)).
+            // again.
             (Ok(_), Some(member)) => {
                 self.workspace_removal_dialog = None;
                 self.model.members.forget();
@@ -387,8 +387,8 @@ impl StatusView {
             }
             (Ok(path), None) => {
                 // The window's own repository went with its folder: the window goes back to the root
-                // it showed before, when that folder is still there (D234 (4)), and otherwise closes;
-                // the last window quits the app (D186 (3)). Another workspace keeps the window open.
+                // it showed before, when that folder is still there, and otherwise closes;
+                // the last window quits the app. Another workspace keeps the window open.
                 let here = self.model.status().map(|status| status.root.clone());
                 if workspace_list::after_removal(&path, here.as_deref())
                     == AfterRemoval::CloseWindow

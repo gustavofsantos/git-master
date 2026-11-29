@@ -1,5 +1,5 @@
-//! The New Workspace dialog (D183 (3); docs/guide/workspaces.md, "Create a workspace"), which also
-//! adds repositories to a workspace that exists (D256 (4); "Add a repository"). The rules
+//! The New Workspace dialog (docs/guide/workspaces.md, "Create a workspace"), which also
+//! adds repositories to a workspace that exists ("Add a repository"). The rules
 //! are pure and tested here: the form and what it asks the engine, which row an answer belongs to,
 //! the branch suggestions and when Create is enabled. The window side is the `impl StatusView` at
 //! the bottom: the layer, the fields, and the plan the engine answers after each edit.
@@ -127,7 +127,7 @@ pub(crate) fn repo_choices(window_root: Option<&str>, recents: &[PathBuf]) -> Ve
 }
 
 /// The repositories the add dialog offers for the workspace at `target`: the recent ones, without
-/// the workspace itself, which cannot be its own member (D256 (4)).
+/// the workspace itself, which cannot be its own member.
 #[must_use]
 pub(crate) fn add_choices(target: &str, recents: &[PathBuf]) -> Vec<String> {
     repo_choices(None, recents)
@@ -213,7 +213,7 @@ pub(crate) fn outcomes(
 
 /// The plan of the form on screen: the edit it answers, the plan in flight and the answer. Only
 /// the newest edit's plan is sent, and only the plan in flight is applied, so an answer to an
-/// older form never shows (D183 (3)).
+/// older form never shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Planning {
     /// Counts the edits of the form.
@@ -409,7 +409,7 @@ pub(crate) struct WorkspaceDialog {
     /// then the first entry is the one Enter takes.
     pub(crate) pick: Option<usize>,
     pub(crate) error: Option<String>,
-    /// The workspace the rows are added to; `None` creates a new workspace (D256 (4)).
+    /// The workspace the rows are added to; `None` creates a new workspace.
     pub(crate) target: Option<String>,
     /// The **Clone from URL…** form, while it is open.
     pub(crate) clone: Option<CloneForm>,
@@ -474,7 +474,7 @@ impl StatusView {
         self.open_member_dialog(None, window, cx);
     }
 
-    /// Opens the dialog that adds repositories to the workspace at `path` (D256 (4)). Its rows start
+    /// Opens the dialog that adds repositories to the workspace at `path`. Its rows start
     /// empty: the window's repository is the workspace itself, or a member of it.
     pub(crate) fn open_add_members_dialog(
         &mut self,
@@ -953,7 +953,7 @@ impl StatusView {
             .and_then(|dialog| dialog.target.clone());
         match outcome {
             // The repositories joined a workspace that exists: the window stays where it is, and the
-            // engine read its status again (D256 (4)).
+            // engine read its status again.
             Ok(path) if adding.is_some() => {
                 self.workspace_dialog = None;
                 self.model.members.forget();

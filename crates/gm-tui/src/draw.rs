@@ -1,7 +1,7 @@
-//! Draws the companion (D241): the top screen's rows, the mode line with the trail, the hint
+//! Draws the companion: the top screen's rows, the mode line with the trail, the hint
 //! line, and the overlays (the which-key menu, the text box, the question, the search line,
-//! the keys). Colors are the terminal's own (D236 (4)), icons are Nerd Font (D238); with
-//! `NO_COLOR` set, nothing is colored (D242 (4)). Every clickable thing is recorded in
+//! the keys). Colors are the terminal's own, icons are Nerd Font; with
+//! `NO_COLOR` set, nothing is colored. Every clickable thing is recorded in
 //! `App::hits` with what a click does.
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -32,10 +32,10 @@ use crate::ui::{App, Click, Hit, MIN_HEIGHT, MIN_WIDTH, Overlay};
 pub(crate) const DIM: Style = Style::new().fg(Color::DarkGray);
 pub(crate) const BOLD: Style = Style::new().add_modifier(Modifier::BOLD);
 pub(crate) const ON: Style = Style::new().add_modifier(Modifier::REVERSED);
-/// The scroll bar's thumb (D265).
+/// The scroll bar's thumb.
 const THUMB: Style = Style::new().fg(Color::Gray);
 const SCROLL_THUMB: &str = "█";
-/// The File screen's change signs (D258 (11)), (not staged, staged): a bar for an added or
+/// The File screen's change signs, (not staged, staged): a bar for an added or
 /// modified line, and an edge for lines removed after or before it. The staged glyph is
 /// open, so the background shows through it.
 const SIGN_BAR: (&str, &str) = ("▎", "░");
@@ -124,7 +124,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         return;
     }
     app.fit_layout(size.width);
-    // The banner, while there is one, takes the row above the mode line (D267).
+    // The banner, while there is one, takes the row above the mode line.
     let banner = u16::from(app.banner.is_some());
     let body = Rect {
         height: size.height - 2 - banner,
@@ -179,12 +179,12 @@ pub(crate) struct Placement {
     pub scroll: usize,
     /// The furthest start: the last rows fill the screen from it.
     pub max: usize,
-    /// The row the cursor is carried to, when the mouse moved the view off it (D265).
+    /// The row the cursor is carried to, when the mouse moved the view off it.
     pub carry: Option<usize>,
 }
 
 /// How many terminal lines `row` takes, `width` columns wide: a line of code, of a file or a
-/// diff, may wrap over several (D258 (10), D261); every other row is one.
+/// diff, may wrap over several; every other row is one.
 fn row_height(app: &App, row: &Row<'_, Item>, width: usize) -> usize {
     let wrap = app.wraps();
     match &row.section.item {
@@ -201,7 +201,7 @@ fn row_height(app: &App, row: &Row<'_, Item>, width: usize) -> usize {
 
 /// Places the top screen's rows in `height` lines of `width` columns. After a cursor move the
 /// view follows the cursor, showing its row whole; after the mouse moved the view, the view
-/// stays and the cursor is carried onto the nearest row shown whole (D265).
+/// stays and the cursor is carried onto the nearest row shown whole.
 pub(crate) fn place_rows(app: &App, height: usize, width: usize) -> Placement {
     let rows = app.view().tree.rows();
     let cursor = app.view().tree.cursor_index().unwrap_or(0);
@@ -251,7 +251,7 @@ pub(crate) fn place_rows(app: &App, height: usize, width: usize) -> Placement {
 }
 
 /// The lines of row `row`, `width` columns wide after the selection mark: a line of the File
-/// screen, an image, which it adds to `shown` (D268), a line of code, or any other row.
+/// screen, an image, which it adds to `shown`, a line of code, or any other row.
 fn row_lines(
     app: &App,
     row: &Row<'_, Item>,
@@ -283,7 +283,7 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
         crate::merge_screen::draw(frame, app, body);
         return;
     }
-    // The last column is the scroll bar's (D265).
+    // The last column is the scroll bar's.
     let track = Rect {
         x: body.x + body.width.saturating_sub(1),
         width: 1,
@@ -306,9 +306,9 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
     let rows_len = rows.len();
     let mut lines: Vec<Line> = Vec::with_capacity(height);
     let mut hits = Vec::new();
-    // The tinted spans of each row (D250), when the terminal gave tints.
+    // The tinted spans of each row, when the terminal gave tints.
     let mut backgrounds: Vec<(Rect, palette::Rgb)> = Vec::new();
-    // The images drawn, to send or place once the rows are laid out (D268).
+    // The images drawn, to send or place once the rows are laid out.
     let mut shown: Vec<image_rows::Placed> = Vec::new();
     for (index, row) in rows.iter().enumerate().skip(scroll) {
         if lines.len() >= height {
@@ -374,7 +374,7 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
     draw_bar(frame, app, track, bar);
 }
 
-/// The scroll bar (D265), when there is something to scroll: the thumb, as long as the share
+/// The scroll bar, when there is something to scroll: the thumb, as long as the share
 /// of the rows on screen, on an empty track. It takes clicks over the rows.
 pub(crate) fn draw_bar(frame: &mut Frame, app: &mut App, track: Rect, bar: Bar) {
     app.bar = None;
@@ -425,7 +425,7 @@ fn code_rows(
     }
 }
 
-/// The terminal color of a lane (D87): the main line is quiet, the other lanes take accents
+/// The terminal color of a lane: the main line is quiet, the other lanes take accents
 /// that are no state color (no red, yellow or green).
 fn lane_style(tint: Tint) -> Style {
     const SLOTS: [Color; GRAPH_SLOTS] = [
@@ -484,7 +484,7 @@ fn ref_chips(refs: &[RefLabel]) -> String {
 }
 
 /// The lines of a commit of the History screen: its own row, then the connector rows where
-/// lanes split below it or join above the next commit (D278). The subject is cut first when
+/// lanes split below it or join above the next commit. The subject is cut first when
 /// the line is narrow, then the refs, then the age; the graph and the hash never are.
 fn history_commit_lines(app: &App, index: usize, width: usize) -> Vec<Line<'static>> {
     let Some(list) = app.repo.history.as_ref() else {
@@ -551,7 +551,7 @@ fn history_commit_lines(app: &App, index: usize, width: usize) -> Vec<Line<'stat
     lines
 }
 
-/// What a tinted row shows: an added, a modified or a removed line (D250, D263).
+/// What a tinted row shows: an added, a modified or a removed line.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tone {
     Added,
@@ -559,7 +559,7 @@ enum Tone {
     Removed,
 }
 
-/// The tone of row `index` of a file's diff: by its run, as its gutter sign (D262).
+/// The tone of row `index` of a file's diff: by its run, as its gutter sign.
 fn line_tone(app: &App, group: Group, path: &str, index: usize) -> Option<Tone> {
     let file = app.repo.files.get(&(group, path.to_owned()))?;
     let DiffRow::Line {
@@ -581,7 +581,7 @@ fn line_tone(app: &App, group: Group, path: &str, index: usize) -> Option<Tone> 
 }
 
 /// Whether a row is a changed line, with its tone and the columns of a gutter tinted
-/// stronger (0 for one tone over the whole row: a diff line's gutter and code, D263).
+/// stronger (0 for one tone over the whole row: a diff line's gutter and code).
 fn row_change(app: &App, row: &Row<'_, Item>) -> Option<(Tone, u16)> {
     match &row.section.item {
         Item::Line {
@@ -593,7 +593,7 @@ fn row_change(app: &App, row: &Row<'_, Item>) -> Option<(Tone, u16)> {
     }
 }
 
-/// A row's background and its gutter's (D250): the line's change, then the cursor on it, or
+/// A row's background and its gutter's: the line's change, then the cursor on it, or
 /// the selection.
 type RowTint = (Option<palette::Rgb>, Option<(u16, palette::Rgb)>);
 
@@ -615,7 +615,7 @@ fn row_tint(tints: &Tints, change: Option<(Tone, u16)>, on: bool, selected: bool
 }
 
 /// The tinted spans of a row in `area`: the whole row, or in Split each side on its own
-/// (D252 (5)).
+///.
 pub(crate) fn row_backgrounds(
     tints: &Tints,
     app: &App,
@@ -657,7 +657,7 @@ pub(crate) fn row_backgrounds(
         return spans(area, row_tint(tints, row_change(app, row), on, selected));
     };
     let (left, right) = pair_sides(area.width);
-    // Each side takes its line's tone over its gutter and its code (D263).
+    // Each side takes its line's tone over its gutter and its code.
     let side = |index: Option<usize>, x: u16, width: u16| {
         let change = index
             .and_then(|i| line_tone(app, *group, path, i))
@@ -728,7 +728,7 @@ fn diff_lines(
     )
 }
 
-/// One line of a diff in the shared gutter (D262), as rows of spans: its change, its number
+/// One line of a diff in the shared gutter, as rows of spans: its change, its number
 /// (the old one on Split's old side) and its code. `pad` fills each row to
 /// `width`, for a Split side. `None` when the row is not a line of the file's diff.
 fn diff_cell(
@@ -757,7 +757,7 @@ fn diff_cell(
             staged: group == Group::Staged,
         });
     let number = if old_side { line.old_no } else { line.new_no };
-    // Without tints a removed line is red, so it reads as removed (D251 (3)).
+    // Without tints a removed line is red, so it reads as removed.
     let whole =
         (line.kind == LineKind::Removed && palette::tints().is_none()).then(|| color(Color::Red));
     let gutter = Gutter { on };
@@ -776,7 +776,7 @@ fn pair_sides(width: u16) -> (u16, u16) {
 }
 
 /// A row of a file's diff in Split: the old line on the left, the new on the right, each
-/// with its number, sign and colors (D252).
+/// with its number, sign and colors.
 /// With `wrap`, each side wraps within its half and the row is as tall as its taller side.
 fn pair_lines(
     app: &App,
@@ -886,7 +886,7 @@ struct Fit {
     pad: bool,
 }
 
-/// What the File screen's gutter shows beside a line's number (D258 (7)).
+/// What the File screen's gutter shows beside a line's number.
 #[derive(Clone, Copy)]
 struct Gutter {
     /// The cursor is on the line: its number stands out, as in an editor.
@@ -912,7 +912,7 @@ fn file_line_height(app: &App, index: usize, width: usize) -> usize {
     wrap_rows(&chars, room).len()
 }
 
-/// A line of the File screen (D258 (9)): the change bar, its number and its colored code;
+/// A line of the File screen: the change bar, its number and its colored code;
 /// cut at `width`, or wrapped over several lines with the bars carried on.
 fn file_line_rows(
     app: &App,
@@ -946,7 +946,7 @@ fn file_line_rows(
     .collect()
 }
 
-/// A line of code in the gutter the File screen and the diffs share (D262): the change sign,
+/// A line of code in the gutter the File screen and the diffs share: the change sign,
 /// the number (bold under the cursor) and a space, then the code, cut at `width` or wrapped with the signs carried down. `whole`
 /// paints all the code in one style; `pad` fills each row to `width`.
 fn gutter_rows(
@@ -990,7 +990,7 @@ fn gutter_rows(
         .collect()
 }
 
-/// The change column of one row of a File line (D258 (11)): the color says what changed (green
+/// The change column of one row of a File line: the color says what changed (green
 /// added, blue modified, red removed) and the glyph whether it is staged: solid while it is
 /// not, open once it is, so the background shows through. A bar runs down every row of a
 /// wrapped line; a removal sits on the edge it happened at.
@@ -1012,7 +1012,7 @@ fn change_sign(mark: Mark, first: bool, last: bool) -> Span<'static> {
 
 /// The rows a line of `chars` wraps to in `room` columns, as `(start, end)` ranges of
 /// `chars`. A row ends at the end of a word and the spaces after it are not drawn, so words
-/// stay whole (D264); a word longer than `room` fills the row and is cut. A row is never
+/// stay whole; a word longer than `room` fills the row and is cut. A row is never
 /// wider than `room`, and there is always one row, empty for an empty line.
 pub(crate) fn wrap_rows(chars: &[char], room: usize) -> Vec<(usize, usize)> {
     let room = room.max(1);
@@ -1143,7 +1143,7 @@ fn blame_row(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
 }
 
 /// A line of the branch's description: under the head's text, past the labels' column, in
-/// italic (D266).
+/// italic.
 fn description_line(text: &str) -> Line<'static> {
     Line::from(vec![
         Span::raw(" ".repeat(8)),
@@ -1324,7 +1324,7 @@ fn draw_mode_line(frame: &mut Frame, app: &mut App, area: Rect) {
     strip.render(frame, &mut app.hits);
 }
 
-/// The banner (D267): its label and text on a soft background, cut to fit, and a close button
+/// The banner: its label and text on a soft background, cut to fit, and a close button
 /// at the right edge.
 fn draw_banner(frame: &mut Frame, app: &mut App, area: Rect) {
     let Some(banner) = app.banner.clone() else {
@@ -1461,7 +1461,7 @@ fn draw_menu(frame: &mut Frame, app: &mut App, body: Rect) {
 }
 
 /// Every key of the screen, by group, with what it does.
-/// Keys of a prompt, dimmed until its guard accepts them (D242 (5)).
+/// Keys of a prompt, dimmed until its guard accepts them.
 fn guarded(open: bool) -> Style {
     if open {
         color(Color::Yellow).add_modifier(Modifier::BOLD)
@@ -1572,7 +1572,7 @@ fn draw_question(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
 /// The most files the picker lists at once.
 const PICKER_ROWS: usize = 12;
 
-/// The file picker (D258): the query with how many files it matched, the files best first with
+/// The file picker: the query with how many files it matched, the files best first with
 /// the matched letters bold, the one under the cursor reversed, and its keys.
 fn draw_files(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     let Some(Overlay::Files { picker, guard }) = app.overlays.last() else {
@@ -1647,7 +1647,7 @@ fn draw_files(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-/// The command list on top (D270): its search field with how many rows it keeps, then a row per
+/// The command list on top: its search field with how many rows it keeps, then a row per
 /// command, its key in the first column and its description in the rest, the one under the cursor
 /// reversed. The title names every list of the stack, first to top.
 fn draw_commands(frame: &mut Frame, app: &mut App, body: Rect) {
@@ -2025,7 +2025,7 @@ pub(crate) mod tests {
         );
     }
 
-    // ---- The History screen (D278) ----
+    // ---- The History screen ----
 
     fn hc(oid: &str, parents: &[&str], subject: &str) -> gm_schema::CommitSummary {
         gm_schema::CommitSummary {

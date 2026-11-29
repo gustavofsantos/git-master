@@ -1,4 +1,4 @@
-//! The prune dialog (slice 1c, W6; D31). It lists the worktree records that
+//! The prune dialog (slice 1c, W6). It lists the worktree records that
 //! `git worktree prune` would remove, from Git's dry run, and removes exactly
 //! those when the user confirms. Folders are never touched, and locked
 //! worktrees are not listed because Git keeps them. The rules are pure and

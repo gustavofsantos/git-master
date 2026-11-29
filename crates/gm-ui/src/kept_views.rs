@@ -1,4 +1,4 @@
-//! The view each repository root had when the window left it (D234 (3)). Kept in
+//! The view each repository root had when the window left it. Kept in
 //! memory only, never written to disk: a root reopened in the same window gets its
 //! page, selected file and commit message draft back, and the removal of the shown
 //! workspace goes back to the root left most recently.

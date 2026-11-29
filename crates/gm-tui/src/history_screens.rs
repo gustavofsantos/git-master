@@ -1,4 +1,4 @@
-//! The History screen (D278): the commits of every ref, with the lane layout of the graph.
+//! The History screen: the commits of every ref, with the lane layout of the graph.
 //!
 //! `HistoryList` is what the screen knows: the commits read so far, their layout, and the
 //! state of the engine's walk, which History owns while it is on the stack. The sections the

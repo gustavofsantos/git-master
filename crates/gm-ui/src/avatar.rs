@@ -1,4 +1,4 @@
-//! Author pictures (D110). Git stores a name and an email, never a picture, so a
+//! Author pictures. Git stores a name and an email, never a picture, so a
 //! picture is looked up on Gravatar by the SHA-256 of the email. The lookup is
 //! off until the person turns it on, because it tells a third party which emails
 //! appear in the repository. A picture is kept on disk under the app's config

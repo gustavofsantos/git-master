@@ -1,7 +1,7 @@
-//! Opens a worktree, a workspace or a submodule (D234). **Switch to** moves this
+//! Opens a worktree, a workspace or a submodule. **Switch to** moves this
 //! window to its folder in place: one engine per window, so the switch dispatches
 //! `OpenRepo` (see `project_menu.rs`), and the window keeps the view of each root it
-//! leaves. **Open in New Window** keeps the earlier behaviour (D31, Q11, W4): the
+//! leaves. **Open in New Window** keeps the earlier behaviour (W4): the
 //! window is another process of this program, started with the folder, so it runs
 //! the same open as a path on the command line. The window itself does not wait
 //! for it.
@@ -30,7 +30,7 @@ pub(crate) fn spawn_window(path: &str) -> std::io::Result<()> {
 }
 
 impl StatusView {
-    /// Switches this window to the worktree, workspace or submodule folder at `path` (D234 (1)).
+    /// Switches this window to the worktree, workspace or submodule folder at `path`.
     /// The root already shown does nothing; the guards of the project menu apply otherwise.
     pub(crate) fn open_worktree(&mut self, path: &str, cx: &mut Context<Self>) {
         let shown = self
@@ -43,7 +43,7 @@ impl StatusView {
         self.open_repo(Path::new(path), cx);
     }
 
-    /// Opens the folder at `path` in a window of its own (D234 (2)), or says why it cannot.
+    /// Opens the folder at `path` in a window of its own, or says why it cannot.
     pub(crate) fn open_in_new_window(&mut self, path: &str, cx: &mut Context<Self>) {
         if let Err(error) = spawn_window(path) {
             self.notify_user(&format!("Could not open a new window: {error}"), cx);

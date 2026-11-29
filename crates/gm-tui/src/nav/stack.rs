@@ -1,4 +1,4 @@
-//! The screen stack (D241 (1)): opening a screen pushes it; back pops to the one below,
+//! The screen stack: opening a screen pushes it; back pops to the one below,
 //! as it was left. The root stays. Opening an address already on the stack goes back to
 //! it instead of stacking a copy, and the stack is capped.
 

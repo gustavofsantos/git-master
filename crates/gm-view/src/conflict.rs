@@ -1,4 +1,4 @@
-//! The conflict resolver's view model (D22, D114, D115): the three panes of one
+//! The conflict resolver's view model: the three panes of one
 //! conflicted file, the counter, the choices and what Apply sends. No GPUI here:
 //! the window renders what this reports. The Result pane holds the parsed
 //! document. A free edit re-parses it, so the counts always follow the text in
@@ -15,7 +15,7 @@ const UNREADABLE_CHOICE: &str = "Fix the conflict markers in the result before c
 /// The note after the engine staged the file.
 const STAGED: &str = "Resolved and staged.";
 
-/// The banner above the panes while Git has a recorded resolution for the file (D117).
+/// The banner above the panes while Git has a recorded resolution for the file.
 const RECORDED_BANNER: &str = "Resolved by recorded resolution";
 
 /// The note after the recorded resolution was forgotten. The file is read again.
@@ -79,7 +79,7 @@ pub struct ResolverState {
     applied_note: Option<String>,
     /// Set once the engine has staged the file.
     resolved: bool,
-    /// The resolution Git recorded for the file (D117).
+    /// The resolution Git recorded for the file.
     recorded: Recorded,
     /// Who made each hunk's choice, by hunk index. `None` for a hunk with no choice.
     origins: Vec<Option<HunkOrigin>>,

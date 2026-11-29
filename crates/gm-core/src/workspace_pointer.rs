@@ -1,4 +1,4 @@
-//! The pointer each member's repository keeps to the workspaces it belongs to (D180 (2)):
+//! The pointer each member's repository keeps to the workspaces it belongs to:
 //! `gitmaster/workspaces` in the Git common directory, one absolute workspace path per line.
 //! `gitmaster workspace add` writes it and `remove` takes the line out; the working tree is never
 //! written. The History commit lookup reads it to find the workspace threads linked to a commit.

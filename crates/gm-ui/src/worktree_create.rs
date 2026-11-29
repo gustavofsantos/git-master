@@ -1,4 +1,4 @@
-//! The create-worktree dialog (slice 1c, W3; D31). The rules are pure and
+//! The create-worktree dialog (slice 1c, W3). The rules are pure and
 //! tested on their own here: what the form needs, the folder it suggests, the
 //! command it runs and what the outcome of a run means. The window side is the
 //! `impl StatusView` at the bottom: the layer, the fields and the submit. The

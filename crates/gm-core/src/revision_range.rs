@@ -1,4 +1,4 @@
-//! The changes between two revisions (D231): the checks, the base the diff starts
+//! The changes between two revisions: the checks, the base the diff starts
 //! from, the totals and the limit of the file list are pure; the adapter starts
 //! git. A range read runs as a job on a thread of its own, and its answer is
 //! dropped when a newer request superseded it, as a detail read is (H3).
@@ -10,7 +10,7 @@ use gm_schema::{CommitFile, DETAIL_FILE_LIMIT, OperationId, RangeMode, RevisionR
 
 use crate::port::{GitError, RangeRead, TagsRead};
 
-/// How many tags `ListTags` lists, newest first (D231 (4b)).
+/// How many tags `ListTags` lists, newest first.
 pub const TAG_LIMIT: usize = 500;
 
 /// One range read, run on a thread of its own. `stop` is shared with the engine,

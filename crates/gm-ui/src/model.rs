@@ -51,7 +51,7 @@ pub struct Model {
     pub notice: Option<String>,
     /// The icon drawn before the notice, if it has one.
     pub notice_icon: Option<Icon>,
-    /// The folder the notice offers to open, as **Switch to Worktree** does (D109).
+    /// The folder the notice offers to open, as **Switch to Worktree** does.
     pub notice_open: Option<String>,
     notice_generation: u64,
     pub loading: bool,
@@ -83,9 +83,9 @@ pub struct Model {
     pub commit: CommitPane,
     /// The stacked diff of the open commit, which replaces the commit view (H4c).
     pub commit_stack: OpenStack,
-    /// The Changes page's Branch and Compare tabs: the tab, the revisions and the reads in flight (D231).
+    /// The Changes page's Branch and Compare tabs: the tab, the revisions and the reads in flight.
     pub compare: CompareState,
-    /// The stacked diff of the file a compare tab selected (D231 (4)).
+    /// The stacked diff of the file a compare tab selected.
     pub compare_stack: OpenStack,
     /// The Stashes page's detail panel: the read in flight, or the selected stash's answer (B2).
     pub stash_commit: CommitPane,
@@ -101,7 +101,7 @@ pub struct Model {
     pub reflog_stack: OpenStack,
     /// The detached checkout started from the Reflog page, and its outcome (B3).
     pub reflog_checkout: DetachedCheckout,
-    /// The submodules of the status: the state each read answered, and the reads in flight (D175).
+    /// The submodules of the status: the state each read answered, and the reads in flight.
     pub submodules: Submodules,
     /// Quick Open: its query, the search in flight and the last answer (N1).
     pub quick_open: QuickOpen,
@@ -117,19 +117,19 @@ pub struct Model {
     pub creating: Creating,
     /// The remove-worktree dialog's inspection, removal in flight and outcome.
     pub removal: Removal,
-    /// The workspaces under the root, as the sidebar lists them, and the listing in flight (D183).
+    /// The workspaces under the root, as the sidebar lists them, and the listing in flight.
     pub workspaces: WorkspaceList,
-    /// The New Workspace dialog's plan: the edit it answers, the plan in flight and its answer (D183).
+    /// The New Workspace dialog's plan: the edit it answers, the plan in flight and its answer.
     pub workspace_plan: Planning,
-    /// The branch listings of the repositories the New Workspace dialog asked for (D195).
+    /// The branch listings of the repositories the New Workspace dialog asked for.
     pub workspace_branches: RepoBranches,
-    /// The New Workspace dialog's create in flight, and its outcome (D183).
+    /// The New Workspace dialog's create in flight, and its outcome.
     pub workspace_making: Making,
-    /// The Remove Workspace dialog's inspection, removal in flight and outcome (D183).
+    /// The Remove Workspace dialog's inspection, removal in flight and outcome.
     pub workspace_removal: WorkspaceRemoval,
-    /// The suggested folder and the clone in flight of **Clone from URL…** (D256 (1)).
+    /// The suggested folder and the clone in flight of **Clone from URL…**.
     pub(crate) workspace_clone: Cloning,
-    /// The members of the workspace the window shows, which Remove from Workspace picks (D256).
+    /// The members of the workspace the window shows, which Remove from Workspace picks.
     pub(crate) members: Members,
     /// The prune dialog's listing, prune in flight and outcome.
     pub pruning: Pruning,
@@ -151,10 +151,10 @@ pub struct Model {
     pub conflict: Option<ResolverState>,
     /// The read that opened the resolver, until the view takes it and shows the page.
     conflict_opened: Option<OperationId>,
-    /// The file to read again after its recorded resolution was forgotten (D117).
+    /// The file to read again after its recorded resolution was forgotten.
     conflict_reread: Option<String>,
     /// Moving a changed file to a branch or a worktree: the drag, the hover check,
-    /// the popover and the move in flight (D109).
+    /// the popover and the move in flight.
     pub move_file: MoveFile,
 }
 
@@ -488,7 +488,7 @@ pub struct Switched {
     /// Whether the previous repository had the same root.
     pub same_root: bool,
     /// The root the window showed before, when it is a different one, with the path
-    /// of the file selected in its Working Copy (D234 (3)). `None` for the first
+    /// of the file selected in its Working Copy. `None` for the first
     /// repository and for a reopened root.
     pub left: Option<(String, Option<String>)>,
 }
@@ -539,17 +539,17 @@ impl DiffSlots {
 }
 
 impl Model {
-    /// The Branch tab's read `id` was sent (D231 (4b)).
+    /// The Branch tab's read `id` was sent.
     pub fn request_branch_view(&mut self, id: OperationId) {
         self.compare.request_branch(id);
     }
 
-    /// The Compare tab's read `id` was sent (D231 (3)).
+    /// The Compare tab's read `id` was sent.
     pub fn request_compare_view(&mut self, id: OperationId) {
         self.compare.request_compare(id);
     }
 
-    /// The `ListTags` `id` was sent, for the pickers' suggestions (D231 (4b)).
+    /// The `ListTags` `id` was sent, for the pickers' suggestions.
     pub fn request_tags(&mut self, id: OperationId) {
         self.compare.request_tags(id);
     }
@@ -617,11 +617,11 @@ impl Model {
                     self.reset_for_repo();
                 }
                 self.status = Some(status);
-                // Every submodule is read again for the new status (D175).
+                // Every submodule is read again for the new status.
                 self.submodules.status_changed(
                     self.status.as_ref().map_or(&[][..], |status| status.entries.as_slice()),
                 );
-                // Every answer about the old status may be stale now (D109).
+                // Every answer about the old status may be stale now.
                 self.move_file.hover.status_changed();
                 self.reconcile_selection(old_row);
                 self.error = None;
@@ -647,7 +647,7 @@ impl Model {
                 None
             }
             // The dialogs' own operations belong to them, not to the status bar: a failed plan is
-            // shown in the New Workspace dialog, and so are a failed create or removal (D183).
+            // shown in the New Workspace dialog, and so are a failed create or removal.
             Event::OperationChanged { id, state, .. }
                 if state == OperationState::Failed && self.workspace_branches.owns(id) =>
             {
@@ -691,7 +691,7 @@ impl Model {
                 self.branch_delete.settle(state, detail);
                 None
             }
-            // A move's preview answers the hover check of its row (D109).
+            // A move's preview answers the hover check of its row.
             Event::MovePreviewed { id, preview } => {
                 let _ = self.move_file.answered(id, preview);
                 None
@@ -816,7 +816,7 @@ impl Model {
                 ..
             } => {
                 // A failed Compare, Branch or tags read, or the stack of a range's files, says
-                // why on its own tab or not at all, so the status bar keeps it out (D232).
+                // why on its own tab or not at all, so the status bar keeps it out.
                 // Checked before the reads below forget which id they await.
                 let inline = self.compare.failure_stays_inline(id) || self.compare_stack.awaits(id);
                 let text = detail
@@ -881,7 +881,7 @@ impl Model {
                 let _ = self.workspaces.listed(id, workspaces, root);
                 None
             }
-            // A branch listing belongs to the dialog that asked for it (D195).
+            // A branch listing belongs to the dialog that asked for it.
             Event::RepoBranchesLoaded {
                 id,
                 repo,
@@ -890,7 +890,7 @@ impl Model {
                 let _ = self.workspace_branches.listed(id, &repo, branches);
                 None
             }
-            // The plan is kept for the dialog, which drops it when the form has moved on (D183 (3)).
+            // The plan is kept for the dialog, which drops it when the form has moved on.
             Event::WorkspacePlanned {
                 id,
                 path,
@@ -902,7 +902,7 @@ impl Model {
                     .answered(id, Answer { path, members, problems });
                 None
             }
-            // Adding members ends the same dialog as a create does (D256 (4)).
+            // Adding members ends the same dialog as a create does.
             Event::WorkspaceCreated { id, path } | Event::WorkspaceMembersAdded { id, path, .. } => {
                 let _ = self.workspace_making.created(id, path);
                 None
@@ -926,14 +926,14 @@ impl Model {
                 let _ = self.workspace_clone.cloned(id, path);
                 None
             }
-            // The inspection is kept for the dialog that asked it (D183 (4)).
+            // The inspection is kept for the dialog that asked it.
             Event::WorkspaceRemovalInspected { id, path, blockers } => {
                 if self.workspace_removal.owns(id) {
                     self.workspace_removal.inspected(&path, blockers);
                 }
                 None
             }
-            // The same dialog removes one member (D256 (5)).
+            // The same dialog removes one member.
             Event::MemberRemovalInspected {
                 id,
                 workspace,
@@ -991,7 +991,7 @@ impl Model {
                 self.list_stashes(id, stashes);
                 None
             }
-            // The conflict resolver's view is not built yet (D114, slice C3).
+            // The conflict resolver's view is not built yet (slice C3).
             Event::ReflogLoaded {
                 id,
                 skip,
@@ -1001,7 +1001,7 @@ impl Model {
                 self.list_reflog(id, skip, entries, has_more);
                 None
             }
-            // A submodule's state is kept for its row and its commit pane (D175).
+            // A submodule's state is kept for its row and its commit pane.
             Event::SubmoduleLoaded { id, submodule } => {
                 self.submodules.loaded(id, submodule);
                 None
@@ -1072,22 +1072,22 @@ impl Model {
             // The failure reason arrives on the operation's own event; a cancel has no text.
             // An inspection nobody asked for is dropped; pruning's preview is shown by its
             // dialog (W6), not here yet.
-            // The app does not start Update Workspace yet (D269 (6)).
+            // The app does not start Update Workspace yet.
             | Event::WorkspaceUpdated { .. }
             | Event::WorktreeInspected { .. }
             | Event::PrunableListed { .. }
             | Event::MergedBranchesListed { .. }
             | Event::MergedBranchesDeleted { .. }
-            // The removal's outcome is the settled operation's, which the dialog takes (D183).
+            // The removal's outcome is the settled operation's, which the dialog takes.
             | Event::WorkspaceRemoved { .. }
-            // The member dialogs read these from the view as they come (D256).
+            // The member dialogs read these from the view as they come.
             | Event::WorkspaceMemberRemoved { .. }
-        // A branch intent is read by the window from S5 on; the model keeps none yet (D215).
+        // A branch intent is read by the window from S5 on; the model keeps none yet.
         | Event::BranchDescriptionRead { .. }
-        // Images are drawn by the terminal companion; the window does not ask (D268).
+        // Images are drawn by the terminal companion; the window does not ask.
         | Event::ImageRead { .. }
         // Line counts and whole-file blame are read by the terminal companion; the window does
-        // not ask (D236 (8), D247).
+        // not ask.
         | Event::ChangeStatsLoaded { .. }
         | Event::BlameLoaded { .. } => None,
             // The read opens the resolver; the staged note is the resolver's own.
@@ -1391,7 +1391,7 @@ impl Model {
         self.entries().iter().find(|entry| entry.path == path)
     }
 
-    /// The selected row, when it is a submodule (D175).
+    /// The selected row, when it is a submodule.
     #[must_use]
     pub fn selected_submodule(&self) -> Option<&StatusEntry> {
         let path = self.selected_path()?;
@@ -1401,7 +1401,7 @@ impl Model {
     }
 
     /// The path whose diff the selection shows. A submodule has none: its row
-    /// shows its commits instead, so no diff is read for it (D175).
+    /// shows its commits instead, so no diff is read for it.
     #[must_use]
     pub fn diff_path(&self) -> Option<&str> {
         match self.selected_submodule() {

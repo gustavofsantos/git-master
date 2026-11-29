@@ -1,4 +1,4 @@
-//! The kitty graphics protocol, with Unicode placeholders (D268). An image is sent to the
+//! The kitty graphics protocol, with Unicode placeholders. An image is sent to the
 //! terminal once, under an id, with a virtual placement of so many columns and rows; the screen
 //! then draws it through ordinary cells, each the placeholder character with two diacritics for
 //! its row and column and the image id in its foreground color. The cells move, scroll and clear
@@ -57,7 +57,7 @@ pub struct Support {
     pub tmux: bool,
 }
 
-/// What `gitmaster.images` asks for (D268).
+/// What `gitmaster.images` asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Wanted {
     /// Images where the terminal is known to draw them.
@@ -70,7 +70,7 @@ pub enum Wanted {
 }
 
 /// Whether images are drawn, from the environment `var` reads: kitty and Ghostty draw them
-/// with placeholders, and tmux passes them on (D268). The variables kitty and Ghostty set
+/// with placeholders, and tmux passes them on. The variables kitty and Ghostty set
 /// survive into tmux, whose own `TERM` hides the terminal.
 pub fn detect(wanted: Wanted, var: impl Fn(&str) -> Option<String>) -> Option<Support> {
     let tmux = var("TMUX").is_some_and(|v| !v.is_empty());

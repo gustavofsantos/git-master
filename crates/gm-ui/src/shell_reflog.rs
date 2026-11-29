@@ -1,4 +1,4 @@
-//! The Reflog page (B3, D95): the entries of HEAD's reflog, newest first, one
+//! The Reflog page (B3): the entries of HEAD's reflog, newest first, one
 //! 48 px row each, with its `HEAD@{n}` chip, its action, the commit's subject or
 //! the detail, the short id and the relative time. The next page loads as the
 //! list nears its end, as the history's does. A click selects an entry and fills

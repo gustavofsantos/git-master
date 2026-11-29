@@ -1,5 +1,5 @@
 //! Discarding every change of one file against real repositories in temporary
-//! directories (B1, D93).
+//! directories (B1).
 
 use std::path::Path;
 use std::process::Command;

@@ -1,4 +1,4 @@
-//! Submodules in the file list and the text search (D175). The pieces here are
+//! Submodules in the file list and the text search. The pieces here are
 //! pure: they read the bytes Git printed and build the bytes the file index
 //! and the search expect. The adapter in `git.rs` runs Git in the repository
 //! and in each checked-out submodule, and joins the answers with these
@@ -27,7 +27,7 @@ pub fn gitlinks(stage: &[u8]) -> Vec<String> {
 }
 
 /// The main checkout of a submodule from its common Git directory, as `git rev-parse
-/// --git-common-dir` prints it (D181). A linked worktree shares the `.git` of the repository it was
+/// --git-common-dir` prints it. A linked worktree shares the `.git` of the repository it was
 /// made from, so that repository's folder is the checkout. A submodule's own Git directory is not
 /// in a checkout; its folder is the checkout.
 #[must_use]

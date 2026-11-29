@@ -60,7 +60,7 @@ pub enum ArgKind {
     File,
     Chunk,
     Worktree,
-    /// A workspace of the sidebar's list, by its folder (D183).
+    /// A workspace of the sidebar's list, by its folder.
     Workspace,
     Commit,
     /// A stash of the Stashes page's list.
@@ -82,7 +82,7 @@ pub enum Args {
     },
     /// The worktree whose folder is `path`, as the list gives it.
     Worktree(String),
-    /// The workspace whose folder is `path`, as the list gives it (D183).
+    /// The workspace whose folder is `path`, as the list gives it.
     Workspace(String),
     /// The text to copy from a commit of the history page: its id, or its message.
     Commit(String),
@@ -125,18 +125,18 @@ pub enum Effect {
     OpenWorktreeDialog {
         branch: Option<String>,
     },
-    /// Switches this window to the worktree, workspace or submodule folder at this path (D234 (1)).
+    /// Switches this window to the worktree, workspace or submodule folder at this path.
     OpenWorktree(String),
-    /// Opens the worktree, workspace or submodule folder at this path in a window of its own (D234 (2)).
+    /// Opens the worktree, workspace or submodule folder at this path in a window of its own.
     OpenInNewWindow(String),
-    /// Opens the New Workspace dialog (D183 (3)).
+    /// Opens the New Workspace dialog.
     OpenWorkspaceDialog,
     /// Opens the Remove Workspace dialog for the workspace at this path; the dialog inspects it
-    /// and the removal is sent from there (D183 (4)).
+    /// and the removal is sent from there.
     OpenRemoveWorkspaceDialog(String),
-    /// Opens the dialog that adds repositories to the workspace at this folder (D256).
+    /// Opens the dialog that adds repositories to the workspace at this folder.
     OpenAddMembersDialog(String),
-    /// Opens the dialog that removes the member at this path of the open workspace (D256).
+    /// Opens the dialog that removes the member at this path of the open workspace.
     OpenRemoveMemberDialog(String),
     /// Opens the remove dialog for the worktree at this path; the dialog
     /// inspects it and the removal is sent from there.
@@ -155,14 +155,14 @@ pub enum Effect {
     OpenMergedBranchesDialog,
     /// Opens the discard dialog for the file at `path`, which says what will be
     /// lost before anything goes. `include_staged` also throws away the staged
-    /// changes (D93).
+    /// changes.
     OpenDiscardFileDialog {
         path: String,
         include_staged: bool,
     },
     /// Opens the history page and asks the engine for the commits of HEAD.
     ShowHistory,
-    /// Shows the Changes page on `tab` (D231 (1)). Reads nothing: the tab's own read follows.
+    /// Shows the Changes page on `tab`. Reads nothing: the tab's own read follows.
     ShowChangesTab(ChangesTab),
     /// Opens Quick Open, which finds a file by part of its path (N1).
     OpenQuickOpen,
@@ -179,7 +179,7 @@ pub enum Effect {
     ShowStashes,
     /// Opens the Reflog page and asks the engine for the first page of HEAD's reflog (B3).
     ShowReflog,
-    /// Opens the dialog that stashes the working copy's changes (B2, D94).
+    /// Opens the dialog that stashes the working copy's changes (B2).
     OpenNewStashDialog,
     /// Opens the dialog that asks before the stash `oid` at `index` is dropped (B2).
     OpenDropStashDialog {
@@ -187,7 +187,7 @@ pub enum Effect {
         oid: String,
         label: String,
     },
-    /// Turns the Gravatar lookup of author pictures on or off (D110).
+    /// Turns the Gravatar lookup of author pictures on or off.
     SetAuthorPictures(bool),
     /// Opens the palette on the target step of a move action, with the file
     /// at `path` selected, so the branch or worktree is picked there.
@@ -196,7 +196,7 @@ pub enum Effect {
         path: String,
     },
     /// Moves the change of `path` to `target`, as a drop of that file on that
-    /// row does (D109).
+    /// row does.
     MoveFileTo {
         path: String,
         target: DropTarget,
@@ -221,20 +221,20 @@ pub struct Context<'a> {
     pub root: Option<&'a str>,
     /// The worktrees listed for the open repository, main checkout first.
     pub worktrees: &'a [WorktreeEntry],
-    /// The workspaces the sidebar lists under the root, by name (D183).
+    /// The workspaces the sidebar lists under the root, by name.
     pub workspaces: &'a [WorkspaceRow],
     /// The stashes the Stashes page listed, newest first; `None` until the first listing.
     pub stashes: Option<&'a [StashEntry]>,
-    /// Whether author pictures are looked up on Gravatar (D110).
+    /// Whether author pictures are looked up on Gravatar.
     pub author_pictures: AuthorPictures,
     /// A fetch, pull or push with lease is in flight; the three refuse another one meanwhile.
     pub remote_running: bool,
     /// The path of the selected row of the Working Copy list: the file a move takes.
     pub selected_file: Option<&'a str>,
-    /// The submodules of the status and the last read of each (D175); `None` when no status is loaded.
+    /// The submodules of the status and the last read of each; `None` when no status is loaded.
     pub submodules: Option<&'a Submodules>,
     /// The members of the workspace the window shows, by folder name; empty in a plain
-    /// repository and until the engine answered (D256).
+    /// repository and until the engine answered.
     pub members: &'a [String],
 }
 
@@ -746,11 +746,11 @@ pub enum Action {
     UnlockWorktree,
     PruneWorktrees,
     ShowHistory,
-    /// Shows the Changes page on its Uncommitted tab (D231 (1)).
+    /// Shows the Changes page on its Uncommitted tab.
     ShowUncommittedChanges,
-    /// Shows the Changes page on its Branch tab (D231 (1)).
+    /// Shows the Changes page on its Branch tab.
     ShowBranchChanges,
-    /// Shows the Changes page on its Compare tab (D231 (1)).
+    /// Shows the Changes page on its Compare tab.
     CompareRevisions,
     ShowAuthorPictures,
     HideAuthorPictures,
@@ -774,31 +774,31 @@ pub enum Action {
     CheckoutCommit,
     NewBranchFromCommit,
     ResolveConflict,
-    /// Switches this window to a checked-out submodule's folder (D175, D234).
+    /// Switches this window to a checked-out submodule's folder.
     OpenSubmodule,
-    /// Opens the New Workspace dialog (D183).
+    /// Opens the New Workspace dialog.
     NewWorkspace,
-    /// Switches this window to a workspace's folder (D183, D234).
+    /// Switches this window to a workspace's folder.
     OpenWorkspace,
-    /// Opens a workspace's folder in the file manager (D183).
+    /// Opens a workspace's folder in the file manager.
     RevealWorkspace,
-    /// Opens the dialog that removes a workspace (D183).
+    /// Opens the dialog that removes a workspace.
     RemoveWorkspace,
-    /// Checks out the branch a detached member of a workspace is meant to be on (D183).
+    /// Checks out the branch a detached member of a workspace is meant to be on.
     CheckOutMemberBranch,
-    /// Opens the dialog that adds repositories to a workspace that exists (D256).
+    /// Opens the dialog that adds repositories to a workspace that exists.
     AddToWorkspace,
-    /// Opens the dialog that removes one member of the open workspace (D256).
+    /// Opens the dialog that removes one member of the open workspace.
     RemoveWorkspaceMember,
     /// Stages every file of a folder of the Changes list, from its tri-state box (slice 2).
     StageFolder,
     /// Unstages every file of a folder of the Changes list, from its tri-state box (slice 2).
     UnstageFolder,
-    /// Opens the worktree's folder in a window of its own (D234 (2)).
+    /// Opens the worktree's folder in a window of its own.
     OpenWorktreeNewWindow,
-    /// Opens the workspace's folder in a window of its own (D234 (2)).
+    /// Opens the workspace's folder in a window of its own.
     OpenWorkspaceNewWindow,
-    /// Opens the submodule's folder in a window of its own (D234 (2)).
+    /// Opens the submodule's folder in a window of its own.
     OpenSubmoduleNewWindow,
 }
 
@@ -914,7 +914,7 @@ fn resolve_conflict_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
 pub(crate) const SELECT_THREAD: Reason = "Select a thread first.";
 /// The reason of a label action when no label is selected.
 pub(crate) const SELECT_LABEL: Reason = "Select a label first.";
-/// The reason of a memory action when no memory is selected (D190).
+/// The reason of a memory action when no memory is selected.
 pub(crate) const SELECT_MEMORY: Reason = "Select a proposed memory first.";
 
 /// The rule of Reveal in File Manager: a repository is open and the file is in it.
@@ -951,7 +951,7 @@ fn choice_effect(action: Action) -> Effect {
     }
 }
 
-/// Whether author pictures are looked up on Gravatar now (D110).
+/// Whether author pictures are looked up on Gravatar now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorPictures {
     Shown,
@@ -1001,7 +1001,7 @@ fn worktree_entry<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a WorktreeEntr
     }
 }
 
-/// The reason an action gives on the workspace this window shows (D183).
+/// The reason an action gives on the workspace this window shows.
 const IN_THIS_WINDOW: Reason = "Open in this window.";
 
 /// The reason a file is not a workspace member, for Check Out Branch.
@@ -1010,7 +1010,7 @@ const NOT_A_MEMBER: Reason = "Not a workspace member.";
 /// The reason a member is already on its branch, for Check Out Branch.
 const ON_ITS_BRANCH: Reason = "It is on its branch.";
 
-/// The workspace the run names, as the sidebar lists it (D183).
+/// The workspace the run names, as the sidebar lists it.
 fn workspace_entry<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a WorkspaceRow, Reason> {
     match args {
         Args::Workspace(path) => ctx
@@ -1022,14 +1022,14 @@ fn workspace_entry<'a>(args: &Args, ctx: &Context<'a>) -> Result<&'a WorkspaceRo
     }
 }
 
-/// Open refuses the workspace this window shows: it is already open (D183). Remove runs on it too
-/// and closes the window once it is removed (D186 (3)). Reveal has no limit. Check Out Branch takes
+/// Open refuses the workspace this window shows: it is already open. Remove runs on it too
+/// and closes the window once it is removed. Reveal has no limit. Check Out Branch takes
 /// a member, so it has its own rule.
 fn workspace_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     if action == Action::CheckOutMemberBranch {
         return check_out_member_rule(args, ctx);
     }
-    // Remove from Workspace takes a member row of the window's workspace (D256); the engine
+    // Remove from Workspace takes a member row of the window's workspace; the engine
     // refuses a submodule of a repository that is not a workspace.
     if action == Action::RemoveWorkspaceMember {
         let Args::File(path) = args else {
@@ -1053,7 +1053,7 @@ fn workspace_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), 
     }
 }
 
-/// Check Out Branch: a submodule row of a workspace, which is on a detached HEAD (D183). Only the
+/// Check Out Branch: a submodule row of a workspace, which is on a detached HEAD. Only the
 /// submodule's read says where its HEAD is, so the rule waits for that read.
 fn check_out_member_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     let Args::File(path) = args else {
@@ -1073,7 +1073,7 @@ fn check_out_member_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     }
 }
 
-/// What the workspace actions and Check Out Branch do (D183).
+/// What the workspace actions and Check Out Branch do.
 fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
     Ok(match (action, args) {
         (Action::NewWorkspace, _) => Effect::OpenWorkspaceDialog,
@@ -1240,7 +1240,7 @@ impl Action {
     }
 
     /// Whether `open_effect` plans the action: a worktree or submodule folder, in this window or a
-    /// new one (D234).
+    /// new one.
     fn is_open_effect(self) -> bool {
         matches!(
             self,
@@ -1251,7 +1251,7 @@ impl Action {
         )
     }
 
-    /// Whether the action opens its folder in a window of its own (D234 (2)).
+    /// Whether the action opens its folder in a window of its own.
     fn is_new_window(self) -> bool {
         matches!(
             self,
@@ -1275,7 +1275,7 @@ impl Action {
         )
     }
 
-    /// Whether `workspace_effect` plans the action (D183).
+    /// Whether `workspace_effect` plans the action.
     fn is_workspace_effect(self) -> bool {
         matches!(
             self,
@@ -1559,7 +1559,7 @@ fn branch_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Rea
 /// hunk, discarding a hunk and committing. Each needs an idle repository.
 fn change_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     idle(ctx)?;
-    // A submodule has no hunks; its row stages the commit it has checked out (D175).
+    // A submodule has no hunks; its row stages the commit it has checked out.
     if let Args::Chunk { path, .. } = args
         && submodule_entry(path, ctx).is_some()
     {
@@ -1619,7 +1619,7 @@ fn change_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Rea
     }
 }
 
-/// The reasons a submodule row gives for the actions that act on its files (D175).
+/// The reasons a submodule row gives for the actions that act on its files.
 const SUBMODULE_DISCARD: Reason = "Open the submodule to discard.";
 const SUBMODULE_VIEW: Reason = "Open the submodule instead.";
 const SUBMODULE_MOVE: Reason = "A submodule cannot be moved.";
@@ -1628,14 +1628,14 @@ const SUBMODULE_READING: Reason = "The submodule is still being read.";
 const NOT_CHECKED_OUT: Reason = "This submodule is not checked out.";
 const NOT_A_SUBMODULE: Reason = "Only a submodule opens in its own window.";
 
-/// The listed submodule row the path names, if it is one (D175).
+/// The listed submodule row the path names, if it is one.
 fn submodule_entry<'a>(path: &str, ctx: &Context<'a>) -> Option<&'a StatusEntry> {
     ctx.entries
         .iter()
         .find(|entry| entry.path == path && entry.submodule.is_some())
 }
 
-/// Open Submodule: a submodule row whose folder is checked out (D175). Only the
+/// Open Submodule: a submodule row whose folder is checked out. Only the
 /// submodule's read says whether it is, so the rule waits for that read.
 fn open_submodule_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     if !ctx.repo_open {
@@ -1656,7 +1656,7 @@ fn open_submodule_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
 }
 
 /// Opens a worktree or submodule folder: this window switches to it, or a window of its own
-/// opens on it (D175, D183, D234). A submodule's folder is `<repository root>/<path>`.
+/// opens on it. A submodule's folder is `<repository root>/<path>`.
 fn open_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
     let folder = match (action, args) {
         (Action::OpenWorktree | Action::OpenWorktreeNewWindow, Args::Worktree(path)) => {
@@ -1678,7 +1678,7 @@ fn open_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect,
     })
 }
 
-/// View File: the reveal rule, and a submodule has no file to view (D175).
+/// View File: the reveal rule, and a submodule has no file to view.
 fn view_file_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     reveal_rule(args, ctx)?;
     match args {
@@ -1690,7 +1690,7 @@ fn view_file_rule(args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
 /// The rule of the two discard actions: an idle repository and a listed file
 /// that is not conflicted, with something to throw away. Discard Changes needs
 /// an unstaged change or an untracked file; Discard All Changes needs any change.
-/// A submodule row has nothing to discard here (D175).
+/// A submodule row has nothing to discard here.
 fn discard_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
     idle(ctx)?;
     let entry = file_entry(args, ctx)?;
@@ -1710,7 +1710,7 @@ fn discard_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Re
 
 pub(crate) const NO_NEW_COMMIT: Reason = "No member has a new commit.";
 
-/// The rule of Record Combination (D180(3)): an idle repository, and a member whose
+/// The rule of Record Combination: an idle repository, and a member whose
 /// commit is new. A detached member is refused by the engine, which names it.
 fn combination_rule(ctx: &Context<'_>) -> Result<(), Reason> {
     idle(ctx)?;
@@ -1723,7 +1723,7 @@ fn combination_rule(ctx: &Context<'_>) -> Result<(), Reason> {
     if changed { Ok(()) } else { Err(NO_NEW_COMMIT) }
 }
 
-/// The rule of the two move actions (D109): an idle repository, a changed file
+/// The rule of the two move actions: an idle repository, a changed file
 /// that can move, and a target that can take it. The file is the one the run
 /// names, or else the selected row of the Working Copy.
 fn move_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
@@ -1743,7 +1743,7 @@ fn move_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reaso
 }
 
 /// What a move action does once its rule passes: a file named alone opens the
-/// target step, and a target names the move, which the window sends as a drop (D109).
+/// target step, and a target names the move, which the window sends as a drop.
 fn move_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effect, Reason> {
     Ok(match (action, args) {
         (_, Args::File(path)) => Effect::PickMoveTarget {

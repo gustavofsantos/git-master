@@ -1,4 +1,4 @@
-//! The pixel geometry of the history graph (H5, D36, D65): where the lines
+//! The pixel geometry of the history graph (H5): where the lines
 //! and the node of a [`GraphRow`] go in a row of the window's list. The lane
 //! layout itself is shared with the terminal companion and lives in
 //! `gm_view::history_graph`.

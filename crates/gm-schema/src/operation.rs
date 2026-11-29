@@ -59,8 +59,8 @@ pub enum CommandKind {
         side: DiffSide,
     },
     /// Reads the lines each file adds and removes on both sides of the working tree
-    /// (`git diff --numstat`, D236 (8)). Answers `ChangeStatsLoaded`. A read: never recorded
-    /// (D28).
+    /// (`git diff --numstat`). Answers `ChangeStatsLoaded`. A read: never recorded
+    ///.
     LoadChangeStats,
     Stage {
         target: StageTarget,
@@ -74,12 +74,12 @@ pub enum CommandKind {
         path: String,
         hunk: HunkId,
     },
-    /// Discards every change of `path` (B1, D93). Destructive: the loss is
+    /// Discards every change of `path` (B1). Destructive: the loss is
     /// permanent, with no snapshot to undo it. Without `include_staged` a
     /// tracked file goes back to its index content and what is staged stays;
     /// with it, the file goes back to HEAD in the index and the worktree, and
     /// an added file is removed. An untracked file is deleted either way. Human
-    /// only, and the command is logged (D28).
+    /// only, and the command is logged.
     DiscardFile {
         path: String,
         include_staged: bool,
@@ -89,109 +89,109 @@ pub enum CommandKind {
     Commit {
         message: String,
     },
-    /// Records the combination of the workspace's members (D180(3)): stages the gitlink of
+    /// Records the combination of the workspace's members: stages the gitlink of
     /// each checked-out member whose commit the workspace does not record, and commits those
     /// gitlinks alone with a message that lists every member. Refused when no member has a
     /// new commit, when a member is detached, and when there is no member.
-    /// Recorded in the command log (D28).
+    /// Recorded in the command log.
     RecordCombination,
     ListBranches,
     /// Lists the branches of the repository at `repo` without opening it as the window's
-    /// repository (D195). Answers `RepoBranchesLoaded`. Never recorded in the command log (D28).
+    /// repository. Answers `RepoBranchesLoaded`. Never recorded in the command log.
     ListRepoBranches {
         repo: String,
     },
     /// Reads the first `HISTORY_PAGE` commits of `scope`, newest first, and
     /// starts the walk the next pages continue. Never recorded in the command
-    /// log (D28).
+    /// log.
     LoadHistory {
         #[serde(default)]
         scope: HistoryScope,
     },
     /// Reads the next `HISTORY_PAGE` commits of the walk after `after`, the last
-    /// commit the list holds. Never recorded in the command log (D28).
+    /// commit the list holds. Never recorded in the command log.
     LoadHistoryPage {
         after: String,
     },
     /// Reads who last changed each line of `path` in the working tree (`git blame
     /// --line-porcelain -M`), the lines not committed yet included (the terminal companion's
-    /// Blame screen, D247). Answers `BlameLoaded`. Never recorded in the command log (D28).
+    /// Blame screen). Answers `BlameLoaded`. Never recorded in the command log.
     /// A request in flight is superseded by the next one.
     LoadBlame {
         path: String,
     },
     /// Reads what commit `oid` changed: its header and its files, against
-    /// the first parent. Never recorded in the command log (D28). A request
+    /// the first parent. Never recorded in the command log. A request
     /// in flight is superseded by the next one.
     LoadCommitDetail {
         oid: String,
     },
     /// Reads the diffs of the files of commit `oid` (H4c), against its first
     /// parent: one patch for the whole commit, cut into the listed files in
-    /// their order. Never recorded in the command log (D28). A request in flight
+    /// their order. Never recorded in the command log. A request in flight
     /// is superseded by the next one.
     LoadCommitStack {
         oid: String,
         files: Vec<CommitFile>,
     },
-    /// Reads the changes between revisions `from` and `to` (D231): each is any
+    /// Reads the changes between revisions `from` and `to`: each is any
     /// expression Git resolves, and `mode` picks whether the diff starts at `from`
-    /// or at the merge base of the two. Never recorded in the command log (D28). A
+    /// or at the merge base of the two. Never recorded in the command log. A
     /// request in flight is superseded by the next one.
     LoadRevisionRange {
         from: String,
         to: String,
         mode: RangeMode,
     },
-    /// Reads the diffs of the files between the full ids `base` and `tip` (D231
-    /// (4)): one patch for the range, cut into the listed files in their order.
-    /// Never recorded in the command log (D28). A request in flight is superseded
+    /// Reads the diffs of the files between the full ids `base` and `tip`:
+    /// one patch for the range, cut into the listed files in their order.
+    /// Never recorded in the command log. A request in flight is superseded
     /// by the next one.
     LoadRevisionStack {
         base: String,
         tip: String,
         files: Vec<CommitFile>,
     },
-    /// Reads the Branch tab (D231 (4b)): HEAD against the merge base with `base`, or with
+    /// Reads the Branch tab: HEAD against the merge base with `base`, or with
     /// the default branch when `base` is `None` (the rule of `ListMergedBranches`).
-    /// Answers `RevisionRangeLoaded`. Never recorded in the command log (D28). Superseded
+    /// Answers `RevisionRangeLoaded`. Never recorded in the command log. Superseded
     /// by the next range read, like `LoadRevisionRange`.
     LoadBranchChange {
         base: Option<String>,
     },
-    /// Lists the tags of the repository, newest first, at most 500 (D231 (4b)), for the
-    /// pickers' suggestions. Never recorded in the command log (D28). A request in
+    /// Lists the tags of the repository, newest first, at most 500, for the
+    /// pickers' suggestions. Never recorded in the command log. A request in
     /// flight is superseded by the next one.
     ListTags,
-    /// Reads `REFLOG_PAGE` entries of the reflog of HEAD (B3, D95), newest
+    /// Reads `REFLOG_PAGE` entries of the reflog of HEAD (B3), newest
     /// first, after the `skip` newest ones. Never recorded in the command log
-    /// (D28). An unborn HEAD or a repository without a reflog is an empty list.
+    ///. An unborn HEAD or a repository without a reflog is an empty list.
     LoadReflog {
         skip: u32,
     },
-    /// Reads the state of the submodule at `path` (D175): its branch or
+    /// Reads the state of the submodule at `path`: its branch or
     /// detached HEAD, the commit the repository records, and the commits it
     /// gained since. `path` is relative to the root and must be a submodule
     /// the index records; an absolute path or one with `..` is refused. Never
-    /// recorded in the command log (D28).
+    /// recorded in the command log.
     LoadSubmodule {
         path: String,
     },
-    /// Lists the submodules checked out in the worktree (D181): the workspace's
+    /// Lists the submodules checked out in the worktree: the workspace's
     /// members, by path, in index order. Empty when none is checked out, which
     /// is when the repository is not a workspace. Never recorded in the command
-    /// log (D28).
+    /// log.
     ListMembers,
-    /// Lists the workspaces under the root (D183): the folders `<root>/<name>` whose repository
+    /// Lists the workspaces under the root: the folders `<root>/<name>` whose repository
     /// marks them as workspaces. `root` is the flag's value, `None` for the configured or the
-    /// default root (D174 (4)). Answers `WorkspacesListed`. Never recorded in the command log (D28).
+    /// default root. Answers `WorkspacesListed`. Never recorded in the command log.
     ListWorkspaces {
         root: Option<String>,
     },
-    /// Checks the workspace `name` with `members` before anything is written (D178):
+    /// Checks the workspace `name` with `members` before anything is written:
     /// the branch of each member and any problem. `base` is the `--base` rev of the members'
     /// new branches; `root` as for `ListWorkspaces`. Answers `WorkspacePlanned`. Writes nothing,
-    /// so it is not recorded in the command log (D28).
+    /// so it is not recorded in the command log.
     PlanWorkspace {
         name: String,
         members: Vec<MemberRequest>,
@@ -201,16 +201,16 @@ pub enum CommandKind {
     /// Creates the workspace that `PlanWorkspace` plans: the folder, its repository, a member
     /// per repository, and each member's commit. It plans again first and refuses with the
     /// problems when there are any, so nothing is created. Recorded in the
-    /// command log (D28). Answers `WorkspaceCreated`.
+    /// command log. Answers `WorkspaceCreated`.
     CreateWorkspace {
         name: String,
         members: Vec<MemberRequest>,
         base: Option<String>,
         root: Option<String>,
     },
-    /// Reads what removing the workspace at `path` would refuse or lose (D183). The window's own
-    /// workspace is a blocker, unless `closing` says the window is going away (D185). Answers
-    /// `WorkspaceRemovalInspected`. Never recorded in the command log (D28).
+    /// Reads what removing the workspace at `path` would refuse or lose. The window's own
+    /// workspace is a blocker, unless `closing` says the window is going away. Answers
+    /// `WorkspaceRemovalInspected`. Never recorded in the command log.
     InspectWorkspaceRemoval {
         path: String,
         #[serde(default)]
@@ -219,8 +219,8 @@ pub enum CommandKind {
     /// Removes the workspace at `path`: each member's worktree from its repository, then the
     /// folder. It inspects again first and refuses a blocker that cannot be overridden, and the
     /// overridable ones unless `force`. The branches stay. With `closing` the window's own
-    /// workspace is not a blocker, since the window closes with it (D185).
-    /// Recorded in the command log (D28). Answers `WorkspaceRemoved`.
+    /// workspace is not a blocker, since the window closes with it.
+    /// Recorded in the command log. Answers `WorkspaceRemoved`.
     RemoveWorkspace {
         path: String,
         force: bool,
@@ -228,8 +228,8 @@ pub enum CommandKind {
         closing: bool,
     },
     /// Checks the members `members` for the workspace at `workspace`, which exists, before
-    /// anything is written (D256 (3)): the plan of `PlanWorkspace`, checked against the members
-    /// the workspace has. Answers `WorkspacePlanned`. Never recorded in the command log (D28).
+    /// anything is written: the plan of `PlanWorkspace`, checked against the members
+    /// the workspace has. Answers `WorkspacePlanned`. Never recorded in the command log.
     PlanWorkspaceMembers {
         workspace: String,
         members: Vec<MemberRequest>,
@@ -237,42 +237,42 @@ pub enum CommandKind {
     /// Adds the members `PlanWorkspaceMembers` plans to the workspace at `workspace`: a worktree
     /// and a commit of the workspace's repository per member. It plans again first and refuses
     /// with the problems when there are any, so nothing is added. Recorded in the
-    /// command log (D28). Answers `WorkspaceMembersAdded`.
+    /// command log. Answers `WorkspaceMembersAdded`.
     AddWorkspaceMembers {
         workspace: String,
         members: Vec<MemberRequest>,
     },
-    /// Suggests the folder a clone of `url` goes to (D256 (1)): `<root>/<name>`, the root from
+    /// Suggests the folder a clone of `url` goes to: `<root>/<name>`, the root from
     /// `gitmaster.clone.root` or `~/src`. Answers `ClonePlanned`. Writes nothing, so it is not
-    /// recorded in the command log (D28).
+    /// recorded in the command log.
     PlanClone {
         url: String,
     },
-    /// Clones `url` into the folder `path`, which must not exist (D256 (1)). A remote operation:
+    /// Clones `url` into the folder `path`, which must not exist. A remote operation:
     /// one at a time, run off the engine thread, and Git never prompts. Recorded in the
-    /// command log (D28). Answers `RepositoryCloned` when it succeeds.
+    /// command log. Answers `RepositoryCloned` when it succeeds.
     CloneRepository {
         url: String,
         path: String,
     },
-    /// Update Workspace (D269 (4)): fetches each repository the members of the workspace at
+    /// Update Workspace: fetches each repository the members of the workspace at
     /// `workspace` belong to, off the engine thread as a remote operation, then fast-forwards every
-    /// member to its target. Recorded in the command log (D28). Answers
+    /// member to its target. Recorded in the command log. Answers
     /// `WorkspaceUpdated`.
     UpdateWorkspace {
         workspace: String,
     },
     /// Reads what removing the member `member` (its folder name) of the workspace at `workspace`
-    /// would refuse or lose (D256 (5)). Answers `MemberRemovalInspected`. Never recorded in the
-    /// command log (D28).
+    /// would refuse or lose. Answers `MemberRemovalInspected`. Never recorded in the
+    /// command log.
     InspectMemberRemoval {
         workspace: String,
         member: String,
     },
     /// Removes the member `member` of the workspace at `workspace`: its worktree from its
-    /// repository, then the member from the workspace's repository, with a commit (D256 (5)). It
+    /// repository, then the member from the workspace's repository, with a commit. It
     /// inspects again first and refuses a blocker that cannot be overridden, and the overridable
-    /// ones unless `force`. The branch stays. Recorded in the command log (D28).
+    /// ones unless `force`. The branch stays. Recorded in the command log.
     /// Answers `WorkspaceMemberRemoved`.
     RemoveWorkspaceMember {
         workspace: String,
@@ -280,9 +280,9 @@ pub enum CommandKind {
         force: bool,
     },
     /// Checks out the branch the workspace's `.gitmodules` names for the member at `path`,
-    /// relative to the open repository, which is the workspace (D183). Refused when the member
+    /// relative to the open repository, which is the workspace. Refused when the member
     /// has no branch or when another worktree holds it. Recorded in the command
-    /// log (D28). Answers with the status, as a checkout does.
+    /// log. Answers with the status, as a checkout does.
     CheckOutMemberBranch {
         path: String,
     },
@@ -290,17 +290,17 @@ pub enum CommandKind {
     /// untracked files `.gitignore` does not hide, minus what a sparse checkout
     /// leaves out. The list the last read made keeps answering until the new one
     /// is ready, then `FilesIndexed` follows. Never recorded in the command log
-    /// (D28). Quick Open and the Code page ask for it when they open.
+    ///. Quick Open and the Code page ask for it when they open.
     IndexFiles,
     /// Finds the files whose path the `query` matches (N1), best first, over
     /// the file list in memory. A `:line` suffix is parsed, not matched. Never
-    /// recorded in the command log (D28). A request in flight is superseded by
+    /// recorded in the command log. A request in flight is superseded by
     /// the next one.
     SearchFiles {
         query: String,
     },
     /// Lists the entries of folder `dir` (`""` for the root) from the file list
-    /// in memory, for the file tree (N2). Never recorded in the command log (D28).
+    /// in memory, for the file tree (N2). Never recorded in the command log.
     ListDirectory {
         dir: String,
     },
@@ -308,7 +308,7 @@ pub enum CommandKind {
     /// tracked files and untracked ones `.gitignore` does not hide, never
     /// binaries. `paths` is a list of pathspecs separated by spaces; a word
     /// starting with `!` excludes. Stops at `GREP_TOTAL_LIMIT` lines. Never
-    /// recorded in the command log (D28). A request in flight is superseded by
+    /// recorded in the command log. A request in flight is superseded by
     /// the next one.
     SearchText {
         query: String,
@@ -316,13 +316,13 @@ pub enum CommandKind {
         paths: String,
     },
     /// Reads the file `path` of the worktree from disk for the viewer (N2). Never
-    /// recorded in the command log (D28). A request in flight is superseded by
+    /// recorded in the command log. A request in flight is superseded by
     /// the next one.
     ReadFile {
         path: String,
     },
     /// Reads the bytes of the image at `path`, in the working tree, the index or a commit, for
-    /// a front end to draw (D268). A read: never recorded (D28). Answers `ImageRead`.
+    /// a front end to draw. A read: never recorded. Answers `ImageRead`.
     ReadImage {
         path: String,
         at: ImageAt,
@@ -341,7 +341,7 @@ pub enum CommandKind {
         checkout: bool,
     },
     /// Detaches HEAD at commit `oid` (`git checkout --detach`), as a reflog entry
-    /// is checked out (B3, D95). The id is 7 to 64 hex characters; Git's text is
+    /// is checked out (B3). The id is 7 to 64 hex characters; Git's text is
     /// the error, such as local changes that would be overwritten.
     CheckoutCommit {
         oid: String,
@@ -367,7 +367,7 @@ pub enum CommandKind {
     /// Lists the worktrees of the repository, the main checkout first. Never
     /// records anything.
     ListWorktrees,
-    /// Creates a linked worktree at `path`, which must not exist yet (D31).
+    /// Creates a linked worktree at `path`, which must not exist yet.
     CreateWorktree {
         path: String,
         mode: WorktreeMode,
@@ -378,13 +378,13 @@ pub enum CommandKind {
         path: String,
     },
     /// Reads what moving the Working Copy change of `path` to `target` would
-    /// refuse (D109). Never changes anything visible and is not recorded in the
+    /// refuse. Never changes anything visible and is not recorded in the
     /// command log. Answered by `MovePreviewed`.
     PreviewMoveChanges {
         path: String,
         target: MoveTarget,
     },
-    /// Moves the Working Copy change of `path` to `target` (D109).
+    /// Moves the Working Copy change of `path` to `target`.
     /// and recorded in the command log. A branch target needs `message`, the
     /// commit message; a worktree target ignores it. Answered by `ChangesMoved`.
     MoveChanges {
@@ -393,7 +393,7 @@ pub enum CommandKind {
         message: Option<String>,
     },
     /// Removes the linked worktree at `path` with `git worktree remove`; the
-    /// folder is deleted, never by hand (D31). Refused while a hard
+    /// folder is deleted, never by hand. Refused while a hard
     /// blocker applies (main, the window's own worktree, a missing folder). A
     /// dirty, unpushed or locked worktree is refused unless `force` is set: the
     /// human ticked the confirmation that the listed changes go.
@@ -430,8 +430,8 @@ pub enum CommandKind {
     DeleteMergedBranches {
         branches: Vec<String>,
     },
-    /// Lists the stashes, newest first (B2, D94). Answers `StashesListed`. A
-    /// read: never recorded in the command log (D28).
+    /// Lists the stashes, newest first (B2). Answers `StashesListed`. A
+    /// read: never recorded in the command log.
     ListStashes,
     /// Stashes the local changes (`git stash push`), with `message` when it is
     /// not blank, and the untracked files too when `include_untracked` is set.
@@ -458,16 +458,16 @@ pub enum CommandKind {
         index: u32,
         oid: String,
     },
-    /// Reads the intent of `branch`. A read: never recorded (D28). Answers `BranchDescriptionRead`.
+    /// Reads the intent of `branch`. A read: never recorded. Answers `BranchDescriptionRead`.
     ReadBranchDescription {
         branch: String,
-        /// The workspace member the command acts on (D214 (5)); absent in a plain repository.
+        /// The workspace member the command acts on; absent in a plain repository.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         member: Option<String>,
     },
-    /// Reads the conflicted file `path` of the operation that stopped (D114):
+    /// Reads the conflicted file `path` of the operation that stopped:
     /// the three stages merged into zdiff3 text, with the sides named by role.
-    /// Answers `ConflictRead`. A read: never recorded (D28).
+    /// Answers `ConflictRead`. A read: never recorded.
     ReadConflict {
         path: String,
     },
@@ -496,7 +496,7 @@ pub struct Command {
 }
 
 /// `Requested → Executing → Done | Failed | Cancelled`; a command refused before it runs
-/// goes from `Requested` to `Failed` (design/architecture.md, rule 2).
+/// goes from `Requested` to `Failed` (`ARCHITECTURE.md`, engine rule 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OperationState {
@@ -579,7 +579,7 @@ pub enum Event {
         /// The configured `user.email`, without angle brackets; `None` when unset.
         user_email: Option<String>,
     },
-    /// Answers `ListRepoBranches`: the branches of `repo`, as `BranchesLoaded` lists them (D195).
+    /// Answers `ListRepoBranches`: the branches of `repo`, as `BranchesLoaded` lists them.
     RepoBranchesLoaded {
         id: OperationId,
         repo: String,

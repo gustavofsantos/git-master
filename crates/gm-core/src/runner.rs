@@ -1,4 +1,4 @@
-//! One thread owns the engine (one writer per repository, design/architecture.md rule 3) and
+//! One thread owns the engine (one writer per repository, `ARCHITECTURE.md` engine rule 3) and
 //! talks to the front-ends over channels, so the UI never waits for it. Slow
 //! reads have their own threads; they report back over the same channel and
 //! the engine thread records the result.
@@ -30,11 +30,11 @@ enum Message {
     History(HistoryReport),
     Detail(DetailReport),
     Stack(StackReport),
-    /// A revision range was read (D231). Its answer goes to the engine as the others do.
+    /// A revision range was read. Its answer goes to the engine as the others do.
     Range(RangeReport),
-    /// The diffs of a revision range were read (D231 (4)).
+    /// The diffs of a revision range were read.
     RevisionStack(StackReport),
-    /// The tag listing was read (D231 (4b)).
+    /// The tag listing was read.
     Tags(TagsReport),
     Remote(RemoteReport),
     /// The file list was read. The sender is for the search that waited for it.
@@ -44,7 +44,7 @@ enum Message {
     Read(ReadReport, Sender<Message>),
     Highlight(HighlightReport),
     Text(TextReport),
-    /// A whole-file blame was read (D247).
+    /// A whole-file blame was read.
     Blame(BlameReport),
 }
 

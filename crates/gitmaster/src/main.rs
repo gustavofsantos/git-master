@@ -3,7 +3,7 @@
 //! find and create worktrees from the shell) and `gitmaster workspace …` (create, list and remove
 //! workspaces, each a folder of worktrees of your clones) are one-shot: they open no window and
 //! keep no process (docs/reference/cli.md). `gitmaster tui` runs the terminal companion until the
-//! person quits (D235). To open a folder named `worktree`, `workspace` or `tui`, write
+//! person quits. To open a folder named `worktree`, `workspace` or `tui`, write
 //! `./worktree`, `./workspace` or `./tui`.
 
 mod shell_env;
@@ -21,7 +21,7 @@ fn main() {
         return;
     }
     if first.as_deref() == Some("tui") {
-        // The terminal companion (D235): no window, no GPUI.
+        // The terminal companion: no window, no GPUI.
         let words: Vec<String> = args.collect();
         std::process::exit(gm_tui::command(&words));
     }

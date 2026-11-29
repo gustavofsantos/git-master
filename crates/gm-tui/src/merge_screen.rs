@@ -1,4 +1,4 @@
-//! Draws the Merge screen (D277): the two sides of a conflicted file side by side on top, the
+//! Draws the Merge screen: the two sides of a conflicted file side by side on top, the
 //! Result across the full width below, every pane on the same rows of `gm_view::merge_rows`
 //! so one scroll moves all three.
 

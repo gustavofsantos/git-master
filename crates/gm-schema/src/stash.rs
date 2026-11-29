@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// One stash of `git stash list` (B2, D94). `index` is `n` of `stash@{n}`, so 0
+/// One stash of `git stash list` (B2). `index` is `n` of `stash@{n}`, so 0
 /// is the newest. `oid` is the full id of the stash commit: the actions name
 /// both, and the engine refuses one whose index no longer holds that commit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

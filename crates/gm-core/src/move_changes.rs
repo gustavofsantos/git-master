@@ -1,16 +1,16 @@
-//! Moving the change of one file to another branch or worktree (D109). Pure:
+//! Moving the change of one file to another branch or worktree. Pure:
 //! the version floor, the path rules, the per-file plan and the order of the
 //! blockers. The Git runs and the writes are in the engine.
 
 use gm_schema::MoveBlocker;
 
-/// The oldest Git this feature works with: `merge-tree --write-tree` (D109).
+/// The oldest Git this feature works with: `merge-tree --write-tree`.
 pub const MIN_GIT: (u32, u32, u32) = (2, 38, 0);
 
 /// How many leading bytes are scanned for a NUL to call a file binary, as Git does.
 const BINARY_SCAN: usize = 8000;
 
-/// What to do with one file in the target (D109, the per-file table).
+/// What to do with one file in the target (the per-file table).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FilePlan {
     /// The target already has the change, or there is nothing to do.
@@ -88,7 +88,7 @@ fn is_binary(bytes: Option<&[u8]>) -> bool {
     bytes.is_some_and(|bytes| bytes.iter().take(BINARY_SCAN).any(|&byte| byte == 0))
 }
 
-/// Plans one file of a move (D109). `base` is the file at the source HEAD,
+/// Plans one file of a move. `base` is the file at the source HEAD,
 /// `theirs` the file in the snapshot (the change being moved) and `ours` the
 /// file on disk in the target; `None` means absent.
 #[must_use]
@@ -206,7 +206,7 @@ pub fn commit_message(message: Option<&str>) -> Result<String, String> {
 }
 
 /// The safety ref that keeps a move snapshot, named by the snapshot commit
-/// (D109, Q24). Identical content gives the same name.
+///. Identical content gives the same name.
 #[must_use]
 pub fn move_ref_name(snapshot: &str) -> String {
     format!("refs/gitmaster/move/{snapshot}")

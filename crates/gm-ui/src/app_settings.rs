@@ -1,5 +1,5 @@
-//! The app's own preferences, which are not Git's (D40), kept in Git's configuration as
-//! `gitmaster.*` keys (D173). The base values are in `~/.gitconfig`, which the user can track
+//! The app's own preferences, which are not Git's, kept in Git's configuration as
+//! `gitmaster.*` keys. The base values are in `~/.gitconfig`, which the user can track
 //! with their dotfiles, and a repository overrides them in `.git/config`. The reading and
 //! writing rules are in `gm_core::settings`; this module adapts them to the window's types.
 //!
@@ -20,9 +20,9 @@ use crate::diff_rows::Layout;
 /// The preferences the app keeps. Each field has its default when unset.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AppSettings {
-    /// The layout of the read-only commit diff (D39). Unified by default.
+    /// The layout of the read-only commit diff. Unified by default.
     pub diff_layout: Layout,
-    /// Whether author pictures are looked up on Gravatar (D110). Off until chosen,
+    /// Whether author pictures are looked up on Gravatar. Off until chosen,
     /// because a lookup sends a hash of the author's email to a third party.
     pub author_pictures: bool,
 }
@@ -51,14 +51,14 @@ impl From<&AppSettings> for Settings {
             line_wrap: None,
             tips: None,
             images: gm_core::settings::TerminalImages::Auto,
-            // Read by the terminal companion only; saving never writes the keys (D272).
+            // Read by the terminal companion only; saving never writes the keys.
             openers: std::collections::BTreeMap::new(),
         }
     }
 }
 
 /// The file the settings are kept in, under the given environment values: `settings.json` in the
-/// config directory (D38, `gm_core::paths`). Without a home directory there is no file.
+/// config directory (`gm_core::paths`). Without a home directory there is no file.
 #[must_use]
 pub fn settings_file(xdg_config_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     gm_core::paths::config_dir_under(xdg_config_home, home).map(|dir| dir.join("settings.json"))

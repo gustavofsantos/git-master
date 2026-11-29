@@ -1,4 +1,4 @@
-//! Moving a file's change to another branch or worktree (D109). A changed file
+//! Moving a file's change to another branch or worktree. A changed file
 //! is dragged onto a sidebar row, or moved from the palette or the file menu,
 //! and the move ends here. The answers the rows give, the check Git makes
 //! while the pointer rests on a row, the commit popover and the status notice

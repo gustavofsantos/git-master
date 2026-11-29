@@ -1,5 +1,5 @@
 //! The terminal's own colors, as it reports them, and the soft backgrounds blended from them
-//! (D250): the cursor line, the selection, and added and removed lines. Pure: the query that
+//!: the cursor line, the selection, and added and removed lines. Pure: the query that
 //! fills it lives in `terminal.rs`.
 
 use std::sync::OnceLock;
@@ -95,7 +95,7 @@ pub struct Tints {
     pub removed: Rgb,
     pub removed_gutter: Rgb,
     pub removed_cursor: Rgb,
-    /// A modified line of a diff, and under the cursor (D263).
+    /// A modified line of a diff, and under the cursor.
     pub modified: Rgb,
     pub modified_cursor: Rgb,
     /// The mode chip's background.

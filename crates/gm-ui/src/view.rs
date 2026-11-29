@@ -108,7 +108,7 @@ pub struct StatusView {
     pub(crate) log_open: bool,
     pub(crate) log_scroll: ScrollHandle,
     pub(crate) model: Model,
-    /// The view of each repository root the window left, in memory only (D234 (3)).
+    /// The view of each repository root the window left, in memory only.
     pub(crate) kept_views: KeptViews,
     pub(crate) list_focus: FocusHandle,
     /// The Code page's focus: a click in the page holds it, so the window's keys reach the app.
@@ -118,7 +118,7 @@ pub struct StatusView {
     pub(crate) diff_pane: Entity<DiffPane>,
     /// The read-only pane that shows one file of the open commit (H4).
     pub(crate) commit_diff_pane: Entity<DiffPane>,
-    /// The read-only pane of the Branch and Compare tabs: one file of the shown range (D231 (4)).
+    /// The read-only pane of the Branch and Compare tabs: one file of the shown range.
     pub(crate) compare_diff_pane: Entity<DiffPane>,
     /// The sidebar's width, in logical pixels, as the user dragged it.
     pub(crate) sidebar_width: f32,
@@ -132,11 +132,11 @@ pub struct StatusView {
     pub(crate) commit_height: f32,
     /// Which sidebar sections are folded.
     pub(crate) sidebar_folded: Folded,
-    /// The sidebar's branch filter: the typed query (D53).
+    /// The sidebar's branch filter: the typed query.
     pub(crate) sidebar_filter: BranchFilter,
     /// The input the sidebar's query is typed into.
     pub(crate) sidebar_input: Entity<TextArea>,
-    /// The **From** and **To** revisions of the Compare tab, one line each (D231 (3)).
+    /// The **From** and **To** revisions of the Compare tab, one line each.
     pub(crate) compare_from: Entity<TextArea>,
     pub(crate) compare_to: Entity<TextArea>,
     /// The preferences as last read or saved. A save writes all of them, so a
@@ -162,9 +162,9 @@ pub struct StatusView {
     pub(crate) worktree_dialog: Option<WorktreeDialog>,
     /// The remove-worktree dialog, while it is open.
     pub(crate) removal_dialog: Option<RemoveDialog>,
-    /// The New Workspace dialog while it is open (D183).
+    /// The New Workspace dialog while it is open.
     pub(crate) workspace_dialog: Option<WorkspaceDialog>,
-    /// The Remove Workspace dialog while it is open (D183).
+    /// The Remove Workspace dialog while it is open.
     pub(crate) workspace_removal_dialog: Option<RemoveWorkspaceDialog>,
     /// The prune dialog, while it is open.
     pub(crate) prune_dialog: Option<PruneDialog>,
@@ -180,7 +180,7 @@ pub struct StatusView {
     pub(crate) delete_dialog: Option<DeleteDialog>,
     /// The discard dialog, while it is open.
     pub(crate) discard_dialog: Option<DiscardDialog>,
-    /// The branch popover of a move, while it is open: its inputs (D109).
+    /// The branch popover of a move, while it is open: its inputs.
     pub(crate) move_popover: Option<MovePopover>,
     /// The drop dialog of a stash, while it is open (B2).
     pub(crate) drop_stash_dialog: Option<DropStashDialog>,
@@ -194,7 +194,7 @@ pub struct StatusView {
     recent_store: Option<Arc<recent::Store>>,
     /// Numbers the saves so an older one never lands after a newer one.
     recent_generation: u64,
-    /// The app's preferences file (D40); `None` when there is no home directory.
+    /// The app's preferences file; `None` when there is no home directory.
     settings_store: Option<Arc<app_settings::Store>>,
     settings_generation: u64,
     /// The open that starts the window, until it succeeds or fails.
@@ -286,7 +286,7 @@ impl StatusView {
                 })
         });
         // The saved preferences are read here, before the first frame, so the
-        // commit diff opens in the layout the user last chose (D40).
+        // commit diff opens in the layout the user last chose.
         let settings_store =
             app_settings::default_file().map(|file| Arc::new(app_settings::Store::new(file)));
         let settings = settings_store
@@ -300,7 +300,7 @@ impl StatusView {
             settings.author_pictures,
         );
         let commit_texts = CommitTexts::new(avatars, cx);
-        // Both diffs open in the saved layout (D39, D40).
+        // Both diffs open in the saved layout.
         diff_pane.update(cx, |pane, cx| pane.set_layout(settings.diff_layout, cx));
         commit_diff_pane.update(cx, |pane, cx| pane.set_layout(settings.diff_layout, cx));
         compare_diff_pane.update(cx, |pane, cx| pane.set_layout(settings.diff_layout, cx));
@@ -381,7 +381,7 @@ impl StatusView {
         ));
         let mut model = Model::default();
         model.request_open(open);
-        // The workspaces under the root are listed when the window starts (D183 (2)).
+        // The workspaces under the root are listed when the window starts.
         let listing = engine.dispatch(CommandKind::ListWorkspaces { root: None });
         model.workspaces.request(listing);
         Self {
@@ -622,7 +622,7 @@ impl StatusView {
     }
 
     /// The Branch and Compare tabs' stacked diff: the request a range read asked for is sent, and
-    /// the diffs that arrived are shown in the compare pane (D231 (4)).
+    /// the diffs that arrived are shown in the compare pane.
     fn show_fresh_compare_stack(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(request) = self.model.compare.take_stack_request() {
             let id = self.engine.dispatch(CommandKind::LoadRevisionStack {
@@ -648,7 +648,7 @@ impl StatusView {
         }
     }
 
-    /// Opens the worktree or workspace dialog an action asked for (D183, D256).
+    /// Opens the worktree or workspace dialog an action asked for.
     fn open_folder_effect(&mut self, effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
         match effect {
             Effect::OpenWorktreeDialog { branch } => {
@@ -787,18 +787,18 @@ impl StatusView {
             self.request_branch_list();
         }
         self.load_selected(cx);
-        // The Branch and Compare tabs follow the repository: a commit, a fetch or a checkout (D231).
+        // The Branch and Compare tabs follow the repository: a commit, a fetch or a checkout.
         self.read_changes_tab(cx);
     }
 
     /// A successful open replaced the repository: the view state of the old
     /// one goes, and the new root joins the recent list. The view of the root left is
-    /// kept, and the view kept for the root opened comes back (D234 (3)).
+    /// kept, and the view kept for the root opened comes back.
     fn on_switched(&mut self, switched: Switched, window: &mut Window, cx: &mut Context<Self>) {
         self.model.commit_stack.close();
         self.model.stash_stack.close();
         self.model.reflog_stack.close();
-        // Read before the composer is cleared. A folder that is gone is not kept (D234 (4)).
+        // Read before the composer is cleared. A folder that is gone is not kept.
         if let Some((left_root, selected_path)) = switched.left.clone()
             && Path::new(&left_root).is_dir()
         {
@@ -882,7 +882,7 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Shows the Changes page on `tab` (D231 (1)) and reads what the tab shows. A change of tab
+    /// Shows the Changes page on `tab` and reads what the tab shows. A change of tab
     /// drops the stacked diff of the old one and closes the Base picker.
     pub(crate) fn show_changes_tab(&mut self, tab: ChangesTab, cx: &mut Context<Self>) {
         let previous = self.model.compare.tab;
@@ -904,7 +904,7 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Asks the engine for the read the shown tab needs (D231 (4b)): the Branch tab's range, or the
+    /// Asks the engine for the read the shown tab needs: the Branch tab's range, or the
     /// Compare tab's once both fields are filled. Uncommitted reads nothing here. A read already in
     /// flight is superseded by the engine, so a new one is sent without checking.
     pub(crate) fn read_changes_tab(&mut self, cx: &mut Context<Self>) {
@@ -920,7 +920,7 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Asks for the first page of the scope to read now (D139). A list already
+    /// Asks for the first page of the scope to read now. A list already
     /// shown stays until the answer comes.
     pub(crate) fn refresh_history(&mut self) {
         let scope = self.model.history_scope.effective();
@@ -956,7 +956,7 @@ impl StatusView {
         self.model.history.request_page(id);
     }
 
-    /// Saves the commit diff's layout in the background (D40). The choice takes
+    /// Saves the commit diff's layout in the background. The choice takes
     /// effect on screen before `~/.gitconfig` is written.
     fn save_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
         self.settings.diff_layout = layout;
@@ -1033,7 +1033,7 @@ impl StatusView {
             ),
             DiffPaneEvent::LeaveCommit => self.close_commit_file(cx),
             DiffPaneEvent::OpenFile { path, line } => self.view_file(path, *line, cx),
-            // One layout for both diffs: the other pane follows, and the choice is saved (D40).
+            // One layout for both diffs: the other pane follows, and the choice is saved.
             DiffPaneEvent::LayoutChosen(layout) => {
                 self.diff_pane
                     .update(cx, |pane, cx| pane.set_layout(*layout, cx));
@@ -1046,7 +1046,7 @@ impl StatusView {
         }
     }
 
-    /// Sends a line-level stage or unstage (D24), which the registry does not
+    /// Sends a line-level stage or unstage, which the registry does not
     /// list. It waits for an open or a checkout like every other change.
     fn send_line_command(&mut self, kind: CommandKind, cx: &mut Context<Self>) {
         if let Some(reason) = self.busy_reason() {
@@ -1063,7 +1063,7 @@ impl StatusView {
         if self.model.is_opening() {
             return;
         }
-        // A submodule row shows its commits, not a diff, so no diff is read for it (D175).
+        // A submodule row shows its commits, not a diff, so no diff is read for it.
         let Some(path) = self.model.diff_path().map(str::to_owned) else {
             self.model.forget_diffs();
             self.show_diffs(None, None, cx);

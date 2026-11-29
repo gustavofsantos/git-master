@@ -82,7 +82,7 @@ mod worktree_list;
 mod worktree_prune;
 mod worktree_remove;
 
-// diff_rows lives in gm-view (D235); this import keeps the `crate::diff_rows` path of the
+// diff_rows lives in gm-view; this import keeps the `crate::diff_rows` path of the
 // front end.
 use gm_core::EngineHandle;
 use gm_core::command_log::CommandLog;

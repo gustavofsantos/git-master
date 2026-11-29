@@ -6,7 +6,7 @@ use crate::status::Change;
 /// How many commits one page of the history holds (H1, H2).
 pub const HISTORY_PAGE: usize = 200;
 
-/// Which commits the history list reads (H6, D34, D139).
+/// Which commits the history list reads (H6).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HistoryScope {
@@ -72,7 +72,7 @@ pub struct History {
 pub const DETAIL_FILE_LIMIT: usize = 200;
 
 /// One commit as the detail panel shows it (H3). Read with `git show`, never
-/// logged (D28).
+/// logged.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommitDetail {
     /// Full object id.

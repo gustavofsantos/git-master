@@ -1,6 +1,6 @@
 //! The Keys screen (`?`): every action bound in Normal mode, with its keys and what it
 //! does, grouped as the menu groups them. A screen on the stack, so it scrolls, searches
-//! and folds like Status, and `q` or `Esc` goes back (D241 (1)).
+//! and folds like Status, and `q` or `Esc` goes back.
 
 use crate::nav::Mode;
 use crate::nav::action::Registry;

@@ -1,4 +1,4 @@
-//! The reflog of HEAD (B3, D95) against real repositories in temporary
+//! The reflog of HEAD (B3) against real repositories in temporary
 //! directories: the entries and their order after each kind of move, the time of
 //! an entry, the pages, an unborn HEAD, the detached checkout, a branch from an
 //! entry, the detail of an entry no branch names, and the command log. Each test

@@ -1,4 +1,4 @@
-//! A key map: key sequences bound to action names, as a trie (D241). A leaf is an action;
+//! A key map: key sequences bound to action names, as a trie. A leaf is an action;
 //! an inner node is a prefix, and pressing it waits for the next key while the menu shows
 //! what may follow. The leader is an ordinary prefix.
 
@@ -71,7 +71,7 @@ impl KeyMap {
     }
 
     /// Removes whatever `sequence` binds, leaf or prefix. Used when a person's map rebinds
-    /// (Q50); used by tests until then.
+    ///; used by tests until then.
     #[cfg(test)]
     pub fn unbind(&mut self, sequence: &str) -> Result<(), String> {
         let keys = parse_sequence(sequence)?;

@@ -1,4 +1,4 @@
-//! The Branch and Compare tabs of the Changes page (D231): the tab bar over the left
+//! The Branch and Compare tabs of the Changes page: the tab bar over the left
 //! column, the Base picker and the summary of the Branch tab, the changed files of the
 //! shown range, and the read-only diff of the file picked. Every decision is in
 //! `compare.rs`; this file draws it and sends what it asks for.
@@ -26,7 +26,7 @@ const FIELD_LABEL_WIDTH: f32 = 40.;
 const PICKER_ROWS: u8 = 12;
 
 impl StatusView {
-    /// The three tabs at the top of the left column (D231 (1)). The active one is underlined.
+    /// The three tabs at the top of the left column. The active one is underlined.
     pub(crate) fn changes_tab_bar(&self, cx: &Context<Self>) -> Div {
         let current = self.model.compare.tab;
         div()
@@ -89,7 +89,7 @@ impl StatusView {
     }
 
     /// The **From** and **To** fields, then the **Mode** selector. A From still empty says
-    /// what to type (D231 (3)).
+    /// what to type.
     fn compare_fields(&self, cx: &Context<Self>) -> Div {
         let hint = self.model.compare.from.trim().is_empty().then(|| {
             div()
@@ -165,7 +165,7 @@ impl StatusView {
             .children(listed.then(|| self.suggestion_list(field, scope, cx)))
     }
 
-    /// The **Direct | Since common ancestor** switch (D231 (3)), with the look of the diff's
+    /// The **Direct | Since common ancestor** switch, with the look of the diff's
     /// **Unified | Split**.
     fn mode_selector(&self, cx: &Context<Self>) -> Div {
         let current = self.model.compare.mode;
@@ -230,7 +230,7 @@ impl StatusView {
             }))
     }
 
-    /// The Base button, showing the base's name, and the list it opens (D231 (2)).
+    /// The Base button, showing the base's name, and the list it opens.
     fn base_picker(&self, cx: &Context<Self>) -> Div {
         let shown_from = self
             .model
@@ -327,7 +327,7 @@ impl StatusView {
     }
 
     /// The summary line of the shown range: its header and totals, the read in progress, or
-    /// git's message (D231 (2), (3)).
+    /// git's message ((3)).
     fn compare_summary(&self) -> Div {
         let line = div().px_3().py_2().flex().flex_col().gap_0p5();
         let Some(view) = self.model.compare.tab_view() else {
@@ -412,7 +412,7 @@ impl StatusView {
             }))
     }
 
-    /// The diff of the file picked, read-only, in the main area of the two tabs (D231 (4)).
+    /// The diff of the file picked, read-only, in the main area of the two tabs.
     /// The pane stays in the tree while the diff loads, so it keeps the keys.
     pub(crate) fn compare_diff_area(&self) -> Div {
         let stack = &self.model.compare_stack;
@@ -469,7 +469,7 @@ impl StatusView {
     }
 
     /// Opens the stacked diff of the changed file `index` of the shown range, with that file at
-    /// the top (D231 (4)). The read is the range's diff, cut into its files.
+    /// the top. The read is the range's diff, cut into its files.
     pub(crate) fn select_compare_file(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(range) = self.model.compare.tab_view().and_then(RangeView::range) else {
             return;
@@ -507,7 +507,7 @@ impl StatusView {
     }
 }
 
-/// The Compare fields' subscriptions (D231 (3)): their text, Esc, and focus. Focus opens and
+/// The Compare fields' subscriptions: their text, Esc, and focus. Focus opens and
 /// closes a field's suggestion list; leaving a field reads the revisions again.
 pub(crate) fn subscriptions(
     from: &Entity<TextArea>,

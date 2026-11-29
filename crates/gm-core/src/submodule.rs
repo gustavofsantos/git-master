@@ -1,4 +1,4 @@
-//! Submodules (D175): the check of a submodule path, the `<sub>` field of
+//! Submodules: the check of a submodule path, the `<sub>` field of
 //! `git status`, the gitlink of the index and the log of a submodule's new
 //! commits. Pure; the Git runs are in `git.rs`.
 

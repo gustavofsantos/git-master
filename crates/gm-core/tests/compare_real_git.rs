@@ -1,4 +1,4 @@
-//! The changes between two revisions (D231), read with real git in temporary
+//! The changes between two revisions, read with real git in temporary
 //! repositories: the range's file list and totals, the merge base, renames,
 //! binary files, the stack of the range, the refusals and the file limit.
 

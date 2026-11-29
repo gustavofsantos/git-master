@@ -1,4 +1,4 @@
-//! The stash dialog (B2, D94). It stashes the working copy's changes under an
+//! The stash dialog (B2). It stashes the working copy's changes under an
 //! optional message, and optionally the untracked files too. The rules are pure
 //! and tested here: the message the command carries, the command line it shows,
 //! whether Stash may be pressed, and what an outcome means. The window side is

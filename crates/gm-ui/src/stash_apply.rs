@@ -1,4 +1,4 @@
-//! Apply and pop of a stash (B2, D94). Both send at once, with no dialog: a
+//! Apply and pop of a stash (B2). Both send at once, with no dialog: a
 //! success is a notice on the status bar, and a failure opens a message that
 //! shows Git's text, since a conflict is several lines and the status bar holds
 //! one. The rules that say what is shown are pure and tested here; the window

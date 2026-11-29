@@ -90,7 +90,7 @@ impl SubprocessGit {
     }
 
     /// The paths that differ between `from` and `to`, or `None` when there are more than `limit`
-    /// (D214 (1)). The limit is a parameter so a test can lower it.
+    ///. The limit is a parameter so a test can lower it.
     fn changed_paths_within(
         &self,
         root: &Path,
@@ -217,7 +217,7 @@ impl SubprocessGit {
         revision_range::one_id(&raw)
     }
 
-    /// The gitlinks of the index: the submodules of the repository (D175). Read
+    /// The gitlinks of the index: the submodules of the repository. Read
     /// only when `.gitmodules` exists, so a repository without submodules costs no
     /// more than before.
     fn gitlinks(&self, root: &Path, stop: &AtomicBool) -> Result<Vec<String>, GitError> {
@@ -228,7 +228,7 @@ impl SubprocessGit {
         Ok(submodule_files::gitlinks(&stage))
     }
 
-    /// `run_grep` over the repository and, with submodules (D175), over each
+    /// `run_grep` over the repository and, with submodules, over each
     /// checked-out submodule with the pathspecs routed to it. The parts are joined
     /// under the limits, so the answer is the same whatever the arrival order.
     fn run_grep_with_submodules(
@@ -617,7 +617,7 @@ impl SubprocessGit {
     /// Builds a commit of HEAD with only `paths` taken from the working tree, for
     /// `message`. The work is done in a copy of the index, which is removed afterwards.
     /// It writes unreferenced objects only, so it is not recorded; the ref that later
-    /// points at it is (D109).
+    /// points at it is.
     fn snapshot(&self, root: &Path, paths: &[String], message: &str) -> Result<String, GitError> {
         // The folder and the copy of the index in it go when `scratch` drops, on
         // every way out of this function.
@@ -852,7 +852,7 @@ impl GitPort for SubprocessGit {
         if !self.has_staged(root)? {
             return Err(GitError("nothing staged to commit".into()));
         }
-        // Native hooks run here (D18): the message goes in on stdin, so nothing
+        // Native hooks run here: the message goes in on stdin, so nothing
         // is written to the working tree, and a failing hook's report is the error.
         let mut command = self.git(root);
         command.args(["commit", "-F", "-"]);
@@ -863,7 +863,7 @@ impl GitPort for SubprocessGit {
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 
-    /// Record Combination (D180(3)): the gitlinks `paths` are staged, then committed
+    /// Record Combination: the gitlinks `paths` are staged, then committed
     /// with `--only` semantics (`git commit -- <paths>`), so what else is staged stays
     /// staged. The hooks and the identity are those of `commit`.
     fn commit_paths(
@@ -999,7 +999,7 @@ impl GitPort for SubprocessGit {
             .trim()
             .to_owned();
         let head = (!head.is_empty()).then_some(head);
-        // The common Git directory names the repository the member was made from (D181).
+        // The common Git directory names the repository the member was made from.
         let mut common = self.git(&folder);
         common.args(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
         let common = String::from_utf8_lossy(&Self::run(common)?)
@@ -1064,7 +1064,7 @@ impl GitPort for SubprocessGit {
             let recorded = String::from_utf8_lossy(&Self::run_allowing(recorded, &[0, 1])?)
                 .trim()
                 .to_owned();
-            // What a following member follows, from the workspace's `.gitmodules` (D269 (2)).
+            // What a following member follows, from the workspace's `.gitmodules`.
             let mut follow = self.git(root);
             follow
                 .args(["config", "--file", ".gitmodules", "--get"])
@@ -1415,9 +1415,9 @@ impl GitPort for SubprocessGit {
     }
 
     /// Starts `git log --topo-order` for `revs` and returns its walk, read a page
-    /// at a time (D32, D139). `None` when HEAD is unborn and the walk is of HEAD.
+    /// at a time. `None` when HEAD is unborn and the walk is of HEAD.
     /// Git reads a commit-graph when one exists and never writes one. Runs
-    /// without logging (D28).
+    /// without logging.
     fn history_stream(
         &self,
         root: &Path,
@@ -1474,7 +1474,7 @@ impl GitPort for SubprocessGit {
     }
 
     /// The detail of commit `oid`: its header, then its files against the first
-    /// parent. Two `git show` runs, neither logged (D28), both stoppable.
+    /// parent. Two `git show` runs, neither logged, both stoppable.
     fn commit_detail(&self, root: &Path, oid: &str) -> Result<DetailRead, GitError> {
         require_commit_id(oid)?;
         let git = self.clone();
@@ -1519,9 +1519,9 @@ impl GitPort for SubprocessGit {
     /// The files of the worktree, from one `git ls-files`: tracked (`--cached`)
     /// and untracked-not-ignored (`--others --exclude-standard`). `-v` tags each
     /// path so the files a sparse checkout leaves out can be dropped. With
-    /// submodules (D175), the gitlinks are dropped and the files of each
+    /// submodules, the gitlinks are dropped and the files of each
     /// checked-out submodule are added under its folder. Stoppable and not
-    /// logged (D28).
+    /// logged.
     fn file_list(&self, root: &Path) -> Result<FileListRead, GitError> {
         let git = self.clone();
         let root = root.to_path_buf();
@@ -1541,7 +1541,7 @@ impl GitPort for SubprocessGit {
 
     /// A text search of the worktree with `git grep` (N3). Git's records are read
     /// as they come, and Git is killed as soon as the result limit is passed or
-    /// `stop` is set. Not logged (D28). Exit 1 means no match, not a failure.
+    /// `stop` is set. Not logged. Exit 1 means no match, not a failure.
     fn grep_text(&self, root: &Path, request: &GrepRequest) -> Result<GrepRead, GitError> {
         let git = self.clone();
         let root = root.to_path_buf();
@@ -1555,7 +1555,7 @@ impl GitPort for SubprocessGit {
     /// against nothing for a root commit, in one `git show` (H4c). The patch
     /// lists the files in the order of the detail's `--raw` listing, so
     /// `commit_diff::parse_stack` pairs them by position. Git is stoppable and
-    /// the call is not logged (D28).
+    /// the call is not logged.
     fn commit_stack(
         &self,
         root: &Path,
@@ -1587,11 +1587,11 @@ impl GitPort for SubprocessGit {
         }))
     }
 
-    /// The changes between revisions `from` and `to` (D231). Both resolve to full ids
+    /// The changes between revisions `from` and `to`. Both resolve to full ids
     /// first; the base is `from` or the merge base of the two; one `git diff` of the
     /// base to `to` lists the files, and the totals cover all of them. Revisions that
     /// are empty or start with `-` are refused before git runs. Stoppable, and not
-    /// logged (D28).
+    /// logged.
     fn revision_range(
         &self,
         root: &Path,
@@ -1658,8 +1658,8 @@ impl GitPort for SubprocessGit {
         }))
     }
 
-    /// The tags, newest first, at most `TAG_LIMIT` (D231 (4b)), from one
-    /// `git for-each-ref`. Stoppable, and not logged (D28).
+    /// The tags, newest first, at most `TAG_LIMIT`, from one
+    /// `git for-each-ref`. Stoppable, and not logged.
     fn list_tags(&self, root: &Path) -> Result<TagsRead, GitError> {
         let git = self.clone();
         let root = root.to_path_buf();
@@ -1680,10 +1680,10 @@ impl GitPort for SubprocessGit {
         }))
     }
 
-    /// The diffs of the files between the full ids `base` and `tip` (D231 (4)), in one
+    /// The diffs of the files between the full ids `base` and `tip`, in one
     /// `git diff` with the flags of `commit_stack`. The patch lists the files in the
     /// order of the listing `revision_range` made, so `commit_diff::parse_stack` pairs
-    /// them by position. Stoppable, and not logged (D28).
+    /// them by position. Stoppable, and not logged.
     fn revision_stack(
         &self,
         root: &Path,
@@ -1720,7 +1720,7 @@ impl GitPort for SubprocessGit {
     }
 
     fn worktrees(&self, root: &Path) -> Result<Vec<WorktreeEntry>, GitError> {
-        // The folders under `<common dir>/gitmaster/` are internal (D154): not listed.
+        // The folders under `<common dir>/gitmaster/` are internal: not listed.
         let internal = canonical_or_as_is(&self.common_dir(root)?).join("gitmaster");
         let mut entries = self.all_worktrees(root)?;
         entries.retain(|entry| !canonical_or_as_is(Path::new(&entry.path)).starts_with(&internal));
@@ -2096,7 +2096,7 @@ impl GitPort for SubprocessGit {
                 .env("GIT_TERMINAL_PROMPT", "0")
                 .stdin(Stdio::null());
             git.logged(command, None)?;
-            // The clone's branch is free for a member (D274); an empty clone has nothing to detach.
+            // The clone's branch is free for a member; an empty clone has nothing to detach.
             let mut born = git.git(&dest);
             born.args(crate::workspace::BORN_HEAD);
             if git.logged(born, None).is_ok() {
@@ -2597,7 +2597,7 @@ fn default_permissions(mode: &str) -> Option<std::fs::Permissions> {
 /// The reason `discard_moved` gives when the file changed after the move started.
 const MOVED_CHANGED: &str = "the file changed after the move started";
 
-/// Parses `git merge-tree --write-tree --name-only -z` (D109). The first
+/// Parses `git merge-tree --write-tree --name-only -z`. The first
 /// NUL-terminated token is the merged tree. On a conflict the conflicted file
 /// names follow, up to an empty token; the informational messages after that
 /// empty token are not used.
@@ -2769,7 +2769,7 @@ fn has_ref(repo: &Repository, name: &str) -> bool {
     repo.find_reference(name).is_ok()
 }
 
-/// The most changed paths a change may list (D214 (1)); more than this is `None`, which fails closed.
+/// The most changed paths a change may list; more than this is `None`, which fails closed.
 const MAX_CHANGED_PATHS: usize = 10_000;
 
 /// The tip of local branch `name`; `None` when there is no such branch.
@@ -2989,7 +2989,7 @@ pub fn parse_status(raw: &[u8]) -> Result<RepoStatus, GitError> {
             };
             let mut parts = line.splitn(fields + 1, ' ');
             let xy = parts.nth(1).ok_or_else(bad)?.as_bytes();
-            // The `<sub>` field follows XY in all three kinds (D175).
+            // The `<sub>` field follows XY in all three kinds.
             let sub = parts.next().ok_or_else(bad)?;
             let path = parts.nth(fields - 3).ok_or_else(bad)?.to_owned();
             if xy.len() != 2 {
@@ -3137,7 +3137,7 @@ fn canonical_or_as_is(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// The config key of a branch's description (D215 (1)), after the branch name is checked.
+/// The config key of a branch's description, after the branch name is checked.
 fn description_key(branch: &str) -> Result<String, GitError> {
     if let Some(problem) = branch::name_problem(branch) {
         return Err(GitError(problem.into()));

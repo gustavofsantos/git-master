@@ -1,4 +1,4 @@
-//! The reflog of HEAD (B3, D95): the parse of `git reflog show` and the check of
+//! The reflog of HEAD (B3): the parse of `git reflog show` and the check of
 //! a commit id before a detached checkout. Pure; the Git runs are in `git.rs`.
 
 use gm_schema::ReflogEntry;

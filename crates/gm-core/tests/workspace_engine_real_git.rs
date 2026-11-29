@@ -1,4 +1,4 @@
-//! The workspace commands of the engine (D183 (1)) against real repositories in temporary
+//! The workspace commands of the engine against real repositories in temporary
 //! directories: the reads answer with the listing, the plan and the removal inspection; the writes
 //! create, remove and check out members.
 
@@ -334,7 +334,7 @@ fn create_writes_the_folder_its_members_and_their_pointer_files() {
         git_in(&c, &["rev-parse", "--abbrev-ref", "feat/c"]),
         "feat/c"
     );
-    // The member's repository lists the workspace (D180 (2)).
+    // The member's repository lists the workspace.
     for repo in [&b, &c] {
         let common = git_in(
             repo,
@@ -621,7 +621,7 @@ fn closing_removes_the_window_own_workspace_when_nothing_would_be_lost() {
     harness.open(&scratch.ws("shut"));
     let path = text(&scratch.ws("shut"));
 
-    // Without `closing` the window's own workspace is refused, even forced (D183 (4)).
+    // Without `closing` the window's own workspace is refused, even forced.
     let refused = harness.human(CommandKind::RemoveWorkspace {
         path: path.clone(),
         force: true,
@@ -758,7 +758,7 @@ fn a_workspace_marked_with_the_old_kind_key_is_listed_and_removed_from_its_windo
 }
 
 // Changing the members of a workspace that exists, and the clone that brings a repository for
-// one (D256).
+// one.
 
 fn members_request(members: &[(&Path, &str)]) -> Vec<MemberRequest> {
     members
@@ -1121,7 +1121,7 @@ fn a_clone_that_fails_creates_nothing_and_says_why() {
     assert!(!target.exists());
 }
 
-/// `gitmaster workspace <words>` with the scratch identity, asserting success (D269 setup).
+/// `gitmaster workspace <words>` with the scratch identity, asserting success.
 fn cli(scratch: &Scratch, words: &[&str]) -> String {
     let words: Vec<String> = words.iter().map(|w| (*w).to_owned()).collect();
     let git = SubprocessGit {

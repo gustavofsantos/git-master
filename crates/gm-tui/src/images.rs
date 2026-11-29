@@ -1,4 +1,4 @@
-//! Images on the File screen and in the diffs (D268): which files are images, which two
+//! Images on the File screen and in the diffs: which files are images, which two
 //! versions a diff compares, what is known of each image, and the thread that decodes them off
 //! the drawing. Drawing them is `kitty`'s; this knows nothing of the terminal.
 
@@ -19,7 +19,7 @@ pub type ImageKey = (String, ImageAt);
 /// first, since a terminal cell grid never shows more.
 pub const MAX_SIDE: u32 = 2048;
 
-/// The extensions of the formats shown (D268).
+/// The extensions of the formats shown.
 const EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 
 /// Whether `path` names an image the companion shows.

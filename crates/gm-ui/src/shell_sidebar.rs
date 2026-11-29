@@ -198,7 +198,7 @@ impl StatusView {
             }))
     }
 
-    /// The WORKSPACES section (D183): its header with the New Workspace control, then the
+    /// The WORKSPACES section: its header with the New Workspace control, then the
     /// workspaces under the root. It shows in every window, since the list needs no repository.
     fn workspaces_section(&self, cx: &Context<Self>) -> Div {
         let here = self.model.status().map(|status| status.root.as_str());
@@ -223,7 +223,7 @@ impl StatusView {
             }))
     }
 
-    /// Asks the engine for the workspaces under the root (D183): when the window starts, when the
+    /// Asks the engine for the workspaces under the root: when the window starts, when the
     /// section opens, and after a workspace is created or removed.
     pub(crate) fn request_workspaces(&mut self) {
         let id = self
@@ -537,7 +537,7 @@ fn new_worktree_button(cx: &Context<StatusView>) -> Stateful<Div> {
         )
 }
 
-/// The "+" of the Workspaces header, which opens New Workspace (D183).
+/// The "+" of the Workspaces header, which opens New Workspace.
 fn new_workspace_button(cx: &Context<StatusView>) -> Stateful<Div> {
     div()
         .id("workspaces-new")
@@ -577,7 +577,7 @@ fn remove_button(path: &str, group: SharedString, cx: &Context<StatusView>) -> S
 }
 
 /// The "×" of a workspace row, which shows on its hover, the window's own row included
-/// (D186 (3)). It runs Remove Workspace, as the menu does.
+///. It runs Remove Workspace, as the menu does.
 fn workspace_remove_button(
     path: &str,
     group: SharedString,
@@ -794,7 +794,7 @@ fn tree_row(
 }
 
 /// The left click on a branch row: on the History page it shows the branch's
-/// history (One ref, D34); it never checks the branch out.
+/// history (One ref); it never checks the branch out.
 fn show_history_of(
     name: &str,
     cx: &Context<StatusView>,

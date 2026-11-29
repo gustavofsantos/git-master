@@ -1,4 +1,4 @@
-//! The tips the banner shows when the companion starts (D267). A tip names actions, not
+//! The tips the banner shows when the companion starts. A tip names actions, not
 //! keys: `{name}` stands for the keys of action `name` in the person's own key map, so a
 //! remapped key shows as remapped and a tip whose action has no key is not shown.
 

@@ -1,5 +1,5 @@
 //! Reads what moving the Working Copy change of one file to a branch or a
-//! worktree would refuse (D109). It writes nothing that a user can see: the
+//! worktree would refuse. It writes nothing that a user can see: the
 //! snapshot and the merge trees are unreferenced objects, and the three-way
 //! merges are computations. Not recorded in the command log.
 
@@ -119,7 +119,7 @@ fn worktree_target(
     file_target(git, root, target, path)
 }
 
-/// The per-file plan (D109) for a file in a worktree target.
+/// The per-file plan for a file in a worktree target.
 fn file_target(
     git: &dyn GitPort,
     root: &Path,

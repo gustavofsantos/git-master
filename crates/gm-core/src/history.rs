@@ -24,7 +24,7 @@ pub struct HistoryPage {
 }
 
 /// The walk of HEAD, read a page at a time. Between pages git waits on a
-/// full pipe, so it does no work the list has not asked for (D32).
+/// full pipe, so it does no work the list has not asked for.
 pub trait HistoryStream: Send {
     /// The next commits, at most `limit`.
     fn next_page(&mut self, limit: usize) -> Result<HistoryPage, GitError>;

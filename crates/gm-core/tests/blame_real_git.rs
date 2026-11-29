@@ -1,4 +1,4 @@
-//! The whole-file blame of the terminal companion (D247) against real repositories in
+//! The whole-file blame of the terminal companion against real repositories in
 //! temporary directories. Each test removes its directory when it ends.
 
 use std::path::Path;

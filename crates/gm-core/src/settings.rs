@@ -12,7 +12,7 @@
 //! | `gitmaster.lineWrap` | boolean, default on: the terminal companion's File screen wraps long lines |
 //! | `gitmaster.images` | `auto` (default), `kitty` or `off`: images in the terminal companion |
 //! | `gitmaster.tips` | boolean, default on: the terminal companion shows a tip when it starts |
-//! | `gitmaster-open.<extension>.command` | the program the terminal companion opens such files with (D272) |
+//! | `gitmaster-open.<extension>.command` | the program the terminal companion opens such files with |
 //!
 //! An empty `gitmaster-open.<extension>.command` clears what the layers below it set, so a
 //! repository can remove a global entry.
@@ -35,7 +35,7 @@ pub enum DiffLayout {
     Split,
 }
 
-/// What `gitmaster.images` asks of the terminal companion (D268).
+/// What `gitmaster.images` asks of the terminal companion.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TerminalImages {
     /// Images where the terminal is known to draw them.
@@ -63,7 +63,7 @@ pub struct Settings {
     /// Whether the terminal companion draws images. Read only, like `line_wrap`.
     pub images: TerminalImages,
     /// The command that opens a file by its extension (lower case, without the dot) instead of
-    /// the editor, from `gitmaster-open.<extension>.command` (D272). Read only, like `line_wrap`.
+    /// the editor, from `gitmaster-open.<extension>.command`. Read only, like `line_wrap`.
     pub openers: BTreeMap<String, String>,
 }
 

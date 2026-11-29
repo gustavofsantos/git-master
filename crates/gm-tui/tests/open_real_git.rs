@@ -1,4 +1,4 @@
-//! `gitmaster tui` against real Git in temporary repositories (D235).
+//! `gitmaster tui` against real Git in temporary repositories.
 
 use std::path::Path;
 use std::process::Command;

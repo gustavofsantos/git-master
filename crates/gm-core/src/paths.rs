@@ -2,7 +2,7 @@
 //! config directory is `$XDG_CONFIG_HOME/gitmaster`, or `~/.config/gitmaster` when that is unset;
 //! the data directory is `$XDG_DATA_HOME/gitmaster`, or `~/.local/share/gitmaster`. A relative or
 //! empty XDG value is ignored, and without a home directory there is no directory. Nothing is
-//! written into a repository (D17, D64).
+//! written into a repository.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

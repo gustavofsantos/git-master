@@ -1,4 +1,4 @@
-//! What the companion knows of the repository, as the engine last reported it (D241): the
+//! What the companion knows of the repository, as the engine last reported it: the
 //! status, the line counts, the branch's changes against its base, and
 //! the diffs of the files a screen unfolded, with the colors of their code.
 
@@ -23,7 +23,7 @@ pub enum Group {
     Untracked,
     Unstaged,
     Staged,
-    /// The branch's commits against its base (D237).
+    /// The branch's commits against its base.
     Branch,
     /// The commit the Diff screen shows (`Repo::commit`).
     Commit,
@@ -128,9 +128,9 @@ pub struct Repo {
     pub commits: Option<History>,
     pub stashes: Vec<StashEntry>,
     /// The branch's description (`branch.<name>.description`) and the branch it was read
-    /// for; shown under its head only while that branch is checked out (D266).
+    /// for; shown under its head only while that branch is checked out.
     pub description: Option<(String, String)>,
-    /// The images read for the File screen and the diffs, by path and version (D268).
+    /// The images read for the File screen and the diffs, by path and version.
     pub images: HashMap<crate::images::ImageKey, crate::images::Picture>,
     /// The commit the Diff screen shows, with its files.
     pub commit: Option<CommitDetail>,
@@ -138,9 +138,9 @@ pub struct Repo {
     pub file: Option<FileText>,
     /// The file the Blame screen shows, and who last changed each of its lines.
     pub blame: Option<(String, Vec<BlameEntry>)>,
-    /// The colors of the blamed lines, by index (D251 (4)).
+    /// The colors of the blamed lines, by index.
     pub blame_colors: HashMap<usize, LineColors>,
-    /// What the History screen shows, while it is on the stack (D278).
+    /// What the History screen shows, while it is on the stack.
     pub history: Option<crate::history_screens::HistoryList>,
 }
 
@@ -155,7 +155,7 @@ pub struct FileText {
     pub note: Option<String>,
     /// The text is the first part of a larger file.
     pub truncated: bool,
-    /// The file is binary: an image is shown instead of lines (D268).
+    /// The file is binary: an image is shown instead of lines.
     pub binary: bool,
 }
 
@@ -215,7 +215,7 @@ impl FileText {
 /// Where a line's colors are kept: a diff's hunk and line, or a line's index and 0.
 pub type LineKey = (usize, usize);
 
-/// What a color job colors (D251 (2)). A new job stops only the job of the same target.
+/// What a color job colors. A new job stops only the job of the same target.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ColorTarget {
     /// One side of a file's diff: the old (context and removed lines) or the new (context
@@ -227,7 +227,7 @@ pub enum ColorTarget {
     },
     /// The lines the Blame screen shows.
     Blame,
-    /// The text of one pane of the Merge screen (D277).
+    /// The text of one pane of the Merge screen.
     Merge(MergePane),
 }
 

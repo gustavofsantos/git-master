@@ -1,5 +1,5 @@
 //! Carries out a move of one file's Working Copy change to a branch or a
-//! worktree (D109). The order is the safety: the target receives the change
+//! worktree. The order is the safety: the target receives the change
 //! before the source loses it, and every refusal is decided before anything is
 //! written. A failure at any step returns an error and stops; the data then
 //! lives in the source, in the target, or in both.
@@ -40,7 +40,7 @@ pub fn run(
     if let Some(blocker) = preview(git, root, path, target)?.blockers.first() {
         return Err(describe(blocker));
     }
-    // Step 2: the snapshot of the file, kept by a ref that is not removed (D109, Q24).
+    // Step 2: the snapshot of the file, kept by a ref that is not removed.
     let snapshot = git
         .snapshot_paths(root, &[path.to_owned()])
         .map_err(|e| e.0)?;
@@ -96,7 +96,7 @@ fn ours_rev(name: &str, create: bool) -> String {
     }
 }
 
-/// Commits the change on the branch `name` without a checkout (D109, branch
+/// Commits the change on the branch `name` without a checkout (branch
 /// target). The tree is a three-way merge of the snapshot onto the tip, so the
 /// tip's own changes stay; the branch moves only from the tip it was read at.
 fn commit_on_branch(
@@ -129,7 +129,7 @@ fn commit_on_branch(
 }
 
 /// Applies the change of `path` to the file on disk in the worktree at
-/// `folder` (D109, worktree target). The index of that worktree is not touched.
+/// `folder` (worktree target). The index of that worktree is not touched.
 fn write_worktree(
     git: &dyn GitPort,
     root: &Path,
@@ -225,7 +225,7 @@ fn changed_in(folder: &Path) -> String {
 }
 
 /// Writes `bytes` to `path` under `folder` through a temporary file in the same
-/// folder, renamed over the file (D109). Nothing is written when the file on
+/// folder, renamed over the file. Nothing is written when the file on
 /// disk is not `expected` any more, or when a symbolic link is on the way.
 /// `expected` of `None` means the file must be absent, and it is never replaced.
 /// Permissions come from the file on disk, or from `mode_from` for a new file.
@@ -272,7 +272,7 @@ fn write_guarded(
 }
 
 /// Removes `path` under `folder`, while the file on disk still holds `expected`
-/// (D109). A symbolic link on the way is refused.
+///. A symbolic link on the way is refused.
 fn remove_guarded(folder: &Path, path: &str, expected: Option<&[u8]>) -> Result<(), String> {
     if crosses_symlink(folder, path)? {
         return Err(describe(&MoveBlocker::UnsafePath));

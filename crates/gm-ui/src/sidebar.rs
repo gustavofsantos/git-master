@@ -10,12 +10,12 @@ use gm_schema::BranchEntry;
 pub enum Section {
     Branches,
     Worktrees,
-    /// The workspaces under the root (D183).
+    /// The workspaces under the root.
     Workspaces,
 }
 
 /// Which sections are folded. When a window starts, Branches is open and the others are folded
-/// (D184, UI redesign); the choice is kept for the window only.
+/// (UI redesign); the choice is kept for the window only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Folded {
     /// Indexed by `Section::index`.

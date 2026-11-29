@@ -1,4 +1,4 @@
-//! The Merge screen's state and actions (D277): the two sides of a conflicted file over its
+//! The Merge screen's state and actions: the two sides of a conflicted file over its
 //! Result, resolved conflict by conflict. The picks, the counter, Apply and the recorded
 //! resolution are `gm_view::conflict::ResolverState`, shared with the app; the rows that keep
 //! the three panes aligned are `gm_view::merge_rows`. This file holds what the companion adds:

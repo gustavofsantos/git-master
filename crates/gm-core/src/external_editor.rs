@@ -1,10 +1,10 @@
-//! Opens a file in the person's own editor (D233). The command is the Git config key
+//! Opens a file in the person's own editor. The command is the Git config key
 //! `gitmaster.editor`, split into words here and never given to a shell; without it, the
 //! system opens the file with the application it has for it. The editor is started and left
 //! alone: the app does not wait for it and reads nothing from it.
 //!
 //! Files of some extensions can open in a program of their own instead of the editor, such as
-//! a spreadsheet viewer for `.csv`: `gitmaster-open.<extension>.command` (D272).
+//! a spreadsheet viewer for `.csv`: `gitmaster-open.<extension>.command`.
 
 use std::collections::BTreeMap;
 use std::path::Path;

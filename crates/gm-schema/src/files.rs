@@ -58,10 +58,10 @@ pub struct DirListing {
 }
 
 /// The most bytes of an image `ReadImage` reads; a larger one is answered with its size only
-/// (D268).
+///.
 pub const IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
 
-/// Where `ReadImage` reads a file from (D268).
+/// Where `ReadImage` reads a file from.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum ImageAt {
@@ -73,7 +73,7 @@ pub enum ImageAt {
     Commit { rev: String },
 }
 
-/// What `ReadImage` found (D268).
+/// What `ReadImage` found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum ImageBytes {

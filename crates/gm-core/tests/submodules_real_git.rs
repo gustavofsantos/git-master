@@ -1,5 +1,5 @@
 //! Submodules in the file list and the text search, against real repositories in
-//! temporary directories (D175). A submodule is cloned with `git submodule add`
+//! temporary directories. A submodule is cloned with `git submodule add`
 //! from a local repository, which needs `protocol.file.allow` in the test only;
 //! another submodule is a linked worktree of a second repository.
 

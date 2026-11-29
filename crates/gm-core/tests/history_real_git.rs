@@ -365,7 +365,7 @@ fn pages_of_a_5000_commit_history_are_rev_list_with_no_gap_or_repeat() {
     assert_eq!(got, expected, "the pages must be the walk, in order");
     let unique: std::collections::BTreeSet<_> = got.iter().collect();
     assert_eq!(unique.len(), 5000, "no commit may repeat");
-    // Reading never writes the commit-graph (D32).
+    // Reading never writes the commit-graph.
     assert!(!dir.path().join(".git/objects/info/commit-graph").exists());
     assert!(!dir.path().join(".git/objects/info/commit-graphs").exists());
 }

@@ -81,7 +81,7 @@ fn restore() {
 /// How long the terminal has to answer the palette query.
 const ANSWER_DEADLINE: Duration = Duration::from_millis(150);
 
-/// Asks the terminal for its colors and blends the tints from them (D250); `None` when colors
+/// Asks the terminal for its colors and blends the tints from them; `None` when colors
 /// are off, the terminal cannot show 24-bit color, or it did not answer in time. Runs in raw
 /// mode before the first event read, so the answers never reach the key reader.
 fn ask_tints() -> Option<Tints> {

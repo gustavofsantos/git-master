@@ -1,4 +1,4 @@
-//! Locking, unlocking and pruning worktrees (slice 1c, W6; D31) against real
+//! Locking, unlocking and pruning worktrees (slice 1c, W6) against real
 //! repositories in temporary directories. Each test removes its directory when
 //! it ends.
 

@@ -1,4 +1,4 @@
-//! The state of the Changes page's Branch and Compare tabs (D231): the tab on
+//! The state of the Changes page's Branch and Compare tabs: the tab on
 //! screen, the revisions and the mode the tabs read, the answers in flight and
 //! the pickers' suggestions. Pure: no GPUI, so every rule is unit-tested on its
 //! own. The view draws what this holds and sends the commands it asks for.
@@ -9,7 +9,7 @@ use gm_schema::{BranchEntry, CommandKind, CommitFile, OperationId, RangeMode, Re
 
 use crate::fuzzy::fuzzy_match;
 
-/// The tab of the Changes page on screen (D231 (1)). The choice lasts while the
+/// The tab of the Changes page on screen. The choice lasts while the
 /// window is open; opening another repository goes back to `Uncommitted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChangesTab {
@@ -119,7 +119,7 @@ impl RangeView {
     }
 }
 
-/// One of the two fields of the Compare tab (D231 (3)).
+/// One of the two fields of the Compare tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
     From,
@@ -397,7 +397,7 @@ impl CompareState {
     }
 
     /// Whether `id` is a read of the Compare tabs whose failure stays out of the
-    /// status bar (D232): the range read in flight, which says why in its own field,
+    /// status bar: the range read in flight, which says why in its own field,
     /// or the tags read, whose failure just leaves the suggestions empty.
     #[must_use]
     pub fn failure_stays_inline(&self, id: OperationId) -> bool {
@@ -435,7 +435,7 @@ impl CompareState {
     }
 }
 
-/// The header of the shown range (D231 (2), (3)): `to against from` on the Branch
+/// The header of the shown range ((3)): `to against from` on the Branch
 /// tab, `from (short) → to (short)` on the Compare tab. Empty for Uncommitted.
 #[must_use]
 pub fn header(range: &RevisionRange, tab: ChangesTab) -> String {
@@ -477,7 +477,7 @@ pub fn empty_notice(tab: ChangesTab, range: &RevisionRange) -> String {
     }
 }
 
-/// What the summary line under the tab area shows (D231 (2), (3)).
+/// What the summary line under the tab area shows ((3)).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Summary {
     /// Nothing has been read yet: an empty line.
@@ -509,7 +509,7 @@ pub fn summary(tab: ChangesTab, view: &RangeView) -> Summary {
     }
 }
 
-/// The line the file list ends with when some files are not listed (D231 (5)).
+/// The line the file list ends with when some files are not listed.
 #[must_use]
 pub fn more_line(more: usize) -> Option<String> {
     (more > 0).then(|| format!("and {more} more files, not shown."))
@@ -542,7 +542,7 @@ pub fn base_rows(branches: &[BranchEntry], current: Option<&str>) -> Vec<BaseRow
         .collect()
 }
 
-/// The rows a field's suggestion list shows at most (D231 (3)).
+/// The rows a field's suggestion list shows at most.
 pub const SUGGESTION_ROWS: usize = 8;
 
 /// What a picker suggests for one typed revision.
@@ -630,7 +630,7 @@ pub struct BaseOption {
     pub name: String,
 }
 
-/// The bases the Base picker offers (D231 (2)): the local branches, then the remote ones.
+/// The bases the Base picker offers: the local branches, then the remote ones.
 /// The current branch is never offered, and a name is listed once.
 #[must_use]
 pub fn base_options(branches: &[BranchEntry], current: Option<&str>) -> Vec<BaseOption> {

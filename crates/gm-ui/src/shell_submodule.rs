@@ -1,4 +1,4 @@
-//! The commit pane of a submodule row (D175): the commits the submodule gained,
+//! The commit pane of a submodule row: the commits the submodule gained,
 //! newest first, one line each with its author and age, read-only. It takes the
 //! place of the diff pane while the row is selected, since a submodule has no
 //! diff to show here. Its state is read by the engine, like the Reflog page's
@@ -18,7 +18,7 @@ const ROW_HEIGHT: f32 = 24.;
 
 impl StatusView {
     /// Asks the engine for the state of each submodule of the status, after every
-    /// status refresh (D175). Nothing is asked while an open is in flight: its
+    /// status refresh. Nothing is asked while an open is in flight: its
     /// answer would describe the repository being left.
     pub(crate) fn request_submodules(&mut self) {
         if self.model.is_opening() {

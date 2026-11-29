@@ -36,7 +36,7 @@ use crate::workspace::{self, CreateRequest, Workspaces};
 use crate::worktree;
 
 /// One state change of one operation. The log is audit, and the base for undo
-/// later; it is not replayed to rebuild state (design/architecture.md).
+/// later; it is not replayed to rebuild state (`ARCHITECTURE.md`, engine rule 7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogEntry {
     pub id: OperationId,
@@ -62,15 +62,15 @@ pub struct Engine {
     stack: Option<ActiveDetail>,
     /// Commit stack reads accepted since the last call; see `take_stack_jobs`.
     stack_jobs: Vec<StackJob>,
-    /// The changes between two revisions in flight (D231), if any.
+    /// The changes between two revisions in flight, if any.
     range: Option<ActiveDetail>,
     /// Range reads accepted since the last call; see `take_range_jobs`.
     range_jobs: Vec<RangeJob>,
-    /// The file diffs of a revision range in flight (D231 (4)), if any.
+    /// The file diffs of a revision range in flight, if any.
     revision_stack: Option<ActiveDetail>,
     /// Revision stack reads accepted since the last call; see `take_revision_stack_jobs`.
     revision_stack_jobs: Vec<StackJob>,
-    /// The tag listing in flight (D231 (4b)), if any.
+    /// The tag listing in flight, if any.
     tags_read: Option<ActiveDetail>,
     /// Tag listings accepted since the last call; see `take_tags_jobs`.
     tags_jobs: Vec<TagsJob>,
@@ -96,7 +96,7 @@ pub struct Engine {
     text_search: Option<ActiveDetail>,
     /// Text searches accepted since the last call; see `take_text_jobs`.
     text_jobs: Vec<TextJob>,
-    /// The whole-file blame in flight (D247).
+    /// The whole-file blame in flight.
     blame: Option<ActiveDetail>,
     /// Whole-file blames accepted since the last call; see `take_blame_jobs`.
     blame_jobs: Vec<BlameJob>,
@@ -104,7 +104,7 @@ pub struct Engine {
     remote: Option<ActiveRemote>,
     /// Remote operations accepted since the last call; see `take_remote_jobs`.
     remote_jobs: Vec<RemoteJob>,
-    /// The home folder a workspace root may start with `~` (D174 (4)), from `HOME` at start.
+    /// The home folder a workspace root may start with `~`, from `HOME` at start.
     workspace_home: Option<PathBuf>,
     /// The global Git configuration the workspace commands' Git calls read; `None` reads the
     /// process's own. See `set_workspace_global_config`.
@@ -139,12 +139,12 @@ struct ActiveDetail {
 struct ActiveRemote {
     op: ActiveHistory,
     root: PathBuf,
-    /// Update Workspace (D269 (4)): the workspace, and what its fetch thread found: the
+    /// Update Workspace: the workspace, and what its fetch thread found: the
     /// repositories whose fetch failed, with Git's message.
     update: Option<(PathBuf, FetchFailures)>,
 }
 
-/// The repositories whose fetch failed in Update Workspace, with Git's message (D269 (4)),
+/// The repositories whose fetch failed in Update Workspace, with Git's message,
 /// filled on the fetch thread and read when its report comes back.
 type FetchFailures = Arc<Mutex<BTreeMap<String, String>>>;
 
@@ -200,7 +200,7 @@ impl Engine {
         self.target_at(&root, member)
     }
 
-    /// Where a review command runs (D214 (5)). Outside a workspace a member is refused; inside
+    /// Where a review command runs. Outside a workspace a member is refused; inside
     /// one a command names its member, and the member's checkout is where its Git calls and
     /// review store are. A repository is judged at its own root.
     fn target_at(&self, root: &Path, member: Option<&str>) -> Result<Target, String> {
@@ -214,13 +214,13 @@ impl Engine {
         }
     }
 
-    /// Whether `root` is a workspace repository (D174).
+    /// Whether `root` is a workspace repository.
     fn is_workspace(&self, root: &Path) -> bool {
         Workspaces::new(self.git.as_ref(), self.workspace_config.clone()).is_workspace(root)
     }
 
     /// The checkout of member `name` in the workspace at `root`: a registered member whose
-    /// folder exists (D214 (5)). Its definitions are the workspace's, judged for that member.
+    /// folder exists. Its definitions are the workspace's, judged for that member.
     fn member_target(&self, root: &Path, name: &str) -> Result<Target, String> {
         let members = Workspaces::new(self.git.as_ref(), self.workspace_config.clone())
             .members(root)
@@ -237,7 +237,7 @@ impl Engine {
         })
     }
 
-    /// Sets the global Git configuration the workspace commands' Git calls read (D177 (5)). `None`
+    /// Sets the global Git configuration the workspace commands' Git calls read. `None`
     /// reads the process's own. Tests give the commits of a workspace an identity this way.
     pub fn set_workspace_global_config(&mut self, path: Option<PathBuf>) {
         self.workspace_config = path;
@@ -271,7 +271,7 @@ impl Engine {
         std::mem::take(&mut self.text_jobs)
     }
 
-    /// The whole-file blames accepted since the last call (D247). The caller runs each job on
+    /// The whole-file blames accepted since the last call. The caller runs each job on
     /// a thread of its own and passes its report back to `blame_report`.
     pub fn take_blame_jobs(&mut self) -> Vec<BlameJob> {
         std::mem::take(&mut self.blame_jobs)
@@ -363,7 +363,7 @@ impl Engine {
                 });
             }
         }
-        // Update Workspace moves the members once the fetch thread is done (D269 (4)); a member
+        // Update Workspace moves the members once the fetch thread is done; a member
         // that failed fails the operation, a skipped one does not.
         let (mut state, mut detail) = (state, detail);
         if state == OperationState::Done
@@ -601,7 +601,7 @@ impl Engine {
         }
     }
 
-    /// Turns a whole-file blame into its answer (D247). A report for a read that was
+    /// Turns a whole-file blame into its answer. A report for a read that was
     /// superseded, or for a repository that was left, is dropped.
     pub fn blame_report(&mut self, report: BlameReport) -> Vec<Event> {
         match self.blame.take() {
@@ -962,7 +962,7 @@ impl Engine {
             return Ok(Vec::new());
         }
         // A page that does not continue the walk starts a new one of HEAD; a
-        // `LoadHistory` starts the walk of its scope (D139).
+        // `LoadHistory` starts the walk of its scope.
         let revs = match kind {
             CommandKind::LoadHistory { scope } => {
                 history_scope::history_revs(self.git.as_ref(), &root, scope)?
@@ -1122,9 +1122,9 @@ impl Engine {
         vec![self.finish_op(&active.op, OperationState::Cancelled, None)]
     }
 
-    /// Starts the changes between two revisions (D231). A read in flight is
+    /// Starts the changes between two revisions. A read in flight is
     /// superseded: it is stopped and cancelled. Returns the events of that cancellation.
-    /// Not logged (D28), so the cancellation carries no log entry either.
+    /// Not logged, so the cancellation carries no log entry either.
     fn start_range(
         &mut self,
         id: OperationId,
@@ -1141,7 +1141,7 @@ impl Engine {
         Ok(self.queue_range(id, kind, read))
     }
 
-    /// Starts the Branch tab's read (D231 (4b)): HEAD against the merge base with `base`,
+    /// Starts the Branch tab's read: HEAD against the merge base with `base`,
     /// or with the default branch when `base` is `None`. Each refusal of the page is
     /// returned as its message, and nothing changes. Shares the range slot.
     fn start_branch_change(
@@ -1221,7 +1221,7 @@ impl Engine {
         superseded
     }
 
-    /// Starts the tag listing (D231 (4b)). A listing in flight is superseded.
+    /// Starts the tag listing. A listing in flight is superseded.
     fn start_tags(&mut self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let read = self.git.list_tags(&root).map_err(|e| e.0)?;
@@ -1251,7 +1251,7 @@ impl Engine {
         )]
     }
 
-    /// Starts the file diffs of the range between two full ids (D231 (4)). A read in
+    /// Starts the file diffs of the range between two full ids. A read in
     /// flight is superseded. Returns the events of that cancellation.
     fn start_revision_stack(
         &mut self,
@@ -1455,7 +1455,7 @@ impl Engine {
         Ok(superseded)
     }
 
-    /// Starts the blame of a whole file (D247), as a provenance job. A blame in flight is
+    /// Starts the blame of a whole file, as a provenance job. A blame in flight is
     /// superseded: it is stopped and cancelled.
     fn start_blame(
         &mut self,
@@ -1494,7 +1494,7 @@ impl Engine {
         )]
     }
 
-    /// Turns the lines of a whole-file blame into its answer (D247).
+    /// Turns the lines of a whole-file blame into its answer.
     fn blame_answer(active: &ActiveDetail, report: BlameReport) -> Vec<Event> {
         let CommandKind::LoadBlame { path } = &active.op.kind else {
             return vec![Self::operation_changed(
@@ -1622,7 +1622,7 @@ impl Engine {
     }
 
     /// The event that ends an operation, without a log entry. A read ends this way: reads are
-    /// not in the command log (D28, D144).
+    /// not in the command log.
     fn operation_changed(
         active: &ActiveHistory,
         state: OperationState,
@@ -1852,7 +1852,7 @@ impl Engine {
 
     /// The branch list, with the configured user email so the UI can tell
     /// which branches are the user's own.
-    /// One page of the reflog of HEAD (B3, D95). One entry more than a page is
+    /// One page of the reflog of HEAD (B3). One entry more than a page is
     /// read, so `has_more` is known without a second run. Reads only.
     fn load_reflog(&self, id: OperationId, skip: u32) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
@@ -1870,7 +1870,7 @@ impl Engine {
         }])
     }
 
-    /// The state of one submodule (D175). The path is checked before Git runs; a
+    /// The state of one submodule. The path is checked before Git runs; a
     /// read, so nothing is recorded.
     fn load_submodule(&self, id: OperationId, path: &str) -> Result<Vec<Event>, String> {
         submodule::check_path(path)?;
@@ -1882,7 +1882,7 @@ impl Engine {
         Ok(vec![Event::SubmoduleLoaded { id, submodule }])
     }
 
-    /// The checked-out submodules of the repository (D181), the workspace's members. The same test
+    /// The checked-out submodules of the repository, the workspace's members. The same test
     /// the threads capture uses. A read, so nothing is recorded.
     fn list_members(&self, id: OperationId) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
@@ -1893,7 +1893,7 @@ impl Engine {
         Ok(vec![Event::MembersListed { id, members }])
     }
 
-    /// Detaches HEAD at a commit, as a reflog entry is checked out (B3, D95). The
+    /// Detaches HEAD at a commit, as a reflog entry is checked out (B3). The
     /// id is checked before Git runs. The status and the branch list follow, as
     /// after a branch change.
     fn checkout_commit(&self, id: OperationId, oid: &str) -> Result<Vec<Event>, String> {
@@ -1917,7 +1917,7 @@ impl Engine {
     }
 
     /// The branches of the repository at `repo`, read without opening it as the window's repository
-    /// (D195). A read, so nothing is recorded.
+    ///. A read, so nothing is recorded.
     fn list_repo_branches(&self, id: OperationId, repo: &str) -> Result<Vec<Event>, String> {
         if repo.trim().is_empty() {
             return Err("no repository was given".to_owned());
@@ -2054,7 +2054,7 @@ impl Engine {
         })
     }
 
-    /// Removes a worktree after the rule of D31 checks it again, now: the
+    /// Removes a worktree after the removal rule checks it again, now: the
     /// dialog's earlier inspection is not trusted.
     fn remove_worktree(
         &self,
@@ -2120,7 +2120,7 @@ impl Engine {
         Ok(vec![Event::DiffLoaded { id, side, diff }])
     }
 
-    /// `LoadChangeStats` (D236 (8)): a read, so nothing is recorded.
+    /// `LoadChangeStats`: a read, so nothing is recorded.
     fn load_change_stats(&self, id: OperationId) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
         let stats = self.git.change_stats(&root).map_err(|e| e.0)?;
@@ -2156,7 +2156,7 @@ impl Engine {
         Ok(vec![Event::StashesListed { id, stashes }])
     }
 
-    /// The conflict commands (D114). A read answers with the file's stages merged
+    /// The conflict commands. A read answers with the file's stages merged
     /// into markers. The resolution changes the index.
     fn conflict_command(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         match kind {
@@ -2191,7 +2191,7 @@ impl Engine {
         }
     }
 
-    /// The stash writes (B2, D94). An apply, a pop or a drop first
+    /// The stash writes (B2). An apply, a pop or a drop first
     /// checks that `stash@{index}` still is the stash the human listed, so a
     /// stale index never acts on another stash.
     fn stash_command(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
@@ -2248,7 +2248,7 @@ impl Engine {
         Ok(events)
     }
 
-    /// Discards every change of one file (B1, D93). The loss is
+    /// Discards every change of one file (B1). The loss is
     /// permanent. The status follows, as after a stage.
     fn discard_file(&self, id: OperationId, kind: &CommandKind) -> Result<Vec<Event>, String> {
         let CommandKind::DiscardFile {
@@ -2285,7 +2285,7 @@ impl Engine {
         Ok(vec![Event::StatusLoaded { id, status }])
     }
 
-    /// The workspace commands (D183). The reads answer with the listing, the plan and the removal
+    /// The workspace commands. The reads answer with the listing, the plan and the removal
     /// inspection, and write nothing. The writes refresh the open repository's
     /// status, which may be one of the members. The window's own workspace is the one that cannot
     /// be removed from it: the open repository stands for the directory the command runs in.
@@ -2357,7 +2357,7 @@ impl Engine {
                 ws.remove(Path::new(path), &root, *force, *closing)
                     .map_err(|e| e.to_string())?;
                 // A closing window's repository is the folder just removed: there is no status
-                // to read (D185).
+                // to read.
                 let mut events = if *closing {
                     Vec::new()
                 } else {
@@ -2380,7 +2380,7 @@ impl Engine {
     }
 
     /// The commands that change the members of a workspace that exists, and the clone that brings
-    /// a repository for one (D256). The reads write nothing.
+    /// a repository for one. The reads write nothing.
     fn workspace_member_command(
         &self,
         id: OperationId,
@@ -2448,7 +2448,7 @@ impl Engine {
         }
     }
 
-    /// Adds `members` to the workspace at `path` (D256 (3)). It refuses a plan with problems, or
+    /// Adds `members` to the workspace at `path`. It refuses a plan with problems, or
     /// with no member, before anything is written. A member that failed is reported; the ones
     /// added before it stay.
     fn add_workspace_members(
@@ -2491,7 +2491,7 @@ impl Engine {
         Ok(events)
     }
 
-    /// Creates the workspace `request` plans (D183). It refuses a plan with problems, or with no
+    /// Creates the workspace `request` plans. It refuses a plan with problems, or with no
     /// member, before anything is written. A member that failed is reported with the workspace,
     /// which exists either way.
     fn create_workspace(
@@ -2565,7 +2565,7 @@ impl Engine {
         }
     }
 
-    /// Record Combination (D180(3)): the gitlinks of the members whose commit is new are
+    /// Record Combination: the gitlinks of the members whose commit is new are
     /// committed alone, with the message the members list. Refusals leave nothing written.
     /// The answer is the same as a commit's: the new id and the status.
     fn record_combination(&self, id: OperationId) -> Result<Vec<Event>, String> {
@@ -2605,8 +2605,8 @@ impl Engine {
         self.loaded(id, &root, status)
     }
 
-    /// The bytes of the image at `path` in the working tree, the index or a commit (D268). A
-    /// file larger than `IMAGE_LIMIT` is answered with its size; a read never records (D28).
+    /// The bytes of the image at `path` in the working tree, the index or a commit. A
+    /// file larger than `IMAGE_LIMIT` is answered with its size; a read never records.
     fn read_image(
         &mut self,
         id: OperationId,
@@ -2631,7 +2631,7 @@ impl Engine {
         }])
     }
 
-    /// The branch description read (D215 (1)). A read: never recorded (D28).
+    /// The branch description read. A read: never recorded.
     fn description_command(
         &mut self,
         id: OperationId,
@@ -2683,7 +2683,7 @@ impl Engine {
     }
 
     fn record(&mut self, op: &Op, detail: Option<String>, events: &mut Vec<Event>) {
-        // A read is not logged (D28), and the stash list is a read.
+        // A read is not logged, and the stash list is a read.
         if !matches!(
             op.command.kind,
             CommandKind::ListStashes
@@ -2738,13 +2738,13 @@ fn success_message(kind: &CommandKind) -> &'static str {
     }
 }
 
-/// Where a review command runs (D214 (5)): the checkout whose Git calls and review store it uses.
+/// Where a review command runs: the checkout whose Git calls and review store it uses.
 #[derive(Clone, Debug)]
 pub(crate) struct Target {
     pub(crate) root: PathBuf,
 }
 
-/// The conflict commands (D114, D115): reads and writes of a conflicted file.
+/// The conflict commands: reads and writes of a conflicted file.
 fn is_conflict_command(kind: &CommandKind) -> bool {
     matches!(
         kind,
@@ -2754,7 +2754,7 @@ fn is_conflict_command(kind: &CommandKind) -> bool {
     )
 }
 
-/// The bytes of a stored image, or its size when it is larger than `IMAGE_LIMIT` (D268).
+/// The bytes of a stored image, or its size when it is larger than `IMAGE_LIMIT`.
 fn bytes_or_missing(content: Option<Vec<u8>>) -> ImageBytes {
     match content {
         None => ImageBytes::Missing,
@@ -2766,7 +2766,7 @@ fn bytes_or_missing(content: Option<Vec<u8>>) -> ImageBytes {
 }
 
 /// The image at `path` in the worktree `root`: a path that leaves the worktree is refused, a
-/// file larger than `IMAGE_LIMIT` is not read past its size (D268).
+/// file larger than `IMAGE_LIMIT` is not read past its size.
 fn read_worktree_image(root: &Path, path: &str) -> Result<ImageBytes, String> {
     let relative = Path::new(path);
     if relative.is_absolute()
@@ -2791,7 +2791,7 @@ fn read_worktree_image(root: &Path, path: &str) -> Result<ImageBytes, String> {
         .map_err(|error| format!("{path}: {error}"))
 }
 
-/// Whether `kind` is an approval or branch intent command (D215).
+/// Whether `kind` is an approval or branch intent command.
 fn is_description_command(kind: &CommandKind) -> bool {
     matches!(kind, CommandKind::ReadBranchDescription { .. })
 }
@@ -2805,7 +2805,7 @@ pub(crate) fn same_folder(open: &Path, path: &str) -> bool {
     }
 }
 
-/// Whether `kind` is a workspace command (D183).
+/// Whether `kind` is a workspace command.
 fn is_workspace_command(kind: &CommandKind) -> bool {
     matches!(
         kind,
@@ -4330,7 +4330,7 @@ mod tests {
             let (log, _) = run(&kinds);
             for n in 1..=kinds.len() as u64 {
                 let own: Vec<_> = log.iter().filter(|e| e.id == OperationId(n)).collect();
-                // A read is not logged (D28), so it has no entry to check.
+                // A read is not logged, so it has no entry to check.
                 if own.is_empty() {
                     continue;
                 }

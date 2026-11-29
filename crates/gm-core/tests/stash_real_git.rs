@@ -1,4 +1,4 @@
-//! Stashes (B2, D94) against real repositories in temporary directories: the
+//! Stashes (B2) against real repositories in temporary directories: the
 //! list, the four writes through the adapter and through the engine, the commit
 //! detail of a stash, and the command log. Each test removes its directory when
 //! it ends.

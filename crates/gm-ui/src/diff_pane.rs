@@ -1,5 +1,5 @@
 //! The diff of the selected file, one side at a time (Staged or Unstaged), with
-//! chunk actions in each hunk header and stage and unstage by line (D24). The
+//! chunk actions in each hunk header and stage and unstage by line. The
 //! read-only pane (H4c) shows every file of a commit in one list instead. The
 //! rows and the selection rules live in `diff_rows`; this file draws them and
 //! maps keys and clicks onto them.
@@ -182,7 +182,7 @@ fn mac_glyph(keys: &str) -> String {
 /// Height of every list row; `uniform_list` needs equal heights.
 const ROW_HEIGHT: f32 = 22.;
 
-/// Columns the split view moves per wheel step, sideways (D41).
+/// Columns the split view moves per wheel step, sideways.
 const SCROLL_STEP: usize = 4;
 
 const PAIR_WARNING: &str = "Half-staged −/+ pair: the index would lose both the old and the new line, and may not compile.";
@@ -219,18 +219,18 @@ pub enum DiffPaneEvent {
         action: Action,
         args: Args,
     },
-    /// Stage or unstage of selected lines (D24), sent to the engine as is.
+    /// Stage or unstage of selected lines, sent to the engine as is.
     Stage(StageTarget),
     Unstage(StageTarget),
     /// Escape in a read-only pane: back to the commit view.
     LeaveCommit,
-    /// Open File (D232): the shell opens `path` in the Code viewer at `line`, on
+    /// Open File: the shell opens `path` in the Code viewer at `line`, on
     /// the new side of the diff.
     OpenFile {
         path: String,
         line: Option<u32>,
     },
-    /// The user chose a layout in the header (D39); the shell saves it.
+    /// The user chose a layout in the header; the shell saves it.
     LayoutChosen(Layout),
 }
 
@@ -250,7 +250,7 @@ pub struct DiffPane {
     /// The side shown: its hunks are the only ones in `rows`.
     side: Side,
     rows: Vec<Row>,
-    /// How the rows are drawn (D39). The cursor and the selection always follow
+    /// How the rows are drawn. The cursor and the selection always follow
     /// `rows`; `split` is the same hunks paired for the split view.
     layout: Layout,
     split: SplitRows,
@@ -271,7 +271,7 @@ pub struct DiffPane {
     unified_starts: Vec<usize>,
     split_starts: Vec<usize>,
     /// The working copy's file is not on disk (its diff deletes it), so Open File
-    /// is refused (D232). Set with the diffs.
+    /// is refused. Set with the diffs.
     deleted: bool,
 }
 
@@ -442,7 +442,7 @@ impl DiffPane {
         }
     }
 
-    /// The path of file `file` of the list (D232): the stack's own file, or the
+    /// The path of file `file` of the list: the stack's own file, or the
     /// one file the pane shows. `None` when there is none.
     fn file_path(&self, file: usize) -> Option<String> {
         match self.mode {
@@ -451,7 +451,7 @@ impl DiffPane {
         }
     }
 
-    /// Why Open File refuses file `file`, or `None` when it may open (D232).
+    /// Why Open File refuses file `file`, or `None` when it may open.
     fn open_refusal(&self, file: usize) -> Option<&'static str> {
         let (deleted, binary) = match self.mode {
             Mode::ReadOnly => self.stack_files.get(file).map_or((false, false), |meta| {
@@ -468,7 +468,7 @@ impl DiffPane {
         open_file_refusal(deleted, binary)
     }
 
-    /// The new-side line of each row of the active layout (D232).
+    /// The new-side line of each row of the active layout.
     fn new_lines(&self) -> Vec<Option<u32>> {
         match self.layout {
             Layout::Unified => unified_new_lines(&self.rows, self.diffs()),
@@ -476,7 +476,7 @@ impl DiffPane {
         }
     }
 
-    /// Open File from the keys (D232): the file that owns the top row, at the first
+    /// Open File from the keys: the file that owns the top row, at the first
     /// line in view. Nothing happens for a file that cannot open.
     pub fn open_file_at_top(&mut self, cx: &mut Context<Self>) {
         let target = open_target(
@@ -487,7 +487,7 @@ impl DiffPane {
         self.emit_open_file(target.file, target.line, cx);
     }
 
-    /// Open File from the button of file `file`'s header (D232): at the first line
+    /// Open File from the button of file `file`'s header: at the first line
     /// in view when the top row is in that file, else at the file's first new-side line.
     pub fn open_file_of(&mut self, file: usize, cx: &mut Context<Self>) {
         let line = file_open_line(
@@ -633,7 +633,7 @@ impl DiffPane {
         }
     }
 
-    /// Shows the layout `layout` (D39) without saying so to the shell: used
+    /// Shows the layout `layout` without saying so to the shell: used
     /// when the saved choice is loaded.
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
         if layout == self.layout {
@@ -662,7 +662,7 @@ impl DiffPane {
         cx.emit(DiffPaneEvent::LayoutChosen(layout));
     }
 
-    /// A wheel step with a sideways part moves the code of every row (D41). The
+    /// A wheel step with a sideways part moves the code of every row. The
     /// vertical part is left to the list.
     fn scroll_across(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
         let dx = event.delta.pixel_delta(px(ROW_HEIGHT)).x;
@@ -678,7 +678,7 @@ impl DiffPane {
         cx.notify();
     }
 
-    /// The "Unified | Split" switch in the file header (D39).
+    /// The "Unified | Split" switch in the file header.
     fn layout_selector(&self, cx: &Context<Self>) -> Div {
         let segment = |layout: Layout, label: &'static str| {
             let active = self.layout == layout;
@@ -754,7 +754,7 @@ impl DiffPane {
     }
 
     /// One cell of a split row. `which` is 0 for the old side and 1 for the new.
-    /// The gutter toggles this cell's own line (D41); the text is shifted by the
+    /// The gutter toggles this cell's own line; the text is shifted by the
     /// shared scroll and cut at the cell's edge, with no wrap.
     fn split_cell(
         &self,
@@ -1489,7 +1489,7 @@ impl DiffPane {
             .into_any_element()
     }
 
-    /// The Open File button of file `file`'s header (D232). A file that cannot
+    /// The Open File button of file `file`'s header. A file that cannot
     /// open shows its reason in muted text, and the button is disabled.
     fn open_file_control(&self, file: usize, cx: &Context<Self>) -> AnyElement {
         let refusal = self.open_refusal(file);
@@ -1843,7 +1843,7 @@ mod tests {
     fn no_diff_key_is_a_registry_shortcut_on_macos() {
         // The registry's glyphs are macOS glyphs, ⌘ being the secondary modifier.
         // The commit's previous file is the one exception: ⇧⌘P is Push With Lease's
-        // label. Nothing binds that label, and its key is an open question (design/decisions.md).
+        // label. Nothing binds that label, and its key is not chosen yet.
         // The chunk actions are this pane's own: their label is the key bound here.
         // The comment key's label is this key too (B4c), as the chunk actions' are.
         let registry: Vec<&str> = Action::ALL

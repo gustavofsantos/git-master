@@ -1,4 +1,4 @@
-//! Workspaces (D174, D183, D186): what the engine's workspace commands ask for and answer with, and the
+//! Workspaces: what the engine's workspace commands ask for and answer with, and the
 //! rows `gitmaster workspace` prints. docs/guide/workspaces.md, "Create a workspace" and "Remove a
 //! workspace"; docs/reference/cli.md, "Workspaces".
 
@@ -17,14 +17,14 @@ pub struct WorkspaceRow {
 }
 
 /// A member asked for in a new workspace: a repository and the branch the member is checked out
-/// on (D178 (1)). `repo` is a folder of the repository, the main checkout or any worktree of it.
+/// on. `repo` is a folder of the repository, the main checkout or any worktree of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MemberRequest {
     pub repo: String,
     pub branch: String,
 }
 
-/// What happens to a member's branch when the workspace is created (D178 (2)).
+/// What happens to a member's branch when the workspace is created.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BranchHow {
@@ -48,7 +48,7 @@ pub struct MemberPlan {
     pub how: BranchHow,
 }
 
-/// A reason a workspace cannot be created as planned (D178 (3)). `repo` is the main checkout the
+/// A reason a workspace cannot be created as planned. `repo` is the main checkout the
 /// problem is about, `None` for a problem between two members; `path` is the folder of the
 /// worktree that holds the branch, when another worktree does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -58,7 +58,7 @@ pub struct WorkspaceProblem {
     pub path: Option<String>,
 }
 
-/// The kind of a thing that stops a workspace from being removed (D174 (3), D31).
+/// The kind of a thing that stops a workspace from being removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RemovalBlockerKind {
@@ -86,7 +86,7 @@ pub struct RemovalBlocker {
     pub overridable: bool,
 }
 
-/// How one member ended in Update Workspace (D269 (4)).
+/// How one member ended in Update Workspace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum UpdateResult {
@@ -100,7 +100,7 @@ pub enum UpdateResult {
     Failed,
 }
 
-/// One member's line of Update Workspace (D269 (4)): `from` and `to` are the commits before and
+/// One member's line of Update Workspace: `from` and `to` are the commits before and
 /// after (equal when it did not move), `reason` why it was skipped or failed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MemberUpdate {

@@ -1,4 +1,4 @@
-//! Reading and resolving conflicted files (D114) against real repositories in
+//! Reading and resolving conflicted files against real repositories in
 //! temporary directories. Each test removes its directory when it ends.
 
 use std::path::{Path, PathBuf};

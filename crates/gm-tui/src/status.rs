@@ -1,4 +1,4 @@
-//! The Status screen's sections (D241): the branch, then the untracked, unstaged and staged
+//! The Status screen's sections: the branch, then the untracked, unstaged and staged
 //! files, and the branch's changes against its base. A file unfolds into its hunks and lines,
 //! laid out as the app's diff lays them out.
 
@@ -11,7 +11,7 @@ use crate::data::{FileData, Group, Repo};
 use crate::icons;
 use crate::nav::sections::Section;
 
-/// How a line of the File screen differs from the last commit (D258 (11)): what changed, and
+/// How a line of the File screen differs from the last commit: what changed, and
 /// whether the change is staged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -41,11 +41,11 @@ pub enum Item {
         label: &'static str,
         text: String,
     },
-    /// A line of the branch's description, under its head (D266).
+    /// A line of the branch's description, under its head.
     Description(String),
-    /// An image on the File screen, under its caption (D268).
+    /// An image on the File screen, under its caption.
     Image(crate::images::ImageKey),
-    /// A changed image in a diff: before on the left, after on the right (D268).
+    /// A changed image in a diff: before on the left, after on the right.
     ImagePair {
         before: Option<crate::images::ImageKey>,
         after: Option<crate::images::ImageKey>,
@@ -74,7 +74,7 @@ pub enum Item {
         path: String,
         row: usize,
     },
-    /// A row of a file's diff in the Split layout (D252): its split row, and the `gm_view`
+    /// A row of a file's diff in the Split layout: its split row, and the `gm_view`
     /// rows of its old and new cells (a context line is the same row on both sides).
     Pair {
         group: Group,
@@ -83,7 +83,7 @@ pub enum Item {
         old: Option<usize>,
         new: Option<usize>,
     },
-    /// A row of the Merge screen, by its index in the layout (D277).
+    /// A row of the Merge screen, by its index in the layout.
     MergeRow(usize),
     /// The branch's own commits; `more` when there are more than were read.
     Commits {
@@ -116,7 +116,7 @@ pub enum Item {
     BlameLine {
         index: usize,
     },
-    /// A commit of the History screen, by its index in `Repo::history` (D278).
+    /// A commit of the History screen, by its index in `Repo::history`.
     HistoryCommit {
         index: usize,
     },
@@ -463,7 +463,7 @@ fn unified_entry(file: &FileData, group: Group, path: &str, row: usize) -> Optio
     })
 }
 
-/// Split row `row`: a pair holds the unified rows of its two cells (D252 (4)).
+/// Split row `row`: a pair holds the unified rows of its two cells.
 fn split_entry(
     split: &SplitRows,
     lines: &HashMap<(usize, usize), usize>,
@@ -561,7 +561,7 @@ fn headers(repo: &Repo) -> Vec<Section<Item>> {
 }
 
 /// The Status screen's sections for what the repository holds now.
-/// `split` lays the diffs out in Split (D252).
+/// `split` lays the diffs out in Split.
 pub fn sections(repo: &Repo, split: bool) -> Vec<Section<Item>> {
     let mut out = headers(repo);
     let mut any = false;

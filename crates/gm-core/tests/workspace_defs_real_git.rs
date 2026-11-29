@@ -1,4 +1,4 @@
-//! The workspace definitions a member's clone sees (D214 (5), D174, D180 (2)) against real
+//! The workspace definitions a member's clone sees against real
 //! repositories in temporary directories: a workspace with two members, each a worktree of its own
 //! clone, and the reviewer files its repository keeps in `.git/gitmaster/`. Each test
 //! removes its directory when it ends.

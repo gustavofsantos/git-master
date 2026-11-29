@@ -1,5 +1,5 @@
 //! The Git primitives of moving a file's change to another branch or worktree
-//! (D109), against real repositories in temporary directories. Each test
+//!, against real repositories in temporary directories. Each test
 //! removes its directory when it ends. They need Git 2.38 or later, for
 //! `merge-tree --write-tree`.
 

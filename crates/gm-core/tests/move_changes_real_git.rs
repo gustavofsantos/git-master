@@ -1,4 +1,4 @@
-//! Moving the change of one file to a branch or a worktree (D109) through the
+//! Moving the change of one file to a branch or a worktree through the
 //! engine, against real repositories in temporary directories. Each test
 //! removes its directory when it ends. The refusals must leave both sides as
 //! they were; a race is made to happen with a `GitPort` that fires a hook once
@@ -62,7 +62,7 @@ fn status_lines(dir: &Path) -> Vec<String> {
     lines
 }
 
-/// The move refs (D109) that exist in the repository.
+/// The move refs that exist in the repository.
 fn move_refs(dir: &Path) -> Vec<String> {
     git_in(
         dir,
@@ -387,7 +387,7 @@ impl GitPort for Racing {
     }
 }
 
-// Worktree target (D109, the per-file table).
+// Worktree target (the per-file table).
 
 #[test]
 fn a_modified_file_moves_to_a_clean_worktree_and_the_source_returns_to_head() {
@@ -562,7 +562,7 @@ fn a_source_file_edited_after_the_snapshot_is_kept_and_reported() {
     assert_safety_ref(&fixture.main, "a.txt", b"changed\n");
 }
 
-// Branch target (D109, the commit built with plumbing).
+// Branch target (the commit built with plumbing).
 
 #[test]
 fn a_change_becomes_a_commit_on_a_new_branch_and_the_window_stays_put() {

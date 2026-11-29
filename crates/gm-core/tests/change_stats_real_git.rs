@@ -1,4 +1,4 @@
-//! `LoadChangeStats` (D236 (8)) against real repositories: the lines each file adds and
+//! `LoadChangeStats` against real repositories: the lines each file adds and
 //! removes, unstaged and staged, from `git diff --numstat`.
 
 use std::path::Path;

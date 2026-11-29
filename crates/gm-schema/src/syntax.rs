@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// What a piece of source code is, for coloring (N4, D111). A theme gives each
+/// What a piece of source code is, for coloring (N4). A theme gives each
 /// role one color; text with no role keeps the plain text color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

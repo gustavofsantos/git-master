@@ -1,5 +1,5 @@
 //! The discard dialog. Discarding a file's changes throws them away for good, so
-//! the dialog asks first and says what will be lost (D93). The rules that say
+//! the dialog asks first and says what will be lost. The rules that say
 //! what is lost are pure and tested here; the window side is the
 //! `impl StatusView` at the bottom.
 

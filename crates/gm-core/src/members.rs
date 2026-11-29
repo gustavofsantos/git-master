@@ -1,4 +1,4 @@
-//! The members of a workspace (D180): the submodules checked out in the workspace's worktree.
+//! The members of a workspace: the submodules checked out in the workspace's worktree.
 //! A repository without a `.gitmodules` file has no members and costs no Git call.
 
 use std::path::Path;

@@ -8,7 +8,7 @@ use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gm_schema::{Change, CommandKind, CommitDetail, CommitFile, CommitSummary, RefKind, RefLabel};
-// relative_time lives in gm-view (D235); re-exported so the list call sites keep their path.
+// relative_time lives in gm-view; re-exported so the list call sites keep their path.
 pub use gm_view::time::relative_time;
 use gpui::{
     App, ClickEvent, Context, Div, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent,
@@ -127,7 +127,7 @@ impl StatusView {
 }
 
 impl StatusView {
-    /// The scope pill of the history header (H6, D139): the scope on screen, and
+    /// The scope pill of the history header (H6): the scope on screen, and
     /// its menu below it while open. A line that cannot be chosen says why.
     fn scope_pill(&self, cx: &Context<Self>) -> Div {
         let scope = self.model.history_scope.effective();
@@ -534,7 +534,7 @@ pub(crate) struct CommitTexts {
     author: Entity<TextArea>,
     date: Entity<TextArea>,
     parents: Entity<TextArea>,
-    /// The author pictures, shared with the tasks that fetch them (D110).
+    /// The author pictures, shared with the tasks that fetch them.
     pub(crate) avatars: Avatars,
 }
 
@@ -868,7 +868,7 @@ fn field_label(text: &'static str) -> Div {
 /// One changed file: its change letter, its path (old to new for a rename) and
 /// its line counts. `id` names the row, `ix` its place in the list, and a click
 /// calls `open`: the history opens the file's diff (H4), the Changes page's tabs
-/// theirs (D231 (4)).
+/// theirs.
 pub(crate) fn file_row(
     file: &CommitFile,
     ix: usize,
@@ -1043,7 +1043,7 @@ impl StatusView {
         }
     }
 
-    /// Turns the Gravatar lookup on or off and remembers the choice (D110).
+    /// Turns the Gravatar lookup on or off and remembers the choice.
     pub(crate) fn set_author_pictures(&mut self, on: bool, cx: &mut Context<Self>) {
         self.commit_texts.avatars.set_enabled(on);
         if self.settings.author_pictures != on {

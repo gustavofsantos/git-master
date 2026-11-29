@@ -1,4 +1,4 @@
-//! The scope of the history list (H6, D34, D139): which commits it reads. The
+//! The scope of the history list (H6): which commits it reads. The
 //! rules are pure and tested here; the pill and its menu are in `shell_history`.
 //! The engine resolves a scope to the refs it walks.
 
@@ -8,7 +8,7 @@ use gm_schema::HistoryScope;
 pub(crate) const PICK_IN_SIDEBAR: &str = "Click a branch in the sidebar.";
 
 /// The scope the person chose for this window. With no choice, the list reads the current
-/// branch (D139).
+/// branch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ScopeChoice {
     chosen: Option<HistoryScope>,

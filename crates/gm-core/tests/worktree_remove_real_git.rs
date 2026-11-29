@@ -1,4 +1,4 @@
-//! Removing a worktree (slice 1c, W5; D31) against real repositories in
+//! Removing a worktree (slice 1c, W5) against real repositories in
 //! temporary directories. Each test removes its directory when it ends.
 
 use std::path::{Path, PathBuf};

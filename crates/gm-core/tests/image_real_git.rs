@@ -1,4 +1,4 @@
-//! `ReadImage` (D268) against a real repository: the bytes of an image in the working tree,
+//! `ReadImage` against a real repository: the bytes of an image in the working tree,
 //! the index and a commit, a missing file, and a path that leaves the worktree.
 
 use std::path::Path;

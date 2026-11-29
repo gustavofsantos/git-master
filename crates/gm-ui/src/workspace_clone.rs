@@ -1,4 +1,4 @@
-//! **Clone from URL…** in the repository list of the workspace dialog (D256 (1);
+//! **Clone from URL…** in the repository list of the workspace dialog (
 //! docs/guide/workspaces.md, "Add a repository from a URL"). The engine suggests the folder and runs
 //! the clone off its thread; this module keeps what it answers and shows the small form under the
 //! rows. The rules are pure and tested here: which answer is the one waited for, what a settled
@@ -116,7 +116,7 @@ impl Cloning {
 
 /// The members of the workspace the window shows, as the engine last listed them for the root
 /// it was asked about. A plain repository lists none. Asked again when the window changes root and
-/// after a member is added or removed (D256).
+/// after a member is added or removed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Members {
     /// The root the listing is for, or is being asked for.

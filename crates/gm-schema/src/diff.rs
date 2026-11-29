@@ -13,7 +13,7 @@ pub enum DiffSide {
 
 /// Deterministic id of a hunk: a hash of its path and content, so a hunk that
 /// changed gets a new id and a stale id fails instead of applying in the wrong
-/// place (D21).
+/// place.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct HunkId(pub String);
 

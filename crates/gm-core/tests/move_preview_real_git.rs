@@ -1,4 +1,4 @@
-//! Previewing the move of one file's change (D109) against real repositories in
+//! Previewing the move of one file's change against real repositories in
 //! temporary directories. Each test removes its directory when it ends. A
 //! preview must change nothing, which the last test checks.
 

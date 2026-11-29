@@ -1,4 +1,4 @@
-//! How images are laid out among a screen's rows (D268): a caption, then the image's cells
+//! How images are laid out among a screen's rows: a caption, then the image's cells
 //! when the terminal draws images. On the File screen the image takes the screen's height; in
 //! a diff, the before and the after stand side by side, each in half the width.
 

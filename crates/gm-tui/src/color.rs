@@ -1,5 +1,5 @@
 //! Colors code off the input loop. The highlighter may take up to its budget on a large
-//! file, so it runs on a thread of its own. Jobs are kept by what they color (D251 (2)): a
+//! file, so it runs on a thread of its own. Jobs are kept by what they color: a
 //! newer job for the same target stops the one waiting or in progress, and jobs for other
 //! targets all run, in the order they came.
 

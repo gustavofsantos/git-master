@@ -1,4 +1,4 @@
-//! The submodule rows of the Working Copy (D175), with no GPUI in it: the detail
+//! The submodule rows of the Working Copy, with no GPUI in it: the detail
 //! each submodule's read answered, the read in flight for each path, the marks a
 //! row shows and the lines of the commit pane. A status asks for every submodule
 //! again; an answer to a read that is no longer the one in flight is dropped, as
@@ -65,7 +65,7 @@ impl Submodules {
     }
 }
 
-/// The marks a submodule's row shows, in order (D175): the branch, or `detached`,
+/// The marks a submodule's row shows, in order: the branch, or `detached`,
 /// then the commits it gained, the commits it is behind, `modified` and
 /// `untracked`. Before the detail arrives the row shows the flags only. The counts
 /// are shown only while the status says the commit changed.

@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Where a moved file goes (D109). A branch gets a commit; a worktree gets the
+/// Where a moved file goes. A branch gets a commit; a worktree gets the
 /// change on its disk, unstaged.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -60,7 +60,7 @@ pub struct MovePreview {
     pub blockers: Vec<MoveBlocker>,
 }
 
-/// What a move did (D109). A branch target names the commit it made; `kept`
+/// What a move did. A branch target names the commit it made; `kept`
 /// says why the source file stayed, when it did.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MoveOutcome {

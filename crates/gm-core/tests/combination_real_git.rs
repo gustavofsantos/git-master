@@ -1,4 +1,4 @@
-//! Record Combination (D180(3)) against real repositories in temporary directories.
+//! Record Combination against real repositories in temporary directories.
 //! A workspace is a superproject whose submodules are linked worktrees of two
 //! clones, as its members are. The tests cover: the commit of the changed member
 //! alone, with the message the members list; the files of the workspace left as

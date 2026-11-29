@@ -1,4 +1,4 @@
-//! Names the two sides of a conflict by their role (D22, D114). Pure: the
+//! Names the two sides of a conflict by their role. Pure: the
 //! adapter reads the facts from Git, and this module only chooses the names.
 //! The branch name is also the label the conflict markers carry.
 

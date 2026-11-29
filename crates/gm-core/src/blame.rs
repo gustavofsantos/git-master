@@ -1,4 +1,4 @@
-//! The lines `git blame --line-porcelain` gives for a range (D144). Git writes every header
+//! The lines `git blame --line-porcelain` gives for a range. Git writes every header
 //! for every line, so each line carries the path Git reports for it, even when a copy
 //! (`-C`) moved it from another file. Nothing here runs Git.
 
@@ -13,7 +13,7 @@ pub struct BlameLine {
     pub path: String,
     pub author: String,
     /// The author date, in milliseconds since the Unix epoch. It survives a rebase; the
-    /// committer date does not (D144).
+    /// committer date does not.
     pub author_at: i64,
     /// The subject of the commit.
     pub subject: String,
@@ -111,7 +111,7 @@ pub fn is_uncommitted(commit: &str) -> bool {
     commit.bytes().all(|byte| byte == b'0')
 }
 
-/// A whole-file blame started by `LoadBlame` (D247). It runs on a thread of its own and stops
+/// A whole-file blame started by `LoadBlame`. It runs on a thread of its own and stops
 /// like a search once `stop` is set; its answer is dropped by `id`.
 pub struct BlameJob {
     pub id: gm_schema::OperationId,

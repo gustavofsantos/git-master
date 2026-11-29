@@ -1,4 +1,4 @@
-//! `gitmaster workspace …` (docs/reference/cli.md, "Workspaces"; D174, D177).
+//! `gitmaster workspace …` (docs/reference/cli.md, "Workspaces").
 //!
 //! One-shot commands that create and look after workspaces. The work is in `workspace`, which
 //! returns data; this module reads the arguments and prints the results. The output is read by
@@ -456,7 +456,7 @@ fn remove_member(
     Ok(())
 }
 
-/// `update`: one line per member, in the order of `.gitmodules` (D269 (4)). A skip is not a
+/// `update`: one line per member, in the order of `.gitmodules`. A skip is not a
 /// failure; a fetch or a move that failed makes the exit status `1`, after the last line.
 fn update(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
     let args = Args::parse(words, &["workspace", "format", "root"], &[])?;
@@ -507,7 +507,7 @@ fn update_line(row: &MemberUpdate) -> String {
     format!("{}\t{result}\t{detail}", row.member)
 }
 
-/// `start-branch <member> <branch>` (D269 (5)).
+/// `start-branch <member> <branch>`.
 fn start_branch(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
     let args = Args::parse(words, &["workspace", "root"], &[])?;
     args.exactly(2, "a member and a branch")?;
@@ -521,7 +521,7 @@ fn start_branch(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), 
     Ok(())
 }
 
-/// `follow <member> <remote>/<branch>` (D269 (5)).
+/// `follow <member> <remote>/<branch>`.
 fn follow(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
     let args = Args::parse(words, &["workspace", "root"], &[])?;
     args.exactly(2, "a member and a remote branch")?;

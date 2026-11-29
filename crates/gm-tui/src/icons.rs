@@ -1,4 +1,4 @@
-//! The companion's icons (D238): Nerd Font glyphs only, with no fallback; the terminal must
+//! The companion's icons: Nerd Font glyphs only, with no fallback; the terminal must
 //! use a Nerd Font. Each is named by its Nerd Fonts class, so a wrong one is easy to check.
 //! Box-drawing lines (`│`, `┌─┐`) are not icons and stay as they are.
 

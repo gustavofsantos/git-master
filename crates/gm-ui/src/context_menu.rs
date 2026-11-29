@@ -30,11 +30,11 @@ const MARGIN: f32 = 4.;
 pub(crate) enum Target {
     Branch(String),
     File(String),
-    /// A changed file of the Branch or Compare tab, by its path (D231 (5)).
+    /// A changed file of the Branch or Compare tab, by its path.
     CompareFile(String),
     /// A worktree, by its folder.
     Worktree(String),
-    /// A workspace of the sidebar, by its folder (D183).
+    /// A workspace of the sidebar, by its folder.
     Workspace(String),
     /// A stash, by its index and commit id, as the Stashes page listed it.
     Stash {
@@ -151,7 +151,7 @@ pub(crate) fn file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
         items.insert(0, item(Action::ResolveConflict, 0));
     }
     // A submodule row leads with its window, and lists the file actions that do not apply to it
-    // as disabled, with the reason (D175).
+    // as disabled, with the reason.
     if ctx
         .entries
         .iter()
@@ -159,14 +159,14 @@ pub(crate) fn file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     {
         items.insert(0, item(Action::OpenSubmodule, 0));
         items.insert(1, item(Action::OpenSubmoduleNewWindow, 0));
-        // A member of a workspace leads with its branch, which Check Out Branch puts back (D183).
+        // A member of a workspace leads with its branch, which Check Out Branch puts back.
         items.insert(2, item(Action::CheckOutMemberBranch, 0));
         items.insert(3, item(Action::RemoveWorkspaceMember, 0));
     }
     items
 }
 
-/// The menu of a changed file of the Branch or Compare tab (D231 (5)). The diff is read-only,
+/// The menu of a changed file of the Branch or Compare tab. The diff is read-only,
 /// so Copy File Path is its only action.
 pub(crate) fn compare_file_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     vec![Item::new(
@@ -275,7 +275,7 @@ pub(crate) fn worktree_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     items
 }
 
-/// The menu of a workspace row: open it, reveal it, then remove it in red (D183).
+/// The menu of a workspace row: open it, reveal it, then remove it in red.
 pub(crate) fn workspace_items(path: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     let target = Args::Workspace(path.to_owned());
     let item = |action, group| Item::new(action, target.clone(), group, ctx);
@@ -329,7 +329,7 @@ impl StatusView {
         self.open_menu(Target::Worktree(path.to_owned()), position, cx);
     }
 
-    /// Opens the menu of the workspace whose folder is `path`, under the pointer (D183).
+    /// Opens the menu of the workspace whose folder is `path`, under the pointer.
     pub(crate) fn open_workspace_menu(
         &mut self,
         path: &str,
@@ -1173,7 +1173,7 @@ mod tests {
         assert_eq!(items[2].action, Action::CheckOutMemberBranch);
         // Nothing has read the member yet, so the item says so.
         assert_eq!(items[2].state, Err("The submodule is still being read."));
-        // Removing it needs no read: the engine checks it (D256).
+        // Removing it needs no read: the engine checks it.
         assert_eq!(items[3].action, Action::RemoveWorkspaceMember);
         assert_eq!(items[3].state, Ok(()));
         assert!(items[3].destructive());

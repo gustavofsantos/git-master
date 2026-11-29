@@ -1,4 +1,4 @@
-//! Stashes (B2, D94): the parse of `git stash list` and the branch a stash was
+//! Stashes (B2): the parse of `git stash list` and the branch a stash was
 //! made on. Pure; the Git runs are in `git.rs`.
 
 use gm_schema::StashEntry;

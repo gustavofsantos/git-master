@@ -1,4 +1,4 @@
-//! The rows of the sidebar's WORKSPACES section, and the listing they come from (D183 (2)).
+//! The rows of the sidebar's WORKSPACES section, and the listing they come from.
 //! Pure: the view draws what this lists. docs/guide/workspaces.md, "The Workspaces section".
 
 use std::path::Path;
@@ -49,14 +49,14 @@ pub fn open_target<'a>(row: &Row<'a>) -> Open<'a> {
 }
 
 /// The folder the × and the menu of `row` remove. The window's own workspace has one too: its
-/// removal closes the window afterwards (D186 (3)).
+/// removal closes the window afterwards.
 #[must_use]
 pub fn remove_target<'a>(row: &Row<'a>) -> &'a str {
     &row.workspace.path
 }
 
 /// Whether the workspace at `path` is the one the window shows (`here`), so that removing it is
-/// the window's own removal and runs with `closing` (D186 (3)).
+/// the window's own removal and runs with `closing`.
 #[must_use]
 pub fn is_own_window(path: &str, here: Option<&str>) -> bool {
     here.is_some_and(|root| same_path(root, path))
@@ -70,7 +70,7 @@ pub enum AfterRemoval {
 }
 
 /// The window closes when its own workspace was removed, since its repository went with the
-/// folder. Another workspace's removal keeps the window open (D186 (3)).
+/// folder. Another workspace's removal keeps the window open.
 #[must_use]
 pub fn after_removal(removed: &str, here: Option<&str>) -> AfterRemoval {
     if is_own_window(removed, here) {
@@ -89,7 +89,7 @@ pub fn folder_name(path: &str) -> String {
     )
 }
 
-/// The workspaces under the root, as the last listing answered them (D183 (2)). Only the
+/// The workspaces under the root, as the last listing answered them. Only the
 /// newest listing is applied: an answer to an older request is dropped by its id.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WorkspaceList {

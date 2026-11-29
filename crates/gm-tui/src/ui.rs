@@ -1,4 +1,4 @@
-//! The companion's state and its actions (D241, D242, `design/tui-navigation.md`): the screen
+//! The companion's state and its actions (`ARCHITECTURE.md`, Front ends): the screen
 //! stack, the overlays, the input through the navigator's key maps, and every action by its
 //! name. A key, a click and a menu entry only name an action; the action finds its target
 //! under the cursor or in the selection. Nothing here draws or touches the terminal.
@@ -37,7 +37,7 @@ use crate::status::{self, Item, line_of};
 pub(crate) mod merge;
 pub(crate) use merge::{Columns, Merge, MergeRead};
 
-/// Smaller than this, only a message shows (D235 (9)).
+/// Smaller than this, only a message shows.
 pub const MIN_WIDTH: u16 = 80;
 pub const MIN_HEIGHT: u16 = 24;
 /// Rows a turn of the mouse wheel scrolls.
@@ -50,7 +50,7 @@ pub struct View {
     pub tree: Tree<Item>,
     pub scroll: usize,
     /// The view was moved by the mouse (the wheel or the scroll bar), not the cursor: the
-    /// next draw keeps the view where it is and brings the cursor into it (D265).
+    /// next draw keeps the view where it is and brings the cursor into it.
     pub scrolled: bool,
 }
 
@@ -77,12 +77,12 @@ pub enum Screen {
         path: String,
         keep: Option<u32>,
     },
-    /// The two sides of a conflicted file over its Result (D277).
+    /// The two sides of a conflicted file over its Result.
     Merge {
         view: View,
         merge: Box<Merge>,
     },
-    /// The commits of every ref, with the graph of how they connect (D278).
+    /// The commits of every ref, with the graph of how they connect.
     History(View),
 }
 
@@ -134,7 +134,7 @@ pub enum Yes {
     DiscardText,
 }
 
-/// An overlay over the top screen (D241 (1)).
+/// An overlay over the top screen.
 #[derive(Debug)]
 pub enum Overlay {
     Text {
@@ -150,13 +150,13 @@ pub enum Overlay {
         text: String,
         guard: Guard,
     },
-    /// The file picker (`Space o`, D258).
+    /// The file picker (`Space o`).
     Files {
         picker: Picker,
         guard: Guard,
     },
-    /// One list of the command list (`Space Space`, D270), stacked on the one below it. Not a
-    /// prompt: its guard is open from the start (D270 (7)).
+    /// One list of the command list (`Space Space`), stacked on the one below it. Not a
+    /// prompt: its guard is open from the start.
     Commands {
         list: CommandList,
         guard: Guard,
@@ -188,15 +188,15 @@ pub enum Click {
     Answer(Answer),
     /// A file the picker lists, by its index among the hits: it opens.
     Pick(usize),
-    /// A row of the command list on top, by its position among the rows shown: it runs (D270).
+    /// A row of the command list on top, by its position among the rows shown: it runs.
     Command(usize),
-    /// The scroll bar: a press on its thumb grabs it, elsewhere on it jumps there (D265).
+    /// The scroll bar: a press on its thumb grabs it, elsewhere on it jumps there.
     Bar,
-    /// The banner's close button (D267).
+    /// The banner's close button.
     CloseBanner,
 }
 
-/// A line of news above the mode line, such as the tip shown at start (D267). It stays until
+/// A line of news above the mode line, such as the tip shown at start. It stays until
 /// closed, and takes no room once it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Banner {
@@ -217,16 +217,16 @@ pub enum Request {
     Suspend,
     Redraw,
     /// Open the file at `path` (absolute) in `$VISUAL` or `$EDITOR`, at `line`; or in the
-    /// program configured for its extension (D272).
+    /// program configured for its extension.
     Edit {
         path: String,
         line: u32,
     },
-    /// Write these graphics commands to the terminal: images sent, placed, deleted (D268).
+    /// Write these graphics commands to the terminal: images sent, placed, deleted.
     Graphics(String),
     /// Write conflict `index` of the merge screen of `path` in the editor: `text` goes in a
     /// temporary file named after `path`, and what the editor saves comes back through
-    /// `App::conflict_edited` (D277).
+    /// `App::conflict_edited`.
     EditConflict {
         path: String,
         index: usize,
@@ -249,18 +249,18 @@ enum Pending {
     File,
     /// The blame the Blame screen shows.
     Blame,
-    /// The first page of the History screen's walk (D278).
+    /// The first page of the History screen's walk.
     HistoryFirst,
     /// A page after it.
     HistoryPage,
-    /// An image for the File screen or a diff (D268).
+    /// An image for the File screen or a diff.
     Image(crate::images::ImageKey),
     Write(&'static str),
     /// A commit of what is staged, written in the text box.
     Commit,
     /// A fetch, a pull or a push.
     Remote(Remote),
-    /// A conflicted file the Merge screen opens (D277).
+    /// A conflicted file the Merge screen opens.
     ConflictRead(Box<MergeRead>),
     /// The Result of the Merge screen sent to the engine, with the conflicted files to open
     /// next.
@@ -275,7 +275,7 @@ enum Remote {
     Fetch,
     Pull,
     Push,
-    /// Update Workspace (D269 (4)).
+    /// Update Workspace.
     Update,
 }
 
@@ -318,7 +318,7 @@ impl Remote {
     }
 }
 
-/// How the File screen shows a line longer than the terminal is wide (D258 (10)).
+/// How the File screen shows a line longer than the terminal is wide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineWrap {
     /// On the next rows, under the code.
@@ -327,7 +327,7 @@ pub enum LineWrap {
     Cut,
 }
 
-/// The narrowest terminal that shows the Split layout (D252 (3)).
+/// The narrowest terminal that shows the Split layout.
 pub const SPLIT_MIN_WIDTH: u16 = 100;
 
 fn split_too_narrow() -> String {
@@ -345,10 +345,10 @@ pub struct App {
     /// The last search.
     pub search: Option<String>,
     pub notice: Option<String>,
-    /// The banner above the mode line, until it is closed (D267).
+    /// The banner above the mode line, until it is closed.
     pub banner: Option<Banner>,
     pub watch_notice: Option<String>,
-    /// The animation before the notice while a fetch, a pull or a push runs (D273).
+    /// The animation before the notice while a fetch, a pull or a push runs.
     pub spinner: Option<Spinner>,
     /// Rows of the screen's body, as the last draw had them, for moving half a screen.
     pub body_rows: usize,
@@ -364,11 +364,11 @@ pub struct App {
     grab: Option<usize>,
     commands: Vec<CommandKind>,
     color_jobs: Vec<ColorJob>,
-    /// The layout chosen for the diffs (D252), and whether the terminal is wide enough to
+    /// The layout chosen for the diffs, and whether the terminal is wide enough to
     /// show it: Split falls back to Unified in a narrow one.
     pub layout: Layout,
     shown_layout: Layout,
-    /// How the File screen shows long lines (`gitmaster.lineWrap`, D258 (10)).
+    /// How the File screen shows long lines (`gitmaster.lineWrap`).
     pub wrap: LineWrap,
     /// The terminal's width at the last draw.
     width: u16,
@@ -376,7 +376,7 @@ pub struct App {
     asked: VecDeque<(Group, String)>,
     in_flight: HashMap<OperationId, Pending>,
     range_head: Option<(Option<String>, Option<String>)>,
-    /// How images reach the terminal; `None` when they are not drawn (D268).
+    /// How images reach the terminal; `None` when they are not drawn.
     pub graphics: Option<crate::kitty::Support>,
     /// The size of a terminal cell in pixels, to keep an image's shape.
     pub cell_px: (u16, u16),
@@ -385,25 +385,25 @@ pub struct App {
     pub image_ids: Vec<u32>,
     pub(crate) decode_jobs: Vec<crate::images::DecodeJob>,
     /// The workspace's folder when the repository is a workspace, so Update Workspace applies
-    /// (D269).
+    ///.
     pub workspace: Option<String>,
     /// The program that opens a file of an extension instead of the editor
-    /// (`gitmaster-open.<extension>.command`, D272).
+    /// (`gitmaster-open.<extension>.command`).
     pub openers: std::collections::BTreeMap<String, String>,
     /// What the last Update Workspace did, for the hint line once it ends.
     update_summary: Option<String>,
-    /// When `Ctrl+C` was pressed, while a second press would quit (D271).
+    /// When `Ctrl+C` was pressed, while a second press would quit.
     quit_armed: Option<Instant>,
-    /// What the next `ReadConflict` is for (D277).
+    /// What the next `ReadConflict` is for.
     merge_reading: Option<MergeRead>,
     /// The conflicted files to open after the Result being applied is staged.
     merge_applying: Option<Vec<String>>,
     /// Status's Commits section has to be read again once History lets go of the engine's
-    /// walk (D278 (6)).
+    /// walk.
     commits_stale: bool,
 }
 
-/// How long after a first `Ctrl+C` a second one quits (D271).
+/// How long after a first `Ctrl+C` a second one quits.
 pub const QUIT_WINDOW: Duration = Duration::from_secs(2);
 
 impl std::fmt::Debug for App {
@@ -466,7 +466,7 @@ impl App {
         app
     }
 
-    /// Shows the diffs in the chosen layout if `width` columns hold it (D252 (3)), keeping
+    /// Shows the diffs in the chosen layout if `width` columns hold it, keeping
     /// the cursor of each screen on the same diff line.
     pub fn fit_layout(&mut self, width: u16) {
         self.width = width;
@@ -533,7 +533,7 @@ impl App {
     }
 
     /// Shows `text` on the hint line.
-    /// Shows a tip in the banner, chosen by `seed` from those whose actions have keys (D267).
+    /// Shows a tip in the banner, chosen by `seed` from those whose actions have keys.
     pub fn show_tip(&mut self, seed: u64) {
         self.banner = self
             .input
@@ -565,7 +565,7 @@ impl App {
     }
 
     /// Whether long lines of code wrap: those of the File screen and of the diffs, on Status
-    /// and Diff (D261).
+    /// and Diff.
     pub fn wraps(&self) -> bool {
         self.wrap == LineWrap::Wrap
     }
@@ -607,7 +607,7 @@ impl App {
         &mut self.stack.root_mut().view_mut().tree
     }
 
-    /// The mode the keys are read in (D241 (2)).
+    /// The mode the keys are read in.
     pub fn mode(&self) -> Mode {
         match self.overlays.last() {
             Some(Overlay::Text { .. } | Overlay::Search { .. } | Overlay::Files { .. }) => {
@@ -774,7 +774,7 @@ impl App {
                     .files
                     .retain(|(group, _), _| *group != Group::Branch);
                 // The branch's own commits: those of the range, as `git log base..tip`. The
-                // engine has one walk, and History owns it while it is open (D278 (6)).
+                // engine has one walk, and History owns it while it is open.
                 self.commits_stale = true;
             }
             Event::HistoryLoaded { id, history }
@@ -841,7 +841,7 @@ impl App {
                     self.commands.push(command);
                 }
             }
-            // What Update Workspace did, for the hint line once it ends (D269 (4)).
+            // What Update Workspace did, for the hint line once it ends.
             Event::WorkspaceUpdated { members, .. } => {
                 self.update_summary = Some(update_summary(members));
             }
@@ -957,9 +957,9 @@ impl App {
     }
 
     /// The end of a remote operation: the hint line says how it ended, and the animation stops
-    /// when no other remote operation is in flight (D273).
+    /// when no other remote operation is in flight.
     fn remote_ended(&mut self, remote: Remote, failed: bool, reason: &str) {
-        // Update Workspace says what each member did (D269 (4)).
+        // Update Workspace says what each member did.
         let summary = self.update_summary.take();
         self.notice = Some(match (failed, summary) {
             (_, Some(summary)) => summary,
@@ -1088,7 +1088,7 @@ impl App {
             }),
             None => self.repo.description = None,
         }
-        // The branch's changes move only with HEAD (D237 (3)).
+        // The branch's changes move only with HEAD.
         let head = (
             self.repo.status.branch.head.clone(),
             self.repo.status.branch.oid.clone(),
@@ -1126,7 +1126,7 @@ impl App {
                     }
                 }
             }
-            // The branch's diff is one read for all its files (D237 (2)).
+            // The branch's diff is one read for all its files.
             None => {
                 if let Some(range) = &self.repo.range {
                     self.commands.push(CommandKind::LoadRevisionStack {
@@ -1224,7 +1224,7 @@ impl App {
             return;
         };
         self.dirty = true;
-        // `Ctrl+C` twice quits; the first press only says how (D271).
+        // `Ctrl+C` twice quits; the first press only says how.
         if key == Key::ctrl('c') {
             let armed = self
                 .quit_armed
@@ -1252,7 +1252,7 @@ impl App {
         match self.input.feed(mode, key) {
             Outcome::Action(name) => {
                 self.run(name, now);
-                // A menu for repeating stays open (D241 (3)).
+                // A menu for repeating stays open.
                 let repeat = self
                     .registry
                     .get(name)
@@ -1465,7 +1465,7 @@ impl App {
     }
 
     /// Moves the view, not the cursor, by `by` rows; the draw stops it at the ends and brings
-    /// the cursor into it (D265).
+    /// the cursor into it.
     fn scroll_by(&mut self, by: isize) {
         let max = self.bar.map_or(usize::MAX, |(_, bar)| bar.max);
         let screen = self.view_mut();
@@ -1501,7 +1501,7 @@ impl App {
         screen.scrolled = true;
     }
 
-    // ---- Actions (D241 (3)) ----
+    // ---- Actions ----
 
     /// Whether `name` applies to what is under the cursor or selected: the menu lists only
     /// those, and a palette would.
@@ -1524,7 +1524,7 @@ impl App {
         let allowed = match self.stack.top() {
             // The Keys screen only moves, folds, searches and goes back.
             Screen::Keys(_) => moves,
-            // History moves, searches, opens a commit and switches its scope (D278).
+            // History moves, searches, opens a commit and switches its scope.
             Screen::History(_) => {
                 moves || matches!(name, "open" | "history.scope" | "history.reload")
             }
@@ -1590,7 +1590,7 @@ impl App {
     }
 
     /// Opens the command list of `group`, or the first one for `None`, on top of the lists open
-    /// already (D270). Its rows are what applies now, under the lists.
+    /// already. Its rows are what applies now, under the lists.
     fn open_commands(&mut self, group: Option<&'static str>) {
         let map = self.input.map(Mode::Normal);
         let key = |name: &str| {
@@ -1675,7 +1675,7 @@ impl App {
                 if self.tree().selection().is_some() {
                     self.tree_mut().clear_selection();
                 } else if !self.stack.back() {
-                    // On the first screen, `q` quits and `Esc` closes the banner (D267).
+                    // On the first screen, `q` quits and `Esc` closes the banner.
                     if name == "screen.close" {
                         self.quit = true;
                     } else {
@@ -1716,7 +1716,7 @@ impl App {
 
     /// The diff rows a selection, or the line at the cursor, covers in one file: the file and
     /// its `gm_view` rows, in order. `None` over several files or on no line. In Split, a
-    /// row's two lines are taken, and only those: the rows between are not (D252 (4)).
+    /// row's two lines are taken, and only those: the rows between are not.
     fn picked_rows(&self) -> Option<(Group, String, Vec<usize>)> {
         let rows = self.tree().rows();
         let (first, last) = self
@@ -2039,10 +2039,10 @@ impl App {
         }
     }
 
-    // ---- History (D278) ----
+    // ---- History ----
 
     /// Whether the History screen is on the stack: read from it when a read is about to
-    /// start, not tracked through the ways a screen can leave it (D278 (6)).
+    /// start, not tracked through the ways a screen can leave it.
     fn history_open(&self) -> bool {
         self.stack
             .trail()
@@ -2385,7 +2385,7 @@ fn status_files(repo: &Repo, group: Group) -> Vec<String> {
         })
 }
 
-/// The description read for `branch`, trimmed; `None` when it has none or only spaces (D266).
+/// The description read for `branch`, trimmed; `None` when it has none or only spaces.
 fn description(branch: &str, text: Option<&str>) -> Option<(String, String)> {
     text.map(str::trim)
         .filter(|text| !text.is_empty())
@@ -2927,7 +2927,7 @@ pub(crate) mod tests {
             diff: long,
         });
         // Unified at 100 columns: the code has 91 columns, so the added line takes two rows
-        // and its bar runs down the second, as on the File screen (D262).
+        // and its bar runs down the second, as on the File screen.
         let drawn = crate::draw::tests::screen(&mut app);
         let lines: Vec<&str> = drawn.lines().collect();
         let at = lines
@@ -3190,7 +3190,7 @@ pub(crate) mod tests {
             .find(|row| row.contains("one();"))
             .expect("the pair is drawn");
         assert!(row.contains("ONE();"), "{row}");
-        // Both sides in the File screen's gutter (D262): a bar, then the number.
+        // Both sides in the File screen's gutter: a bar, then the number.
         assert!(row.contains(" ▎    2      one();"), "{row}");
         assert!(row.contains("│▎    2      ONE();"), "{row}");
         let separator = row.find('│').unwrap();
@@ -3910,7 +3910,7 @@ pub(crate) mod tests {
             })
             .collect();
         assert_eq!(runs, [(0, 2), (3, 3), (4, 4)]);
-        // The blamed lines are colored on their own, with no File screen read (D251 (4)).
+        // The blamed lines are colored on their own, with no File screen read.
         let jobs = app.take_color_jobs();
         let [job] = jobs.as_slice() else {
             panic!("one blame job: {jobs:?}");
@@ -3938,7 +3938,7 @@ pub(crate) mod tests {
         );
     }
 
-    // ---- The command list (D270) ----
+    // ---- The command list ----
 
     fn command_rows(app: &App) -> Vec<String> {
         let Some(Overlay::Commands { list, .. }) = app.overlays.last() else {
@@ -4032,7 +4032,7 @@ pub(crate) mod tests {
         key(&mut app, "d i f f s <cr>", now);
         assert_eq!(lists(&app), 2);
         key(&mut app, "<c-c> <c-c>", now);
-        assert!(app.quit, "Ctrl+C twice quits from anywhere (D271)");
+        assert!(app.quit, "Ctrl+C twice quits from anywhere");
     }
 
     #[test]
@@ -4133,7 +4133,7 @@ pub(crate) mod tests {
         );
     }
 
-    // ---- The History screen (D278) ----
+    // ---- The History screen ----
 
     fn hc(oid: &str) -> gm_schema::CommitSummary {
         gm_schema::CommitSummary {

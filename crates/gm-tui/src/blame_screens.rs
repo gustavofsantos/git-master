@@ -1,4 +1,4 @@
-//! The Blame screen (D241, M5): who last changed each line of a file in the working tree, one
+//! The Blame screen (M5): who last changed each line of a file in the working tree, one
 //! section per run of lines of one commit, or **not committed**.
 
 use crate::data::Repo;

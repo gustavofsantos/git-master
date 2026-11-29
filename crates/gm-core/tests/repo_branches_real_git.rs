@@ -1,4 +1,4 @@
-//! `ListRepoBranches` (D195) against real repositories: the branches of a repository the window has
+//! `ListRepoBranches` against real repositories: the branches of a repository the window has
 //! not opened, a remote-only branch among them, and a path that is not a repository. The engine has
 //! no repository open in any of these, so the read does not depend on the window's repository.
 
@@ -99,7 +99,7 @@ fn lists_the_branches_of_a_repository_the_window_has_not_opened() {
     assert_eq!(state_of(&events), Some(OperationState::Done));
     assert!(
         engine.log().is_empty(),
-        "a read is not recorded in the command log (D28)"
+        "a read is not recorded in the command log"
     );
 }
 

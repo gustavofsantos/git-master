@@ -1,4 +1,4 @@
-//! The conflict resolver page (C3b, D22, D114, D115): a header with the file, the
+//! The conflict resolver page (C3b): a header with the file, the
 //! operation, the counter and the buttons; then the conflicts of the left side,
 //! the editable result in the middle and the conflicts of the right side. The
 //! state is `gm_view::conflict::ResolverState` in the model. This file draws what

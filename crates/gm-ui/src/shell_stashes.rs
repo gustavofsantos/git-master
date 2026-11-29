@@ -1,9 +1,9 @@
-//! The Stashes page (B2, D94): the stashes of the repository, newest first, one
+//! The Stashes page (B2): the stashes of the repository, newest first, one
 //! 48 px row each, with its `stash@{n}` chip, message, branch and relative time.
 //! A click selects a stash and fills the detail panel with its files; a file
 //! opens its diff through the history's commit machinery (H3, H4). The header
 //! opens the dialog that stashes the changes. The detail panel's buttons, and a
-//! right-click on a row, apply, pop or drop the stash (B2, D94).
+//! right-click on a row, apply, pop or drop the stash (B2).
 
 use std::ops::Range;
 

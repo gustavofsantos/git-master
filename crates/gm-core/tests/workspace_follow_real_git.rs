@@ -1,4 +1,4 @@
-//! Following members and Update Workspace (D269; docs/guide/workspaces.md, "Share a repository
+//! Following members and Update Workspace (docs/guide/workspaces.md, "Share a repository
 //! between workspaces" and "Update every member"; docs/reference/cli.md, "Workspaces") against
 //! real repositories in temporary directories.
 

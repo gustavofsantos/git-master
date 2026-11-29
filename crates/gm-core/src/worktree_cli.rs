@@ -517,7 +517,7 @@ pub(crate) fn expand(path: &str, home: Option<&Path>) -> PathBuf {
 ///
 /// The folder comes from `--root`, else `gitmaster.worktree.root`, else `WORKTREES_HOME`. Under
 /// it the worktree is `<project>/<branch>`, with `/` in the branch written as `-`. Without any of
-/// them it is a sibling of the main checkout, `<project>-<branch>` (D31).
+/// them it is a sibling of the main checkout, `<project>-<branch>`.
 fn worktree_dir(
     env: &Env,
     git: &dyn GitPort,
@@ -736,7 +736,7 @@ pub(crate) fn share(
 }
 
 /// Removes the worktree that has `<branch>` checked out; the branch is kept. The rules are the
-/// app's (D31): the main checkout and the worktree the command runs in are never removed, and a
+/// app's: the main checkout and the worktree the command runs in are never removed, and a
 /// worktree that is locked, has changes or has commits no other branch has needs `--force`.
 fn remove(
     words: &[String],

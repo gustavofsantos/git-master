@@ -1,4 +1,4 @@
-//! The branch list of a New Workspace row (D195): the choices a filter leaves in a member's
+//! The branch list of a New Workspace row: the choices a filter leaves in a member's
 //! repository, and the branch listings the dialog holds for each repository it has asked. Pure: no
 //! GPUI, so the rules are unit-tested here.
 

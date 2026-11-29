@@ -1,4 +1,4 @@
-//! What a history walk starts from (D139), and the local branch names and the default branch
+//! What a history walk starts from, and the local branch names and the default branch
 //! the engine reads through the port.
 
 use std::path::Path;
@@ -20,7 +20,7 @@ pub(crate) fn locals(git: &dyn GitPort, root: &Path) -> Result<Vec<String>, Stri
         .collect())
 }
 
-/// What a history walk of `scope` starts from (D139). A local branch is named by its full
+/// What a history walk of `scope` starts from. A local branch is named by its full
 /// ref, so a tag or a path of the same name cannot be read in its place.
 pub(crate) fn history_revs(
     git: &dyn GitPort,

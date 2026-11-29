@@ -1,4 +1,4 @@
-//! The companion's navigator (D241, D242, `design/tui-navigation.md`): keys and key maps,
+//! The companion's navigator (`ARCHITECTURE.md`, Front ends): keys and key maps,
 //! modes, the action registry, the screen stack, the prompt guard and the section tree.
 //! Plain Rust, with no terminal or drawing in it.
 
@@ -11,7 +11,7 @@ pub mod prompt;
 pub mod sections;
 pub mod stack;
 
-/// What a key means depends on the mode (D241 (2)).
+/// What a key means depends on the mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Mode {
     /// Moving and acting.

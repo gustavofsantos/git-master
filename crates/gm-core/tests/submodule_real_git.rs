@@ -1,6 +1,6 @@
-//! Submodules (D175) against real repositories in temporary directories. The
+//! Submodules against real repositories in temporary directories. The
 //! submodule is a linked worktree of another clone, as a workspace member is
-//! (D174): its row's flags after a commit, an edit and a new file; the commits it
+//!: its row's flags after a commit, an edit and a new file; the commits it
 //! gained, newest first; a detached HEAD; a submodule behind the commit the
 //! repository records; a folder that is not checked out; a path the read refuses;
 //! and the command log. Each test removes its directories when it ends.

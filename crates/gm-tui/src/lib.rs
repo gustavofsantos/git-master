@@ -1,4 +1,4 @@
-//! The terminal companion, `gitmaster tui [PATH]` (D235): `GitMaster` in a terminal pane. A
+//! The terminal companion, `gitmaster tui [PATH]`: `GitMaster` in a terminal pane. A
 //! second front end of the engine: it dispatches the same commands as the
 //! app, as the person, and reads the same store. It opens no window and starts no GPUI code.
 
@@ -143,9 +143,9 @@ pub fn open(path: &Path) -> Result<Opened, String> {
 }
 
 /// The preferences the companion reads at start (configuration.md): the diff layout, line
-/// wrap and the tip (D252 (2), D258 (10), D267).
+/// wrap and the tip.
 fn apply_settings(app: &mut App, root: &std::path::Path) {
-    // The layout the app uses, for this session only (D252 (2)).
+    // The layout the app uses, for this session only.
     let settings = gm_core::settings::Settings::load(root, &gm_core::settings::Source::default());
     if settings.diff_layout == gm_core::settings::DiffLayout::Split {
         app.layout = gm_view::diff_rows::Layout::Split;
@@ -154,21 +154,21 @@ fn apply_settings(app: &mut App, root: &std::path::Path) {
         app.wrap = crate::ui::LineWrap::Cut;
     }
     app.openers = settings.openers;
-    // Images where the terminal draws them, unless turned off (D268).
+    // Images where the terminal draws them, unless turned off.
     let wanted = match settings.images {
         gm_core::settings::TerminalImages::Auto => kitty::Wanted::Auto,
         gm_core::settings::TerminalImages::Kitty => kitty::Wanted::Kitty,
         gm_core::settings::TerminalImages::Off => kitty::Wanted::Off,
     };
     app.graphics = kitty::detect(wanted, |name| std::env::var(name).ok());
-    // Update Workspace applies in a workspace's own repository (D269): a read of its config.
+    // Update Workspace applies in a workspace's own repository: a read of its config.
     if gm_core::workspace::Workspaces::new(&gm_core::git::SubprocessGit::default(), None)
         .is_workspace(root)
     {
         app.workspace = Some(root.to_string_lossy().into_owned());
     }
     app.cell_px = cell_pixels();
-    // A tip at each start, unless turned off (D267); the time picks which.
+    // A tip at each start, unless turned off; the time picks which.
     if settings.tips != Some(false) {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -208,7 +208,7 @@ fn run(opened: Opened) -> io::Result<()> {
     let mut app = App::new(status);
     apply_settings(&mut app, &root);
     loop {
-        // A prompt's keys light up when its guard opens (D242 (5)).
+        // A prompt's keys light up when its guard opens.
         if app.guard_closed(std::time::Instant::now()) {
             app.redraw();
         }
@@ -284,7 +284,7 @@ fn run(opened: Opened) -> io::Result<()> {
             }
         }
         if app.quit {
-            // The terminal frees the images this companion sent (D268).
+            // The terminal frees the images this companion sent.
             if let Some(support) = app.graphics {
                 for id in &app.image_ids {
                     graphics(&kitty::delete(support, *id))?;
@@ -346,10 +346,10 @@ fn conflict_in_editor(app: &mut App, path: &str, index: usize, text: &str) {
     }
 }
 
-/// Writes `text` in the editor and gives back what it saved (D277). The text goes in a
+/// Writes `text` in the editor and gives back what it saved. The text goes in a
 /// temporary file named `name`, so the editor knows its language, in a folder of its own
 /// outside the repository; the folder is removed afterwards. `$VISUAL`, else `$EDITOR`, else
-/// `vi`; the openers of D272 do not apply, since a fragment must go to an editor.
+/// `vi`; the per-extension openers do not apply, since a fragment must go to an editor.
 fn edit_conflict(name: &str, text: &str) -> io::Result<String> {
     let editor = std::env::var("VISUAL")
         .ok()
@@ -390,7 +390,7 @@ fn conflict_argv(editor: Option<&str>, file: &str) -> Vec<String> {
     words
 }
 
-/// What opens `path` at `line`: the command configured for its extension (D272), with the
+/// What opens `path` at `line`: the command configured for its extension, with the
 /// file as its last argument and no line, since that program may not read one; else `editor`
 /// (`$VISUAL` or `$EDITOR`), else `vi`, with `+line` before the file. The editor variable may
 /// hold arguments (`code -w`), split on spaces as a shell would for words.
@@ -417,7 +417,7 @@ fn edit_argv(
     Ok(words)
 }
 
-/// Writes graphics commands to the terminal, between two draws (D268).
+/// Writes graphics commands to the terminal, between two draws.
 fn graphics(text: &str) -> io::Result<()> {
     use std::io::Write as _;
     let mut out = io::stdout().lock();
@@ -785,7 +785,7 @@ mod merge_real_git {
 }
 
 /// The History screen against a real repository: the graph of a merge, the pages of a long
-/// history, the list read again after a rebase, and nothing written (D278).
+/// history, the list read again after a rebase, and nothing written.
 #[cfg(test)]
 mod history_real_git {
     use std::fmt::Write as _;

@@ -1,4 +1,4 @@
-//! The scope of the history list (H6, D139), through the engine, against real
+//! The scope of the history list (H6), through the engine, against real
 //! repositories in temporary directories. Each test removes its directory when it ends.
 
 use std::path::{Path, PathBuf};
@@ -170,7 +170,7 @@ fn one_ref_reads_a_branch_even_when_a_tag_has_its_name() {
 #[test]
 fn one_ref_reads_a_range_as_git_does() {
     let mut repo = Repo::branches();
-    // The companion lists a branch's own commits as `base..tip` (D243).
+    // The companion lists a branch's own commits as `base..tip`.
     assert_eq!(
         repo.subjects(HistoryScope::Ref {
             name: "v1..side".into()

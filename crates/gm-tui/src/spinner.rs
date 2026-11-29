@@ -1,4 +1,4 @@
-//! The animation on the hint line while a remote operation runs (D273).
+//! The animation on the hint line while a remote operation runs.
 //!
 //! Every animation is a function from a frame and a dot to on or off, drawn over one grid of
 //! 8 by 4 Braille dots: four cells, so every frame of every animation is four columns wide and

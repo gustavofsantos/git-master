@@ -1,4 +1,4 @@
-//! Which workspaces a member's clone belongs to (D214 (5), D174, D180 (2)). A member's clone lists
+//! Which workspaces a member's clone belongs to. A member's clone lists
 //! the workspaces it belongs to in the pointer file of its common directory (`gitmaster/workspaces`);
 //! from that list this module finds the members that are this clone, with the folder name of each
 //! workspace. Nothing here is written. The workspace comments read it (`workspace_comments`).
@@ -17,7 +17,7 @@ pub fn workspaces_of_clone(common_dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The members that are the clone whose main checkout is `clone_root` (D214 (5)): for each of
+/// The members that are the clone whose main checkout is `clone_root`: for each of
 /// `workspaces` that is still a workspace, every member whose main checkout (the `url` its
 /// `.gitmodules` records) is `clone_root` gives one `(workspace folder name, member folder name)`.
 /// A workspace that is gone, or whose members or Git directory cannot be read, gives nothing.

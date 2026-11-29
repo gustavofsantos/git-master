@@ -1,13 +1,13 @@
-//! Workspaces (docs/reference/cli.md, "Workspaces"; docs/guide/workspaces.md; D174, D177, D178,
-//! D180, D183 (1)): a folder `<root>/<name>` holding a Git repository whose members are submodules,
+//! Workspaces (docs/reference/cli.md, "Workspaces"; docs/guide/workspaces.md):
+//! a folder `<root>/<name>` holding a Git repository whose members are submodules,
 //! each a linked worktree of a clone the user already has. The workspace is found from its own
 //! repository's `gitmaster.workspace` key, and the members from its `.gitmodules`; there is no
-//! store of its own (D177 (1), D186 (2)).
+//! store of its own.
 //!
 //! The functions return data and write nothing to a terminal: `gitmaster workspace` prints the
 //! results, and the engine answers its commands with them. The member worktrees go through
 //! `GitPort`, as the worktree commands do; the superproject's Git calls run as subprocesses
-//! (D177 (5)), with the global configuration given to `Workspaces::new`.
+//!, with the global configuration given to `Workspaces::new`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -25,14 +25,14 @@ use crate::worktree_cli;
 use crate::worktree_include::Mode;
 use crate::{GitError, GitPort, workspace_pointer};
 
-/// The Git key that marks a repository as a workspace: `true` (D186 (2)).
+/// The Git key that marks a repository as a workspace: `true`.
 const MARKER_KEY: &str = "gitmaster.workspace";
-/// The key workspaces made before D186 carry, with `durable` or `ephemeral` as its value. It still
+/// The key workspaces made by older builds carry, with `durable` or `ephemeral` as its value. It still
 /// marks a workspace; nothing rewrites it.
 const OLD_KIND_KEY: &str = "gitmaster.workspace.kind";
 /// The Git key that sets the folder workspaces are created under.
 const ROOT_KEY: &str = "gitmaster.workspace.root";
-/// The Git key that sets the folder a repository cloned from a URL goes under (D256 (1)).
+/// The Git key that sets the folder a repository cloned from a URL goes under.
 const CLONE_ROOT_KEY: &str = "gitmaster.clone.root";
 /// The mode Git records for a submodule: a gitlink.
 const GITLINK: &str = "160000";
@@ -99,7 +99,7 @@ pub fn check_branch(branch: &str) -> Result<(), Error> {
 pub const BORN_HEAD: [&str; 4] = ["rev-parse", "--verify", "--quiet", "HEAD"];
 
 /// Leaves a new clone on a detached HEAD at the same commit, so the branch its clone checked out
-/// can be a member's (D274): a branch is checked out in one worktree only.
+/// can be a member's: a branch is checked out in one worktree only.
 pub const DETACH: [&str; 3] = ["checkout", "--quiet", "--detach"];
 
 /// Fails when `dir` exists: a workspace is created in a folder that is not there yet.
@@ -128,7 +128,7 @@ pub fn root_from(
     Ok(cwd.join(chosen))
 }
 
-/// Whether `value` reads as the URL of a repository rather than a folder (D256 (2)): it has `://`,
+/// Whether `value` reads as the URL of a repository rather than a folder: it has `://`,
 /// or the `user@host:path` form of SSH. The caller checks first that no folder has that name.
 pub fn looks_like_url(value: &str) -> bool {
     if value.contains("://") {
@@ -145,7 +145,7 @@ pub fn looks_like_url(value: &str) -> bool {
     }
 }
 
-/// The folder name a clone of `url` gets: the last part of its path without `.git` (D256 (1)).
+/// The folder name a clone of `url` gets: the last part of its path without `.git`.
 /// `None` when that leaves no name a folder can have.
 pub fn clone_name(url: &str) -> Option<String> {
     let trimmed = url.trim().trim_end_matches('/');
@@ -157,7 +157,7 @@ pub fn clone_name(url: &str) -> Option<String> {
     valid_name(last).then(|| last.to_owned())
 }
 
-/// The folder a clone of `url` goes to: `to` when given, else `<root>/<name>` (D256 (1)). The
+/// The folder a clone of `url` goes to: `to` when given, else `<root>/<name>`. The
 /// folder must not exist.
 pub fn clone_target(url: &str, to: Option<&Path>, root: &Path) -> Result<PathBuf, Error> {
     if url.trim().is_empty() {
@@ -186,7 +186,7 @@ pub struct Member {
     pub url: String,
     /// The branch the member is checked out on, from `submodule.<name>.branch`.
     pub branch: Option<String>,
-    /// The remote branch a following member follows, from `submodule.<name>.follow` (D269 (2)).
+    /// The remote branch a following member follows, from `submodule.<name>.follow`.
     pub follow: Option<String>,
 }
 
@@ -196,7 +196,7 @@ pub struct MemberState {
     pub member: String,
     pub branch: Option<String>,
     pub detached: bool,
-    /// The remote branch a following member follows; `None` for a member on a branch (D269 (3)).
+    /// The remote branch a following member follows; `None` for a member on a branch.
     pub follow: Option<String>,
     pub dirty: bool,
     pub new_commits: usize,
@@ -220,7 +220,7 @@ impl MemberState {
     }
 }
 
-/// What a new workspace holds: its name and members, and the rules D178 gives it.
+/// What a new workspace holds: its name and members, and the rules it is created with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreateRequest {
     pub name: String,
@@ -245,12 +245,12 @@ pub struct AddRequest {
     pub member: Option<String>,
     /// The `--include` mode of `.worktreeinclude`, from the configuration when `None`.
     pub include: Option<String>,
-    /// The remote branch the member follows instead of a branch (`--follow`, D269 (1)); `branch`
+    /// The remote branch the member follows instead of a branch (`--follow`); `branch`
     /// and `base` are not used then.
     pub follow: Option<String>,
 }
 
-/// Where a member's branch comes from (D178 (2)).
+/// Where a member's branch comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Source {
     /// The local branch, checked out.
@@ -285,7 +285,7 @@ impl Source {
     }
 
     /// What the report says the branch was, given whether a `--base` was passed. A base is
-    /// ignored for a local branch and for a remote one (D178 (6)).
+    /// ignored for a local branch and for a remote one.
     fn how(&self, base_given: bool) -> String {
         let ignored = if base_given && !matches!(self, Self::From(_)) {
             "; the base is ignored"
@@ -300,7 +300,7 @@ impl Source {
     }
 }
 
-/// A member that can be added, checked and decided before anything is created (D178 (3)).
+/// A member that can be added, checked and decided before anything is created.
 #[derive(Clone, Debug)]
 struct Plan {
     /// The folder name of the member, relative to the workspace.
@@ -312,7 +312,7 @@ struct Plan {
     /// The folder the repository's Git commands run in.
     root: PathBuf,
     branch: String,
-    /// The remote branch a following member follows; `branch` is empty then (D269 (1)).
+    /// The remote branch a following member follows; `branch` is empty then.
     follow: Option<String>,
     mode: WorktreeMode,
     branch_how: BranchHow,
@@ -359,7 +359,7 @@ pub struct Added {
     pub failure: Option<String>,
 }
 
-/// What removing a workspace would refuse or lose (D31, D174 (3)). No blockers means it would
+/// What removing a workspace would refuse or lose. No blockers means it would
 /// go.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemovalInspection {
@@ -430,12 +430,12 @@ struct Choice<'a> {
     base: Option<&'a str>,
     member: Option<&'a str>,
     include: Option<&'a str>,
-    /// Follow this remote branch instead of checking out `branch` (D269 (1)).
+    /// Follow this remote branch instead of checking out `branch`.
     follow: Option<&'a str>,
 }
 
 /// The workspace operations over `git`, the port for the member worktrees, and the superproject's
-/// own Git calls as subprocesses (D177 (5)). `global_config`, when set, is the file Git reads as
+/// own Git calls as subprocesses. `global_config`, when set, is the file Git reads as
 /// the global configuration for those calls; tests use it to give commits an identity.
 pub struct Workspaces<'a> {
     git: &'a dyn GitPort,
@@ -521,8 +521,8 @@ impl<'a> Workspaces<'a> {
 
     /// Whether `dir` is a workspace: a folder with its own `.git` folder whose repository has
     /// `gitmaster.workspace = true` in its local configuration, or the key
-    /// `gitmaster.workspace.kind` that workspaces made before D186 carry, whatever its value
-    /// (D186 (2)).
+    /// `gitmaster.workspace.kind` that workspaces made by older builds carry, whatever its value
+    ///.
     pub fn is_workspace(&self, dir: &Path) -> bool {
         if !dir.join(".git").is_dir() {
             return false;
@@ -708,7 +708,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Plans the workspace of `request`: the branch of each member, and every problem that
-    /// refuses it (D178 (1) and (3)). Nothing is written. A repository that cannot be read is a
+    /// refuses it. Nothing is written. A repository that cannot be read is a
     /// problem of its own, and so is a branch that is not valid; a Git failure that is not about
     /// one repository fails the plan.
     pub fn plan(&self, request: &CreateRequest) -> Result<CreatePlan, Error> {
@@ -728,7 +728,7 @@ impl<'a> Workspaces<'a> {
         )
     }
 
-    /// Plans the members `members` for the workspace at `ws`, which exists (D256 (3)): the plan
+    /// Plans the members `members` for the workspace at `ws`, which exists: the plan
     /// of `plan`, checked against the members it has. Nothing is written.
     pub fn plan_members(&self, ws: &Path, members: &[MemberRequest]) -> Result<CreatePlan, Error> {
         if !self.is_workspace(ws) {
@@ -822,7 +822,7 @@ impl<'a> Workspaces<'a> {
         })
     }
 
-    /// Adds the members of `plan` to the workspace it was planned for, which exists (D256 (3)).
+    /// Adds the members of `plan` to the workspace it was planned for, which exists.
     /// Refuses a plan with problems before anything is written. Each member is added and committed
     /// on its own, as `create` does; the result says which failed.
     pub fn add_planned(&self, plan: &CreatePlan) -> Result<Vec<Added>, Error> {
@@ -839,7 +839,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// The root a repository cloned from a URL goes under: `gitmaster.clone.root` as Git reads it
-    /// from `cwd`, else `~/src` (D256 (1)). A relative root is taken from `cwd`.
+    /// from `cwd`, else `~/src`. A relative root is taken from `cwd`.
     pub fn clone_root(&self, cwd: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
         let configured = self
             .sub
@@ -861,8 +861,8 @@ impl<'a> Workspaces<'a> {
         Ok(cwd.join(chosen))
     }
 
-    /// Clones `url` into `dir`, which must not exist, creating its parent folders (D256 (1)), and
-    /// leaves the clone on a detached HEAD so its branches are free for members (D274). Git may ask
+    /// Clones `url` into `dir`, which must not exist, creating its parent folders, and
+    /// leaves the clone on a detached HEAD so its branches are free for members. Git may ask
     /// for credentials on the terminal: the command line runs it, not the app.
     pub fn clone(&self, url: &str, dir: &Path) -> Result<(), Error> {
         ensure_absent(dir)?;
@@ -878,7 +878,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Creates the workspace of `plan`: its folder, its repository on `main`, its marker, and each
-    /// member (D174, D177, D186 (2)). Refuses a plan with problems before anything is written. A member that
+    /// member. Refuses a plan with problems before anything is written. A member that
     /// fails is reported in the result and the workspace is kept, as the members before it are.
     pub fn create(&self, plan: CreatePlan) -> Result<Created, Error> {
         if !plan.problems.is_empty() {
@@ -1005,7 +1005,7 @@ impl<'a> Workspaces<'a> {
         })
     }
 
-    /// Where a member's branch comes from, as D178 (2) chooses it: the local branch `branch` when
+    /// Where a member's branch comes from: the local branch `branch` when
     /// there is one; else a new local branch that tracks the remote one, whatever the `base`; else
     /// a new branch from `base`, or from the repository's base branch, or from `HEAD` when there is
     /// none.
@@ -1036,7 +1036,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// The base branch of a repository, as `merge_base` picks it from `origin/HEAD` and the local
-    /// branches (D56, D178 (2)). `None` when there is none.
+    /// branches. `None` when there is none.
     fn repo_base(
         &self,
         root: &Path,
@@ -1061,7 +1061,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Fails unless `follow` names a remote branch, `<remote>/<branch>`, of the repository whose
-    /// main checkout is `main` (D269 (1)).
+    /// main checkout is `main`.
     fn check_remote_branch(&self, main: &Path, follow: &str) -> Result<(), Error> {
         let spec = format!("refs/remotes/{follow}^{{commit}}");
         if follow.is_empty()
@@ -1095,7 +1095,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Makes the member of `plan` in the workspace at `ws`: its worktree, the registration of the
-    /// worktree as a submodule and the commit of the workspace's repository (D177 (2) and (3)).
+    /// worktree as a submodule and the commit of the workspace's repository.
     /// When the commit fails the member stays added and staged, and the failure says so.
     fn add_member(&self, ws: &Path, plan: &Plan) -> Added {
         let dir = &plan.dir;
@@ -1117,8 +1117,8 @@ impl<'a> Workspaces<'a> {
             .notes
             .extend(String::from_utf8_lossy(&shared).lines().map(str::to_owned));
 
-        // Registers the existing worktree: Git adds it in place, without a clone (D174). A
-        // following member has no branch; `.gitmodules` records what it follows (D269 (2)).
+        // Registers the existing worktree: Git adds it in place, without a clone. A
+        // following member has no branch; `.gitmodules` records what it follows.
         let main = plan.main.to_string_lossy();
         let mut args = vec!["submodule", "add"];
         if plan.follow.is_none() {
@@ -1146,7 +1146,7 @@ impl<'a> Workspaces<'a> {
             added.failure = Some(error.message().to_owned());
             return added;
         }
-        // The member's repository lists the workspace from now on (D180 (2)). A failure does not
+        // The member's repository lists the workspace from now on. A failure does not
         // undo the member, which is registered already; the note says what is missing.
         if let Err(error) = self.pointer_add(&plan.main, ws) {
             added.notes.push(format!(
@@ -1194,7 +1194,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Lists the workspace `ws` in the pointer file of the repository whose main checkout is `main`
-    /// (D180 (2)). The file lives in the common directory, so no working tree is written.
+    ///. The file lives in the common directory, so no working tree is written.
     fn pointer_add(&self, main: &Path, ws: &Path) -> std::io::Result<()> {
         let common = self
             .git
@@ -1204,7 +1204,7 @@ impl<'a> Workspaces<'a> {
         workspace_pointer::add(&common, &canonical(ws))
     }
 
-    /// Takes the workspace `ws` out of the pointer file of the repository of `main` (D180 (2)).
+    /// Takes the workspace `ws` out of the pointer file of the repository of `main`.
     fn pointer_remove(&self, main: &Path, ws: &Path) -> std::io::Result<()> {
         let common = self
             .git
@@ -1215,7 +1215,7 @@ impl<'a> Workspaces<'a> {
 
     /// What removing the workspace at `ws` would refuse or lose, read from the current state.
     /// `here` is the directory the command runs in: a workspace that contains it is a blocker,
-    /// unless `closing` says the window showing it is going away (D185). Reads only.
+    /// unless `closing` says the window showing it is going away. Reads only.
     pub fn inspect_removal(
         &self,
         ws: &Path,
@@ -1312,7 +1312,7 @@ impl<'a> Workspaces<'a> {
             .ok_or_else(|| Error::Run(format!("'{member}' is not a member of this workspace")))
     }
 
-    /// What removing the member `member` of the workspace at `ws` would refuse or lose (D256 (5)),
+    /// What removing the member `member` of the workspace at `ws` would refuse or lose,
     /// read from the current state. `here` is the directory the command runs in: a member that
     /// contains it cannot be removed, nor one whose repository is gone while its folder is there.
     /// Reads only.
@@ -1346,7 +1346,7 @@ impl<'a> Workspaces<'a> {
         Ok(RemovalInspection { blockers })
     }
 
-    /// Removes the member `member` of the workspace at `ws` (D256 (5)): its worktree from its
+    /// Removes the member `member` of the workspace at `ws`: its worktree from its
     /// repository, its gitlink, `.gitmodules` entry and configuration from the workspace, the
     /// workspace from the repository's pointer file, then a commit of the removal. The inspection
     /// is taken again first. The branch stays. When the commit fails the removal stays staged and
@@ -1444,8 +1444,8 @@ impl<'a> Workspaces<'a> {
         })
     }
 
-    /// Whether a local or a remote branch of the repository at `dir` contains `oid`, as D31 counts
-    /// them (D178 (4)). An unknown commit counts as held.
+    /// Whether a local or a remote branch of the repository at `dir` contains `oid`, as the worktree removal rule counts
+    /// them. An unknown commit counts as held.
     fn held(&self, dir: &Path, oid: Option<&str>) -> bool {
         match oid {
             Some(oid) => self
@@ -1467,7 +1467,7 @@ impl<'a> Workspaces<'a> {
         }
     }
 
-    /// Removes the workspace at `ws` (D174 (3), D177 (4)): every member's worktree from its
+    /// Removes the workspace at `ws`: every member's worktree from its
     /// repository, then the folder. The inspection is taken again first, so a refusal names what
     /// is there now. The branches stay.
     pub fn remove(
@@ -1487,7 +1487,7 @@ impl<'a> Workspaces<'a> {
             return Err(refusal);
         }
         let members = self.members(ws)?;
-        // Canonical, as the pointer files hold it (D180 (2)).
+        // Canonical, as the pointer files hold it.
         let key = canonical(ws);
         let mut notes = Vec::new();
         self.remove_members(ws, &members, &key, force, &mut notes)?;
@@ -1500,7 +1500,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Removes the worktree of each member from its repository, and takes the workspace `key`
-    /// out of each repository's pointer file (D180 (2)). The notes collect what went wrong without
+    /// out of each repository's pointer file. The notes collect what went wrong without
     /// stopping the others.
     fn remove_members(
         &self,
@@ -1531,7 +1531,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Checks out the branch the workspace's `.gitmodules` names for the member `member` (its path
-    /// relative to the workspace), inside the member (D183). Refused when the member has no branch
+    /// relative to the workspace), inside the member. Refused when the member has no branch
     /// or its folder is gone, when its detached HEAD is on no branch (its commits would be left
     /// behind), and when another worktree holds the branch; otherwise Git's own refusal is the
     /// error.
@@ -1558,7 +1558,7 @@ impl<'a> Workspaces<'a> {
                 "{member} is missing: its folder is not there"
             )));
         }
-        // A detached HEAD that no branch holds would be left behind by the checkout (D183):
+        // A detached HEAD that no branch holds would be left behind by the checkout:
         // refuse, as removal does, and say how many commits.
         let state = self.git.status(&dir)?;
         if state.branch.head.is_none() && !self.held(&dir, state.branch.oid.as_deref()) {
@@ -1598,7 +1598,7 @@ impl<'a> Workspaces<'a> {
         Ok(())
     }
 
-    // ---- Following members and Update Workspace (D269) ----
+    // ---- Following members and Update Workspace ----
 
     /// The folders to fetch for Update Workspace: one per repository the members belong to, in
     /// the order of `.gitmodules`, skipping members whose folder is gone. The key is the
@@ -1618,14 +1618,14 @@ impl<'a> Workspaces<'a> {
         Ok(targets)
     }
 
-    /// Update Workspace from the command line (D269 (4)): fetches each repository once, then moves
+    /// Update Workspace from the command line: fetches each repository once, then moves
     /// every member, as `fetch_all` and `update_members` do.
     pub fn update(&self, ws: &Path) -> Result<Vec<MemberUpdate>, Error> {
         let failures = fetch_all(&self.fetch_targets(ws)?, self.sub.global_config.as_deref());
         self.update_members(ws, &failures)
     }
 
-    /// The second half of Update Workspace, after the fetch (D269 (4)): each member, in the order
+    /// The second half of Update Workspace, after the fetch: each member, in the order
     /// of `.gitmodules`, moves to its target with `git merge --ff-only` when that is a
     /// fast-forward and it has no change; otherwise it stays as it was and the result says why.
     /// `failures` maps a repository (its main checkout) whose fetch failed to Git's message.
@@ -1743,7 +1743,7 @@ impl<'a> Workspaces<'a> {
     }
 
     /// Starts `branch` in the following member `name`, at the commit it is on, with its changed
-    /// files carried onto it, and records the branch in place of what it followed (D269 (5)).
+    /// files carried onto it, and records the branch in place of what it followed.
     /// Returns the member's folder.
     pub fn start_branch(&self, ws: &Path, name: &str, branch: &str) -> Result<PathBuf, Error> {
         check_branch(branch)?;
@@ -1780,7 +1780,7 @@ impl<'a> Workspaces<'a> {
 
     /// Makes the member `name` follow the remote branch `follow`: checks it out there on a
     /// detached HEAD, without fetching, and records what it follows in place of its branch, which
-    /// stays in the repository (D269 (5)). Refused while the member has any change. Returns the
+    /// stays in the repository. Refused while the member has any change. Returns the
     /// member's folder.
     pub fn follow(&self, ws: &Path, name: &str, follow: &str) -> Result<PathBuf, Error> {
         let (member, dir) = self.member_here(ws, name)?;
@@ -1829,7 +1829,7 @@ impl<'a> Workspaces<'a> {
 
 /// Fetches every repository of `targets` (a repository's main checkout and a folder to fetch it
 /// in) from every remote, one after the other, as Fetch does (`git fetch --all --prune`), with no
-/// prompt for a password (D256 (1)). Returns Git's message for each repository whose fetch failed.
+/// prompt for a password. Returns Git's message for each repository whose fetch failed.
 /// `global_config` is the global Git configuration of the calls, as for `Workspaces::new`.
 pub fn fetch_all(
     targets: &[(String, PathBuf)],

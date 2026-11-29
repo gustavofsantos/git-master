@@ -1,6 +1,6 @@
 //! The rows of the Changes list (UI redesign, slice 2): the changed files grouped under their
 //! folder, each with a checkbox that says what is staged, and each folder with a tri-state box
-//! that sums its files (D23). Pure: `shell_list` draws what this lists, and a click on a box
+//! that sums its files. Pure: `shell_list` draws what this lists, and a click on a box
 //! runs a registry action, so the rules are the menus' and the keys'.
 //!
 //! "Checked" means "goes into the commit": a file is checked when all its change is staged,

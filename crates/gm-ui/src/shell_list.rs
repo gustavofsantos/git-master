@@ -1,4 +1,4 @@
-//! The left column of the Changes page: the tabs at its top (D231), then on Uncommitted the commit
+//! The left column of the Changes page: the tabs at its top, then on Uncommitted the commit
 //! box (UI redesign, slice 2), the heading and the change list, its files grouped under their
 //! folders with a box each. The Branch and Compare tabs draw their own column (`shell_compare`).
 
@@ -54,7 +54,7 @@ impl StatusView {
             .border_color(theme::hairline())
             .child(self.changes_tab_bar(cx));
         // Uncommitted is the Working Copy column as it always was; Branch and Compare are
-        // read-only and have no composer (D231 (1), (2)).
+        // read-only and have no composer ((2)).
         let column = if self.model.compare.tab == ChangesTab::Uncommitted {
             column
                 .child(self.commit_block(commit_height, cx))
@@ -190,7 +190,7 @@ impl StatusView {
 
 /// One file: its status letter and its full path. A discreet dot after the
 /// letter marks a file that has something staged. A submodule has the folder
-/// icon instead of the letter, and its branch and marks after its path (D175).
+/// icon instead of the letter, and its branch and marks after its path.
 fn file_row(
     entry: &StatusEntry,
     shown: &Shown<'_>,
@@ -236,7 +236,7 @@ fn file_row(
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                 this.select_row(index, cx);
-                // A double-click on a submodule opens it in its own window (D175).
+                // A double-click on a submodule opens it in its own window.
                 if event.click_count == 2 && is_submodule {
                     this.run_action(Action::OpenSubmodule, &Args::File(path.clone()), window, cx);
                 }
@@ -283,7 +283,7 @@ fn file_row(
                 .text_color(theme::muted())
                 .child(text)
         }));
-    // A changed file is dragged onto a sidebar row to move its change (D109).
+    // A changed file is dragged onto a sidebar row to move its change.
     move_file::drag_source(row, &entry.path, cx)
 }
 

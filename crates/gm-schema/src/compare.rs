@@ -1,12 +1,12 @@
-//! The changes between two revisions (D231): the Compare and Branch tabs of the
-//! Changes page read them. Read with `git`, never logged (D28).
+//! The changes between two revisions: the Compare and Branch tabs of the
+//! Changes page read them. Read with `git`, never logged.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::history::CommitFile;
 
-/// What a range compares (D231 (3)).
+/// What a range compares.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RangeMode {

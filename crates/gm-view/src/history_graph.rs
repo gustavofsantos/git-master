@@ -1,4 +1,4 @@
-//! The lanes of the history graph (H5, D36, D65).
+//! The lanes of the history graph (H5).
 //!
 //! Plain data in, plain data out: no GPUI or terminal types, so the layout is
 //! tested without a window and drawn by both front ends. The input is the commits in `--topo-order`, children

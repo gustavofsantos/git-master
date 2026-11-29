@@ -44,10 +44,10 @@ pub type DetailRead = Box<dyn FnOnce(&AtomicBool) -> Result<CommitDetail, GitErr
 pub type StackRead = Box<dyn FnOnce(&AtomicBool) -> Result<Vec<FileDiff>, GitError> + Send>;
 
 /// The read of the changes between two revisions, started by `GitPort::revision_range`
-/// (D231). It runs on a thread of its own and stops like a `DetailRead` once `stop` is set.
+///. It runs on a thread of its own and stops like a `DetailRead` once `stop` is set.
 pub type RangeRead = Box<dyn FnOnce(&AtomicBool) -> Result<RevisionRange, GitError> + Send>;
 
-/// The listing of the tags, started by `GitPort::list_tags` (D231 (4b)). It runs on a
+/// The listing of the tags, started by `GitPort::list_tags`. It runs on a
 /// thread of its own and stops like a `DetailRead` once `stop` is set.
 pub type TagsRead = Box<dyn FnOnce(&AtomicBool) -> Result<Vec<String>, GitError> + Send>;
 
@@ -60,11 +60,11 @@ pub type FileListRead = Box<dyn FnOnce(&AtomicBool) -> Result<FileIndex, GitErro
 /// `stop` is set.
 pub type GrepRead = Box<dyn FnOnce(&AtomicBool) -> Result<GrepResult, GitError> + Send>;
 
-/// The lines of a blame, started by `GitPort::blame_lines` (D144). It runs on a
+/// The lines of a blame, started by `GitPort::blame_lines`. It runs on a
 /// thread of its own and stops like a `DetailRead` once `stop` is set.
 pub type BlameRead = Box<dyn FnOnce(&AtomicBool) -> Result<Vec<BlameLine>, GitError> + Send>;
 
-/// What a history walk starts from (H6, D139): the engine resolves a scope to it.
+/// What a history walk starts from (H6): the engine resolves a scope to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HistoryRevs {
     /// HEAD.
@@ -122,7 +122,7 @@ pub trait GitPort: Send {
         Err(GitError("diff is not supported by this adapter".into()))
     }
 
-    /// `git diff --numstat` of both sides of the working tree (D236 (8)).
+    /// `git diff --numstat` of both sides of the working tree.
     fn change_stats(&self, _root: &Path) -> Result<ChangeStats, GitError> {
         Err(GitError(
             "change stats are not supported by this adapter".into(),
@@ -146,7 +146,7 @@ pub trait GitPort: Send {
         Err(GitError("discard is not supported by this adapter".into()))
     }
 
-    /// Discards every change of `path` (B1, D93). Without `include_staged` a
+    /// Discards every change of `path` (B1). Without `include_staged` a
     /// tracked file returns to its index content and the staged side stays; with
     /// it, the file returns to HEAD in the index and the worktree. An untracked
     /// file is deleted. The loss is permanent. A path with no change is an error.
@@ -159,14 +159,14 @@ pub trait GitPort: Send {
         Err(GitError("discard is not supported by this adapter".into()))
     }
 
-    /// The stashes, newest first, as `git stash list` has them (B2, D94). Never
-    /// records anything (D28).
+    /// The stashes, newest first, as `git stash list` has them (B2). Never
+    /// records anything.
     fn stashes(&self, _root: &Path) -> Result<Vec<StashEntry>, GitError> {
         Err(GitError("stashes are not supported by this adapter".into()))
     }
 
     /// The full id of the commit `stash@{index}` names, or `None` when there is
-    /// no such stash. Never records anything (D28).
+    /// no such stash. Never records anything.
     fn resolve_stash(&self, _root: &Path, _index: u32) -> Result<Option<String>, GitError> {
         Err(GitError("stashes are not supported by this adapter".into()))
     }
@@ -205,7 +205,7 @@ pub trait GitPort: Send {
         Err(GitError("commit is not supported by this adapter".into()))
     }
 
-    /// The checked-out members of the workspace (D180(3)): each gitlink of the index
+    /// The checked-out members of the workspace: each gitlink of the index
     /// whose folder holds a checkout, with its branch, its HEAD and the commit the
     /// repository records for it. Never records anything.
     fn combination_members(&self, _root: &Path) -> Result<Vec<Member>, GitError> {
@@ -271,7 +271,7 @@ pub trait GitPort: Send {
 
     /// The walk of the commits reachable from `revs`, newest first in topological
     /// order, or `None` when HEAD is unborn and `revs` is HEAD. Starts a process
-    /// and reads nothing yet. Never records anything (D28).
+    /// and reads nothing yet. Never records anything.
     fn history_stream(
         &self,
         _root: &Path,
@@ -282,7 +282,7 @@ pub trait GitPort: Send {
 
     /// Starts the read of commit `oid` (a full id): its header and its files
     /// against the first parent. Validates the id and starts nothing else; the
-    /// returned read does the work. Never records anything (D28).
+    /// returned read does the work. Never records anything.
     fn commit_detail(&self, _root: &Path, _oid: &str) -> Result<DetailRead, GitError> {
         Err(GitError(
             "commit detail is not supported by this adapter".into(),
@@ -292,7 +292,7 @@ pub trait GitPort: Send {
     /// Starts the read of the file list of the worktree at `root`: the tracked
     /// files, and the untracked ones `.gitignore` does not hide, minus what a
     /// sparse checkout leaves out. Starts nothing but the returned read. Never
-    /// records anything (D28).
+    /// records anything.
     fn file_list(&self, _root: &Path) -> Result<FileListRead, GitError> {
         Err(GitError(
             "the file list is not supported by this adapter".into(),
@@ -301,7 +301,7 @@ pub trait GitPort: Send {
 
     /// Starts a text search of the worktree with `git grep` (N3). Starts nothing
     /// but the returned read. Git is asked for no more than the result limits
-    /// need. Never records anything (D28).
+    /// need. Never records anything.
     fn grep_text(&self, _root: &Path, _request: &GrepRequest) -> Result<GrepRead, GitError> {
         Err(GitError(
             "text search is not supported by this adapter".into(),
@@ -311,7 +311,7 @@ pub trait GitPort: Send {
     /// Starts the read of the diffs of the files of commit `oid` against its
     /// first parent (the root commit against nothing), in one `git show`. The
     /// answer has one diff per entry of `files`, in its order. Validates the id
-    /// and starts nothing else. Never records anything (D28).
+    /// and starts nothing else. Never records anything.
     fn commit_stack(
         &self,
         _root: &Path,
@@ -323,10 +323,10 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Starts the read of the changes between revisions `from` and `to` (D231). Each
+    /// Starts the read of the changes between revisions `from` and `to`. Each
     /// is any expression Git resolves; `mode` decides whether the diff starts at
     /// `from` or at the merge base. Refuses an empty revision or one that starts
-    /// with `-`, and starts nothing else. Never records anything (D28).
+    /// with `-`, and starts nothing else. Never records anything.
     fn revision_range(
         &self,
         _root: &Path,
@@ -339,16 +339,16 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// Starts the listing of the tags, newest first, at most 500 (D231 (4b)). Starts
-    /// nothing else. Never records anything (D28).
+    /// Starts the listing of the tags, newest first, at most 500. Starts
+    /// nothing else. Never records anything.
     fn list_tags(&self, _root: &Path) -> Result<TagsRead, GitError> {
         Err(GitError("tags are not supported by this adapter".into()))
     }
 
     /// Starts the read of the diffs of the files between the full ids `base` and
-    /// `tip` (D231 (4)), in one patch. The answer has one diff per entry of `files`,
+    /// `tip`, in one patch. The answer has one diff per entry of `files`,
     /// in its order. Validates the ids and starts nothing else. Never records
-    /// anything (D28).
+    /// anything.
     fn revision_stack(
         &self,
         _root: &Path,
@@ -427,15 +427,15 @@ pub trait GitPort: Send {
         Err(GitError("checkout is not supported by this adapter".into()))
     }
 
-    /// Detaches HEAD at commit `oid` (`git checkout --detach`), B3 (D95). The
+    /// Detaches HEAD at commit `oid` (`git checkout --detach`), B3. The
     /// id is checked first; Git's own refusal is the error.
     fn checkout_commit(&self, _root: &Path, _oid: &str) -> Result<(), GitError> {
         Err(GitError("checkout is not supported by this adapter".into()))
     }
 
     /// The entries of the reflog of HEAD after the `skip` newest, at most
-    /// `limit`, newest first (B3, D95). Empty for an unborn HEAD. Never records
-    /// anything (D28) and never takes `index.lock`.
+    /// `limit`, newest first (B3). Empty for an unborn HEAD. Never records
+    /// anything and never takes `index.lock`.
     fn reflog(
         &self,
         _root: &Path,
@@ -447,10 +447,10 @@ pub trait GitPort: Send {
         ))
     }
 
-    /// The state of the submodule at `path` (D175): its branch or detached HEAD,
+    /// The state of the submodule at `path`: its branch or detached HEAD,
     /// the commit the index records, and at most `limit` commits it gained over
     /// that one, newest first. Errs when the index holds no gitlink there. Never
-    /// records anything (D28).
+    /// records anything.
     fn submodule(
         &self,
         _root: &Path,
@@ -463,7 +463,7 @@ pub trait GitPort: Send {
     }
 
     /// Builds a commit that is HEAD with only `paths` taken from the working
-    /// tree (`add -A` on those paths alone). It is the move snapshot of D109:
+    /// tree (`add -A` on those paths alone). It is the move snapshot:
     /// the other paths are HEAD's, whatever the index holds. The real index,
     /// HEAD, the working tree and every public ref stay as they are. Returns the
     /// commit id; nothing points at it yet. Not recorded in the command log: it
@@ -544,7 +544,7 @@ pub trait GitPort: Send {
     }
 
     /// Discards the change of `path` in the working copy, but only when it still
-    /// matches `snapshot` (the move snapshot of D109): the blob of `path` in the
+    /// matches `snapshot`: the blob of `path` in the
     /// snapshot, or no file in both. Otherwise nothing changes and the outcome
     /// says why. A symlink or a path outside the working tree is an error.
     fn discard_moved(
@@ -559,7 +559,7 @@ pub trait GitPort: Send {
     }
 
     /// The content of `path` as the index holds it, or `None` when the index has no
-    /// such file. A conflicted path is an error. Never records anything (D28).
+    /// such file. A conflicted path is an error. Never records anything.
     fn file_in_index(&self, _root: &Path, _path: &str) -> Result<Option<Vec<u8>>, GitError> {
         Err(GitError(
             "reading the index is not supported by this adapter".into(),
@@ -575,7 +575,7 @@ pub trait GitPort: Send {
     }
 
     /// The content of `path` in commit `oid`, or `None` when the commit has no
-    /// such file. Never records anything (D28).
+    /// such file. Never records anything.
     fn file_at_commit(
         &self,
         _root: &Path,
@@ -589,13 +589,13 @@ pub trait GitPort: Send {
 
     /// Starts the blame of the whole of `path` as the working tree holds it: `git blame
     /// --line-porcelain -M`, the lines not committed yet kept with the all-zero id. Starts
-    /// nothing but the returned read. Never records anything (D28).
+    /// nothing but the returned read. Never records anything.
     fn blame_file(&self, _root: &Path, _path: &str) -> Result<BlameRead, GitError> {
         Err(GitError("blame is not supported by this adapter".into()))
     }
 
     /// The blob id of `path` in commit `oid`, or `None` when the commit has no such
-    /// file. Lists the tree and reads nothing else. Never records anything (D28).
+    /// file. Lists the tree and reads nothing else. Never records anything.
     fn blob_at_commit(
         &self,
         _root: &Path,
@@ -637,7 +637,7 @@ pub trait GitPort: Send {
 
     /// The paths that differ between commits `from` and `to`, sorted and without duplicates, a
     /// rename listing both its paths (`--no-renames`). `None` when there are more than 10,000
-    /// (D214 (1)). Never records anything.
+    ///. Never records anything.
     fn changed_paths(
         &self,
         _root: &Path,
@@ -663,7 +663,7 @@ pub trait GitPort: Send {
     }
 
     /// The intent of local branch `branch`, its `branch.<name>.description` in the repository's
-    /// config; `None` when unset. Never records anything (D215 (1)).
+    /// config; `None` when unset. Never records anything.
     fn branch_description(&self, _root: &Path, _branch: &str) -> Result<Option<String>, GitError> {
         Err(GitError(
             "branch descriptions are not supported by this adapter".into(),
@@ -711,7 +711,7 @@ pub trait GitPort: Send {
     }
 
     /// Checks a `git clone` of `url` into the folder `dest`, which must not exist, and returns
-    /// the run, which creates the parent folders first (D256 (1)). Starts no process itself.
+    /// the run, which creates the parent folders first. Starts no process itself.
     fn clone_repository(&self, _url: &str, _dest: &Path) -> Result<RemoteRun, GitError> {
         Err(GitError("clone is not supported by this adapter".into()))
     }

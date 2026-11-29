@@ -1,4 +1,4 @@
-//! Record Combination (D180(3)): the pure part. The checked-out members of a
+//! Record Combination: the pure part. The checked-out members of a
 //! workspace, the ones whose commit is new, and the message the workspace commit
 //! gets. The Git reads and the commit are in `git.rs`; the engine joins them.
 
@@ -9,7 +9,7 @@ pub struct Member {
     pub path: String,
     /// The branch the member has checked out; `None` when its HEAD is detached.
     pub branch: Option<String>,
-    /// The remote branch a following member follows (D269 (1)); `None` for a member meant to be
+    /// The remote branch a following member follows; `None` for a member meant to be
     /// on a branch.
     pub follow: Option<String>,
     /// The commit the member's HEAD is at; `None` when the branch has no commit yet.
@@ -31,7 +31,7 @@ const SHORT_ID: usize = 7;
 
 /// Plans the combination of `members`, or says why it is refused. The refusal is the
 /// text the operation fails with. A detached member is named, so the person knows which; a
-/// following member is detached by design and is recorded at its commit (D269 (3)).
+/// following member is detached by design and is recorded at its commit.
 pub fn plan(members: &[Member]) -> Result<Plan, String> {
     if members.is_empty() {
         return Err("This repository has no submodule to record.".to_owned());

@@ -1,4 +1,4 @@
-//! The History screen's graph as terminal cells (D278): the lane layout of `gm-view`, turned
+//! The History screen's graph as terminal cells: the lane layout of `gm-view`, turned
 //! into box-drawing glyphs, two cells to a lane.
 //!
 //! A commit row holds its node and the lanes that go through it. Where lanes split below a

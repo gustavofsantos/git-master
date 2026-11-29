@@ -1,4 +1,4 @@
-//! The guard on prompts (D242 (5)): a prompt does not accept a cancel key in its first
+//! The guard on prompts: a prompt does not accept a cancel key in its first
 //! second, nor, when its confirmation runs a side effect, its confirm key. Keys in that
 //! second are dropped, not queued, so a key meant for the screen behind cannot answer it.
 
