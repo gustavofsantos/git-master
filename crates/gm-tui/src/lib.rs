@@ -46,7 +46,7 @@ const TICK: Duration = Duration::from_millis(50);
 /// Runs `gitmaster tui` with the words after `tui` and returns the exit status: 0 after the
 /// person quits, 1 when the repository cannot be opened or the terminal cannot be used, 2 for
 /// a wrong command line.
-pub fn command(words: &[String]) -> i32 {
+pub fn command(words: &[String], features: gm_schema::FeatureSet) -> i32 {
     let path = match words {
         [] => std::env::current_dir(),
         [path] => std::path::absolute(path),
@@ -73,7 +73,7 @@ pub fn command(words: &[String]) -> i32 {
             return 1;
         }
     };
-    match run(opened) {
+    match run(opened, features) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("gitmaster tui: {error}");
@@ -190,7 +190,7 @@ fn pump(app: &mut App, colorer: &mut Colorer, decoder: &images::Decoder) {
     }
 }
 
-fn run(opened: Opened) -> io::Result<()> {
+fn run(opened: Opened, features: gm_schema::FeatureSet) -> io::Result<()> {
     let Opened {
         engine,
         events,
@@ -203,6 +203,7 @@ fn run(opened: Opened) -> io::Result<()> {
     let mut screen = Screen::take()?;
     let root = std::path::PathBuf::from(&status.root);
     let mut app = App::new(status);
+    app.features = features;
     apply_settings(&mut app, &root);
     loop {
         // A prompt's keys light up when its guard opens (D242 (5)).

@@ -1023,7 +1023,9 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
             Span::raw(text.clone()),
         ]),
         Item::Description(text) => description_line(text),
-        Item::Blank | Item::Image(_) | Item::ImagePair { .. } => Line::default(),
+        Item::Blank | Item::Image(_) | Item::ImagePair { .. } | Item::MergeRow(_) => {
+            Line::default()
+        }
         Item::Group { group, count } => Line::from(vec![
             Span::styled(
                 format!("{} {}", fold_icon(row), group.title()),

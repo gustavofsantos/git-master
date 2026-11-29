@@ -83,6 +83,8 @@ pub enum Item {
         old: Option<usize>,
         new: Option<usize>,
     },
+    /// A row of the Merge screen, by its index in the layout (D277).
+    MergeRow(usize),
     /// The branch's own commits; `more` when there are more than were read.
     Commits {
         count: usize,

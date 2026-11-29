@@ -40,7 +40,7 @@ fn main() {
     if first.as_deref() == Some("tui") {
         // The terminal companion (D235): no window, no GPUI.
         let words: Vec<String> = args.collect();
-        std::process::exit(gm_tui::command(&words));
+        std::process::exit(gm_tui::command(&words, features));
     }
     if let Some(name) = first.as_deref() {
         let words: Vec<String> = args.by_ref().collect();

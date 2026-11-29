@@ -56,7 +56,13 @@ fn a_folder_outside_a_repository_is_refused_with_a_reason() {
 
 #[test]
 fn two_paths_are_a_usage_error_and_no_terminal_is_refused() {
-    assert_eq!(gm_tui::command(&["a".into(), "b".into()]), 2);
+    assert_eq!(
+        gm_tui::command(&["a".into(), "b".into()], gm_schema::FeatureSet::none()),
+        2
+    );
     // The test harness gives no terminal on standard input.
-    assert_eq!(gm_tui::command(&[".".into()]), 1);
+    assert_eq!(
+        gm_tui::command(&[".".into()], gm_schema::FeatureSet::none()),
+        1
+    );
 }

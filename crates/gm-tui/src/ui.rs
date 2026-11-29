@@ -33,6 +33,9 @@ use crate::picker::Picker;
 use crate::spinner::Spinner;
 use crate::status::{self, Item, line_of};
 
+mod merge;
+pub(crate) use merge::{Merge, MergeRead};
+
 /// Smaller than this, only a message shows (D235 (9)).
 pub const MIN_WIDTH: u16 = 80;
 pub const MIN_HEIGHT: u16 = 24;
@@ -73,6 +76,11 @@ pub enum Screen {
         path: String,
         keep: Option<u32>,
     },
+    /// The two sides of a conflicted file over its Result (D277).
+    Merge {
+        view: View,
+        merge: Box<Merge>,
+    },
 }
 
 impl Screen {
@@ -82,7 +90,8 @@ impl Screen {
             | Screen::Keys(view)
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
-            | Screen::Blame { view, .. } => view,
+            | Screen::Blame { view, .. }
+            | Screen::Merge { view, .. } => view,
         }
     }
 
@@ -92,7 +101,8 @@ impl Screen {
             | Screen::Keys(view)
             | Screen::Diff { view, .. }
             | Screen::File { view, .. }
-            | Screen::Blame { view, .. } => view,
+            | Screen::Blame { view, .. }
+            | Screen::Merge { view, .. } => view,
         }
     }
 }
@@ -105,6 +115,7 @@ impl Addressed for Screen {
             Screen::Diff { kind, .. } => kind.address(),
             Screen::File { path, .. } => format!("file/{path}"),
             Screen::Blame { path, .. } => format!("blame/{path}"),
+            Screen::Merge { merge, .. } => format!("merge/{}", merge.state.path()),
         }
     }
 }
@@ -231,6 +242,13 @@ enum Pending {
     Commit,
     /// A fetch, a pull or a push.
     Remote(Remote),
+    /// A conflicted file the Merge screen opens (D277).
+    ConflictRead(Box<MergeRead>),
+    /// The Result of the Merge screen sent to the engine, with the conflicted files to open
+    /// next.
+    Resolve(Vec<String>),
+    /// A recorded resolution being forgotten.
+    Forget,
 }
 
 /// An operation with a remote, as the hint line names it.
@@ -358,6 +376,12 @@ pub struct App {
     update_summary: Option<String>,
     /// When `Ctrl+C` was pressed, while a second press would quit (D271).
     quit_armed: Option<Instant>,
+    /// What the next `ReadConflict` is for (D277).
+    merge_reading: Option<MergeRead>,
+    /// The conflicted files to open after the Result being applied is staged.
+    merge_applying: Option<Vec<String>>,
+    /// The preview features that are on (D169); the merge screen needs the conflict resolver's.
+    pub features: gm_schema::FeatureSet,
 }
 
 /// How long after a first `Ctrl+C` a second one quits (D271).
@@ -414,10 +438,20 @@ impl App {
             openers: std::collections::BTreeMap::new(),
             update_summary: None,
             quit_armed: None,
+            merge_reading: None,
+            merge_applying: None,
+            features: gm_schema::FeatureSet::none(),
         };
         app.rebuild();
         app.ask_for_reads();
         app
+    }
+
+    /// Whether the merge screen is offered: the conflict resolver's preview flag is on (D277 (6)).
+    #[must_use]
+    pub fn merge_available(&self) -> bool {
+        self.features
+            .is_enabled(gm_schema::Feature::ConflictResolver)
     }
 
     /// Shows the diffs in the chosen layout if `width` columns hold it (D252 (3)), keeping
@@ -597,6 +631,11 @@ impl App {
                 }
                 return;
             }
+            CommandKind::ReadConflict { path } => self.merge_pending(path),
+            CommandKind::ResolveConflict { .. } => {
+                Pending::Resolve(self.merge_applying.take().unwrap_or_default())
+            }
+            CommandKind::ForgetRecordedResolution { .. } => Pending::Forget,
             CommandKind::Stage { .. } => Pending::Write("Staging"),
             CommandKind::Unstage { .. } => Pending::Write("Unstaging"),
             CommandKind::Commit { .. } => Pending::Commit,
@@ -805,6 +844,26 @@ impl App {
                 }
                 self.repo.file = Some(read);
             }
+            Event::ConflictRead { id, read }
+                if matches!(self.in_flight.get(id), Some(Pending::ConflictRead(_))) =>
+            {
+                if let Some(Pending::ConflictRead(reading)) = self.in_flight.remove(id) {
+                    self.merge_answer(&reading, read);
+                }
+            }
+            Event::ConflictResolved { id, path }
+                if matches!(self.in_flight.get(id), Some(Pending::Resolve(_))) =>
+            {
+                if let Some(Pending::Resolve(queue)) = self.in_flight.remove(id) {
+                    self.merge_resolved(path, event, &queue);
+                }
+            }
+            Event::RecordedResolutionForgotten { id, path }
+                if self.in_flight.get(id) == Some(&Pending::Forget) =>
+            {
+                self.in_flight.remove(id);
+                self.merge_forgotten(path, event);
+            }
             Event::ImageRead {
                 id,
                 path,
@@ -937,6 +996,15 @@ impl App {
                         file.error = Some(reason.clone());
                     }
                 }
+            }
+            Some(Pending::ConflictRead(reading)) => self.merge_failed(&reading, &reason),
+            Some(Pending::Resolve(_)) if failed => {
+                self.notice = Some(format!("Apply failed: {reason}"));
+            }
+            Some(Pending::Forget) if failed => {
+                self.notice = Some(format!(
+                    "Forgetting the recorded resolution failed: {reason}"
+                ));
             }
             Some(Pending::Write(what)) if failed => {
                 self.notice = Some(format!("{what} failed: {reason}"));
@@ -1078,7 +1146,7 @@ impl App {
                         view.tree.move_to_id(&format!("line/{at}"));
                     }
                 }
-                Screen::Status(_) | Screen::Keys(_) => {}
+                Screen::Status(_) | Screen::Keys(_) | Screen::Merge { .. } => {}
             }
         }
         // A diff screen's files are read once, together.
@@ -1136,7 +1204,12 @@ impl App {
                     .registry
                     .get(name)
                     .is_some_and(|spec| spec.behavior == Behavior::Repeat);
-                if repeat && !prefix.is_empty() && self.overlays.is_empty() {
+                // The Merge screen's `] c` acts once: the next key is a command of its own.
+                if repeat
+                    && !prefix.is_empty()
+                    && self.overlays.is_empty()
+                    && self.merge().is_none()
+                {
                     self.input.keep(&prefix);
                 }
             }
@@ -1398,7 +1471,14 @@ impl App {
         let allowed = match self.stack.top() {
             // The Keys screen only moves, folds, searches and goes back.
             Screen::Keys(_) => moves,
-            Screen::Diff { .. } | Screen::Status(_) => true,
+            Screen::Diff { .. } | Screen::Status(_) => {
+                !name.starts_with("merge.") || name == "merge.open"
+            }
+            Screen::Merge { .. } => {
+                moves
+                    || name.starts_with("merge.") && name != "merge.open"
+                    || matches!(name, "hunk.next" | "hunk.previous" | "view.wrap")
+            }
             Screen::File { .. } if name == "view.wrap" => true,
             Screen::File { .. } | Screen::Blame { .. } => {
                 moves
@@ -1434,8 +1514,15 @@ impl App {
             "file.open" | "blame.open" => self.current_file().is_some(),
             "view.wrap" => matches!(
                 self.stack.top(),
-                Screen::File { .. } | Screen::Status(_) | Screen::Diff { .. }
+                Screen::File { .. }
+                    | Screen::Status(_)
+                    | Screen::Diff { .. }
+                    | Screen::Merge { .. }
             ),
+            "merge.open" => self.merge_target().is_some(),
+            "merge.review" | "merge.forget" => self
+                .merge()
+                .is_some_and(|m| m.state.recorded_banner().is_some()),
             _ => true,
         }
     }
@@ -1497,6 +1584,9 @@ impl App {
             "cursor.page_up" => self.tree_mut().move_by(-half),
             "cursor.top" => self.tree_mut().move_to(0),
             "cursor.bottom" => self.tree_mut().move_to(usize::MAX),
+            "hunk.next" | "hunk.previous" if self.merge().is_some() => {
+                self.merge_jump(name == "hunk.next");
+            }
             "hunk.next" => self
                 .tree_mut()
                 .jump(true, |item| matches!(item, Item::Hunk { .. })),
@@ -1730,6 +1820,8 @@ impl App {
     /// Runs an action that opens or changes a screen; false when `name` is not one.
     fn run_screen_action(&mut self, name: &str) -> bool {
         match name {
+            "open" if self.merge_target().is_some() => self.merge_open(),
+            _ if name.starts_with("merge.") => self.merge_action(name),
             "open" if self.edit_target().is_some() => {
                 if let Some((path, line)) = self.edit_target() {
                     let path = std::path::Path::new(&self.repo.status.root).join(path);
@@ -2039,6 +2131,14 @@ pub(crate) mod tests {
             conflicted: false,
             submodule: None,
         }
+    }
+
+    #[test]
+    fn the_merge_screen_is_offered_only_with_the_conflict_resolver_flag() {
+        let mut app = app();
+        assert!(!app.merge_available());
+        app.features = gm_schema::FeatureSet::all();
+        assert!(app.merge_available());
     }
 
     fn app() -> App {
