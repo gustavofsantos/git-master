@@ -12,11 +12,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
-use gm_schema::{LineKind, SyntaxRole};
+use gm_schema::{LineKind, RefKind, RefLabel, SyntaxRole};
 use gm_view::diff_rows::Row as DiffRow;
+use gm_view::history_graph::{GRAPH_SLOTS, Tint, overflow_label};
 use gm_view::time::relative_time;
 
 use crate::data::{Group, LineColors};
+use crate::graph_cells::{self, Cell};
 use crate::icons;
 use crate::image_rows;
 use crate::nav::keys::show_sequence;
@@ -263,6 +265,7 @@ fn row_lines(
             let gutter = Gutter { on };
             file_line_rows(app, *index, *mark, gutter, width, wrap)
         }
+        Item::HistoryCommit { index } => history_commit_lines(app, *index, width),
         Item::Image(_) | Item::ImagePair { .. } => {
             let (lines, placed) =
                 image_rows::lines(app, &row.section.item, width).unwrap_or_default();
@@ -420,6 +423,132 @@ fn code_rows(
         } => Some(pair_lines(app, *group, path, (*old, *new), on, width, wrap)),
         _ => None,
     }
+}
+
+/// The terminal color of a lane (D87): the main line is quiet, the other lanes take accents
+/// that are no state color (no red, yellow or green).
+fn lane_style(tint: Tint) -> Style {
+    const SLOTS: [Color; GRAPH_SLOTS] = [
+        Color::Blue,
+        Color::Magenta,
+        Color::Cyan,
+        Color::LightBlue,
+        Color::LightMagenta,
+    ];
+    match tint {
+        Tint::Trunk => DIM,
+        Tint::Slot(slot) => color(SLOTS[slot % GRAPH_SLOTS]),
+    }
+}
+
+/// Glyph cells as spans, one span for each run of one lane color.
+fn cell_spans(cells: &[Cell]) -> Vec<Span<'static>> {
+    let mut spans: Vec<(Tint, String)> = Vec::new();
+    for cell in cells {
+        match spans.last_mut() {
+            Some((tint, text)) if *tint == cell.tint => text.push(cell.glyph),
+            _ => spans.push((cell.tint, cell.glyph.to_string())),
+        }
+    }
+    spans
+        .into_iter()
+        .map(|(tint, text)| Span::styled(text, lane_style(tint)))
+        .collect()
+}
+
+/// `text` cut to `max` characters, with `…` where it was cut.
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(max.saturating_sub(1)).collect();
+    if max == 0 { kept } else { format!("{kept}…") }
+}
+
+/// The refs that point at a commit, as `(HEAD → main, origin/main, v1)`; empty without refs.
+fn ref_chips(refs: &[RefLabel]) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for label in refs {
+        match (label.kind, names.last_mut()) {
+            (RefKind::Branch, Some(last)) if last == "HEAD" => {
+                *last = format!("HEAD → {}", label.name);
+            }
+            _ => names.push(label.name.clone()),
+        }
+    }
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!("({})", names.join(", "))
+    }
+}
+
+/// The lines of a commit of the History screen: its own row, then the connector rows where
+/// lanes split below it or join above the next commit (D278). The subject is cut first when
+/// the line is narrow, then the refs, then the age; the graph and the hash never are.
+fn history_commit_lines(app: &App, index: usize, width: usize) -> Vec<Line<'static>> {
+    let Some(list) = app.repo.history.as_ref() else {
+        return vec![Line::default()];
+    };
+    let (Some(commit), Some(row)) = (list.commits.get(index), list.layout.row(index)) else {
+        return vec![Line::default()];
+    };
+    let columns = list.layout.width_columns();
+    let head = commit.refs.iter().any(|label| label.kind == RefKind::Head);
+    // The room for `+N`, when some row of the list has lanes beyond the eighth.
+    let reserve = if list.layout.overflows() { 4 } else { 0 };
+    let overflow = overflow_label(row).unwrap_or_default();
+    let graph = |cells: &[Cell], label: &str| {
+        let mut spans = cell_spans(cells);
+        spans.push(Span::styled(format!("{label:<reserve$}"), DIM));
+        spans
+    };
+    let mut spans = graph(&graph_cells::commit_cells(row, head, columns), &overflow);
+    let graph_width = columns * graph_cells::LANE_CELLS + reserve;
+    let hash = format!(" {} ", commit.short);
+    let chips = ref_chips(&commit.refs);
+    let age = relative_time(now_secs(), commit.author_time);
+    let mut room = width.saturating_sub(graph_width + hash.chars().count());
+    let age_text = if room > age.chars().count() + 2 {
+        room -= age.chars().count() + 2;
+        age
+    } else {
+        String::new()
+    };
+    let chips_room = if chips.is_empty() {
+        0
+    } else {
+        chips.chars().count() + 1
+    };
+    let subject_room = room.saturating_sub(chips_room);
+    let chips_text = if chips_room > 0 && room > 0 && subject_room == 0 {
+        cut(&chips, room)
+    } else if chips_room > 0 && subject_room > 0 {
+        format!("{chips} ")
+    } else {
+        String::new()
+    };
+    spans.push(Span::styled(hash, color(Color::Yellow)));
+    if !chips_text.is_empty() {
+        spans.push(Span::styled(
+            chips_text,
+            color(Color::Green).add_modifier(Modifier::BOLD),
+        ));
+    }
+    let subject = cut(&commit.subject, subject_room);
+    let pad = subject_room.saturating_sub(subject.chars().count());
+    spans.push(Span::raw(subject));
+    if !age_text.is_empty() {
+        spans.push(Span::raw(" ".repeat(pad + 2)));
+        spans.push(Span::styled(age_text, DIM));
+    }
+    let mut lines = vec![Line::from(spans)];
+    let connector = |cells: Vec<Cell>| Line::from(graph(&cells, ""));
+    lines.extend(graph_cells::fork_cells(row, columns).map(connector));
+    if let Some(next) = list.layout.row(index + 1) {
+        lines.extend(graph_cells::join_cells(next, columns).map(connector));
+    }
+    lines
 }
 
 /// What a tinted row shows: an added, a modified or a removed line (D250, D263).
@@ -1030,9 +1159,11 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
             Span::raw(text.clone()),
         ]),
         Item::Description(text) => description_line(text),
-        Item::Blank | Item::Image(_) | Item::ImagePair { .. } | Item::MergeRow(_) => {
-            Line::default()
-        }
+        Item::Blank
+        | Item::Image(_)
+        | Item::ImagePair { .. }
+        | Item::MergeRow(_)
+        | Item::HistoryCommit { .. } => Line::default(),
         Item::Group { group, count } => Line::from(vec![
             Span::styled(
                 format!("{} {}", fold_icon(row), group.title()),
@@ -1076,17 +1207,6 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
         Item::Commits { .. } | Item::Commit { .. } | Item::Stashes { .. } | Item::Stash { .. } => {
             history_line(app, row)
         }
-        Item::HistoryCommit { index } => app
-            .repo
-            .history
-            .as_ref()
-            .and_then(|list| list.commits.get(*index))
-            .map_or_default(|commit| {
-                Line::from(vec![
-                    Span::styled(format!("{} ", commit.short), color(Color::Yellow)),
-                    Span::raw(commit.subject.clone()),
-                ])
-            }),
         Item::FileLine { index, mark } => {
             file_line_rows(app, *index, *mark, NO_GUTTER, width, false).swap_remove(0)
         }
@@ -1903,5 +2023,128 @@ pub(crate) mod tests {
             !shown.contains("u  unstage"),
             "an unstaged file cannot be unstaged: {shown}"
         );
+    }
+
+    // ---- The History screen (D278) ----
+
+    fn hc(oid: &str, parents: &[&str], subject: &str) -> gm_schema::CommitSummary {
+        gm_schema::CommitSummary {
+            oid: oid.to_owned(),
+            parents: parents.iter().map(|&p| p.to_owned()).collect(),
+            short: oid.to_owned(),
+            subject: subject.to_owned(),
+            refs: Vec::new(),
+            author_time: 0,
+        }
+    }
+
+    /// An app on the History screen, with `commits` read.
+    fn history_app(commits: Vec<gm_schema::CommitSummary>) -> App {
+        use gm_schema::{Event, History, OperationId};
+        let mut app = app();
+        app.take_commands();
+        app.open_history();
+        let asked = app.take_commands();
+        app.sent(OperationId(10), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(10),
+            history: History {
+                commits,
+                unborn: false,
+                more: false,
+            },
+        });
+        app
+    }
+
+    /// The History screen of `commits`, drawn on the smallest terminal the companion takes.
+    fn history_screen(commits: Vec<gm_schema::CommitSummary>) -> String {
+        let mut app = history_app(commits);
+        let mut terminal = Terminal::new(TestBackend::new(MIN_WIDTH, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn the_history_screen_draws_a_merge_with_its_connector_rows() {
+        let mut head = hc("m", &["a", "b"], "merge feat");
+        head.refs = vec![
+            gm_schema::RefLabel {
+                name: "HEAD".to_owned(),
+                kind: RefKind::Head,
+            },
+            gm_schema::RefLabel {
+                name: "main".to_owned(),
+                kind: RefKind::Branch,
+            },
+        ];
+        let screen = history_screen(vec![
+            head,
+            hc("b", &["c"], "feature work"),
+            hc("a", &["c"], "main work"),
+            hc("c", &[], "start"),
+        ]);
+        let rows: Vec<&str> = screen.lines().map(str::trim_end).collect();
+        let at = rows.iter().position(|r| r.contains("merge feat")).unwrap();
+        assert!(rows[at].contains("◉"), "HEAD's node: {}", rows[at]);
+        assert!(rows[at].contains("(HEAD → main)"), "{}", rows[at]);
+        assert!(
+            rows[at + 1].trim_start().starts_with("├─╮"),
+            "{}",
+            rows[at + 1]
+        );
+        assert!(rows[at + 2].contains("│ ●") && rows[at + 2].contains("feature work"));
+        assert!(rows[at + 3].contains("├─╯"), "{}", rows[at + 3]);
+    }
+
+    #[test]
+    fn a_narrow_history_line_cuts_the_subject_first_and_keeps_the_graph_and_the_hash() {
+        let long = "a very long subject that cannot fit beside the graph in this narrow terminal";
+        let app = history_app(vec![hc("abc1234", &["p"], long), hc("p", &[], "root")]);
+        let line: String = history_commit_lines(&app, 0, 30)[0]
+            .spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert!(line.contains('●') && line.contains("abc1234"), "{line}");
+        assert!(line.contains('…') && !line.contains("terminal"), "{line}");
+        assert!(line.chars().count() <= 30, "{line}");
+    }
+
+    #[test]
+    fn lanes_use_no_state_color() {
+        for slot in 0..GRAPH_SLOTS {
+            let fg = lane_style(Tint::Slot(slot)).fg;
+            assert!(
+                !matches!(
+                    fg,
+                    Some(
+                        Color::Red
+                            | Color::LightRed
+                            | Color::Yellow
+                            | Color::LightYellow
+                            | Color::Green
+                            | Color::LightGreen
+                    )
+                ),
+                "{fg:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn more_lanes_than_the_graph_draws_say_how_many_are_cut() {
+        let parents: Vec<String> = (0..12).map(|i| format!("p{i}")).collect();
+        let refs: Vec<&str> = parents.iter().map(String::as_str).collect();
+        let screen = history_screen(vec![hc("octo", &refs, "octopus")]);
+        assert!(screen.contains("+4"), "{screen}");
     }
 }

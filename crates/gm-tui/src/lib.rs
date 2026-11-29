@@ -9,6 +9,7 @@ mod composer;
 mod data;
 mod diff_screen;
 mod draw;
+mod graph_cells;
 mod help;
 mod history_screens;
 mod icons;
