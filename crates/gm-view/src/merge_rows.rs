@@ -147,14 +147,21 @@ pub fn layout(
         match segment {
             Segment::Text(text) => {
                 for line in split_lines(text) {
-                    let at = out.lines.result.len();
+                    let at = [
+                        out.lines.left.len(),
+                        out.lines.right.len(),
+                        out.lines.result.len(),
+                    ];
                     let height = rows_of(line, widths.left)
                         .max(rows_of(line, widths.right))
                         .max(rows_of(line, widths.result))
                         .max(1);
-                    let cell = |width: usize, part: usize| {
+                    let cell = |pane: usize, width: usize, part: usize| {
                         if part < rows_of(line, width).max(1) {
-                            Cell::Line { line: at, part }
+                            Cell::Line {
+                                line: at[pane],
+                                part,
+                            }
                         } else {
                             Cell::Filler
                         }
@@ -163,9 +170,9 @@ pub fn layout(
                         out.rows.push(MergeRow {
                             region,
                             conflict: None,
-                            left: cell(widths.left, part),
-                            right: cell(widths.right, part),
-                            result: cell(widths.result, part),
+                            left: cell(0, widths.left, part),
+                            right: cell(1, widths.right, part),
+                            result: cell(2, widths.result, part),
                         });
                     }
                     for pane in [
@@ -346,6 +353,32 @@ mod tests {
             &one,
         );
         assert_eq!(layout.rows.len(), 2 + 4 + 1);
+    }
+
+    #[test]
+    fn shared_lines_after_a_conflict_index_each_pane_by_its_own_text() {
+        for resolution in [None, Some(Resolution::Right), Some(Resolution::Both)] {
+            let layout = layout(
+                &[
+                    text("top\n"),
+                    conflict("l1\nl2\n", "r1\n", resolution),
+                    text("end\n"),
+                ],
+                WIDE,
+                &one,
+            );
+            let last = layout.rows.last().unwrap();
+            for (cell, lines) in [
+                (last.left, &layout.lines.left),
+                (last.right, &layout.lines.right),
+                (last.result, &layout.lines.result),
+            ] {
+                let Cell::Line { line, .. } = cell else {
+                    panic!("a shared line");
+                };
+                assert_eq!(lines[line], "end");
+            }
+        }
     }
 
     #[test]
