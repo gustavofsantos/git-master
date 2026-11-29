@@ -1,7 +1,6 @@
 ---
 title: Terminal companion
 description: Run GitMaster in a terminal: one status screen of foldable sections, a menu that shows what you can do where you are, commit, pull and push, and a list of every command.
-status: implemented
 order: 115
 ---
 

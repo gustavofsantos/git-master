@@ -1,7 +1,6 @@
 ---
 title: Principles
 description: The rules GitMaster follows in every feature, and what each one means for you.
-status: implemented
 order: 10
 ---
 

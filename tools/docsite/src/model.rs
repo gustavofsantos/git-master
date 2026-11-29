@@ -3,47 +3,6 @@
 use std::fmt;
 use std::path::PathBuf;
 
-/// How much of a page works in the app today (`docs/README.md`, "Status markers").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
-    Implemented,
-    Partial,
-    Planned,
-}
-
-impl Status {
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "implemented" => Some(Self::Implemented),
-            "partial" => Some(Self::Partial),
-            "planned" => Some(Self::Planned),
-            _ => None,
-        }
-    }
-
-    /// The value written in the front matter.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Implemented => "implemented",
-            Self::Partial => "partial",
-            Self::Planned => "planned",
-        }
-    }
-
-    /// The words the site shows a reader.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Implemented => "Available",
-            Self::Partial => "Partly available",
-            Self::Planned => "Planned",
-        }
-    }
-}
-
-/// The ids a page may name in `preview:`. This mirrors `gm_schema::features::Feature::id`:
-/// docsite cannot depend on the app crates, so a new preview feature is added to both lists.
-pub const PREVIEW_FEATURES: &[&str] = &["conflict-resolver"];
-
 /// One directory of `docs/`, as listed in `sections.toml`.
 #[derive(Clone, Debug)]
 pub struct Section {
@@ -59,10 +18,7 @@ pub struct Page {
     pub rel: String,
     pub title: String,
     pub description: String,
-    pub status: Status,
     pub order: i64,
-    /// The preview feature the page describes, one of `PREVIEW_FEATURES`.
-    pub preview: Option<String>,
     /// The Markdown after the front matter.
     pub body: String,
     /// Line of the file where `body` starts (1-based), for diagnostics.

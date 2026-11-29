@@ -1,7 +1,6 @@
 ---
 title: Code navigation
 description: Open files, browse the project tree and search text in the active worktree with Quick Open, the Code page and the Search page.
-status: implemented
 order: 60
 ---
 

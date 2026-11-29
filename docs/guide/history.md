@@ -1,7 +1,6 @@
 ---
 title: History
 description: The commit list and its scope, the commit details, the diff of a commit, copying a hash or message, and the commit graph.
-status: implemented
 order: 30
 ---
 

@@ -6,7 +6,7 @@ CARGO_AUDIT_VERSION := 0.22.2
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 CARGO_AUDIT := $(TARGET_DIR)/tools/bin/cargo-audit
 
-.PHONY: build run install uninstall test lint fmt audit docs docs-status docs-site docs-test check hooks clean sizes prune
+.PHONY: build run install uninstall test lint fmt audit docs docs-site docs-test check hooks clean sizes prune
 
 build:
 	cargo build --release -p gitmaster
@@ -65,16 +65,13 @@ $(CARGO_AUDIT):
 audit: $(CARGO_AUDIT)
 	$(CARGO_AUDIT) audit
 
-# The documentation is the desired state of the product (docs/README.md) and tools/docsite
-# turns it into the website. `docs` is the same check the CI runs; `docs-status` shows what the
-# app does not do yet; `docs-site` writes the static site to build/site.
+# The documentation describes what the app does today (docs/README.md) and tools/docsite
+# turns it into the website. `docs` is the same check the CI runs; `docs-site` writes the
+# static site to build/site.
 DOCSITE := cargo run --quiet --release --manifest-path tools/docsite/Cargo.toml --
 
 docs:
 	$(DOCSITE) check
-
-docs-status:
-	$(DOCSITE) status
 
 docs-site:
 	$(DOCSITE) build --version "$(VERSION)"

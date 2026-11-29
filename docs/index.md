@@ -1,7 +1,6 @@
 ---
 title: GitMaster
 description: What GitMaster is, the two pillars it is built on, who it is for, and where to find each part of the documentation.
-status: implemented
 order: 0
 ---
 

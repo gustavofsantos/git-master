@@ -1,7 +1,6 @@
 ---
 title: Compare changes
 description: The tabs of the Changes page that show the uncommitted changes, the changes of the branch against its base, and the changes between any two revisions.
-status: implemented
 order: 15
 ---
 

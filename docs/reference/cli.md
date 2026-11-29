@@ -1,7 +1,6 @@
 ---
 title: Command line
 description: The gitmaster command, the arguments it accepts, the terminal companion, and the subcommands that list and create worktrees and workspaces.
-status: implemented
 order: 30
 ---
 

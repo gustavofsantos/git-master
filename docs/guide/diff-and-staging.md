@@ -1,7 +1,6 @@
 ---
 title: Diff and staging
 description: Reading diffs, staging and unstaging chunks and single lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
-status: implemented
 order: 20
 ---
 

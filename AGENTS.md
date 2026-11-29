@@ -30,8 +30,7 @@ The full principles (determinism, human approves and agent proposes, Git is the 
 
 1. A feature is documented in the same change that makes it work.
 2. A feature that is removed leaves the docs in the same change.
-3. Every page is `status: implemented`.
-4. `docs/` is for the people who use the app, published at docs.gitmaster.dev. Architecture, internals and decision rationale stay in `design/` and never appear in it (`docs/README.md`, Audience).
+3. `docs/` is for the people who use the app, published at docs.gitmaster.dev. Architecture, internals and decision rationale stay in `design/` and never appear in it (`docs/README.md`, Audience).
 
 `make docs` (part of `make check`) enforces the authoring rules; run it after editing docs. The authoring rules (front matter, tone, no history in the docs) are in `docs/README.md`. `make docs-site` builds the documentation website (`tools/docsite`, a separate Cargo workspace) into `build/site`. What is still to build lives in `design/roadmap.md`, not in `docs/`.
 
@@ -42,7 +41,7 @@ The full principles (determinism, human approves and agent proposes, Git is the 
 | What the product is and does, for users (only what works today) | `docs/` (start at `docs/index.md`) |
 | Principles, trust model, non-goals | `docs/concepts/principles.md`, `docs/concepts/trust-and-safety.md` |
 | Why a choice was made; what is decided, proposed or open | `design/decisions.md` (D = decision, Q = open question) |
-| What to build next, what is done, known gaps | `design/roadmap.md` (orders the work; per-feature status is also in the `status` of each page in `docs/`) |
+| What to build next, what is done, known gaps | `design/roadmap.md` (orders the work) |
 | How it is built | `design/architecture.md`, plus `design/code-navigation.md`, `design/screens.md`, `design/tui-navigation.md` |
 | What was removed and where its code is | `design/history.md` (tag `archive/pre-dehydrate`) |
 | How screens look, read and behave (palette, type, components, patterns, mockup rules) | `DESIGN.md` (the design guide, also for Claude Design) |

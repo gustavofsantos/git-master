@@ -1,7 +1,6 @@
 ---
 title: First steps
 description: Start GitMaster, open a repository, learn the window, choose a theme and make your first commit.
-status: implemented
 order: 20
 ---
 

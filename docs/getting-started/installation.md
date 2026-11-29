@@ -1,7 +1,6 @@
 ---
 title: Installation
 description: Requirements, the install script and its options, verifying the download, upgrading, uninstalling and building GitMaster from source.
-status: implemented
 order: 10
 ---
 

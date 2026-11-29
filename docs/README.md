@@ -37,7 +37,6 @@ Every page starts with this front matter and nothing else before it:
 ---
 title: Working Copy
 description: One sentence that says what the page covers.
-status: implemented
 order: 10
 ---
 ```
@@ -46,7 +45,6 @@ order: 10
 |---|---|
 | `title` | Short, sentence case. The site renders it as the page heading, so the body has **no H1**. |
 | `description` | One sentence, used for search and link previews. |
-| `status` | Always `implemented`. |
 | `order` | Integer. Pages in a directory sort by `order`, then by title. |
 
 Body rules:
@@ -77,14 +75,13 @@ make docs-site                       # writes build/site
 python3 -m http.server -d build/site # preview at http://localhost:8000
 ```
 
-The program has three commands (`cargo run --manifest-path tools/docsite/Cargo.toml -- help`):
+The program has two commands (`cargo run --manifest-path tools/docsite/Cargo.toml -- help`):
 
 | Command | What it does |
 |---|---|
-| `docsite check [--strict]` | Enforces the rules of this guide. Errors: bad or missing front matter, status that disagrees with the markers, a planned page that does not start with its marker, an H1, a skipped heading level, a code block without a language, a link that does not resolve (page or heading), an absolute link. Warnings: history words and decision numbers in the prose, repeated `order`. `--strict` fails on warnings too. |
-| `docsite status` | Lists every page with its status and the number of `Planned` markers. |
+| `docsite check [--strict]` | Enforces the rules of this guide. Errors: bad or missing front matter, an H1, a skipped heading level, a code block without a language, a link that does not resolve (page or heading), an absolute link. Warnings: history words and decision numbers in the prose, repeated `order`. `--strict` fails on warnings too. |
 | `docsite build [--out DIR] [--base-url URL] [--version LABEL]` | Checks, then writes the site (default `build/site`). `--base-url` adds canonical links, `sitemap.xml` and `robots.txt`; leave it out for a site that may live at any URL. `--version` is shown in the footer. It refuses to replace a directory it did not write. |
 
-What the site has: a sidebar built from `sections.toml` and each page's `order`, an "On this page" outline, previous and next links, search over all pages (press `/`), light and dark themes that follow the system and can be switched, syntax highlighting, copy buttons on code blocks, a status badge on each page that is not fully available, and an **Availability** page that lists every `Planned` marker by page. Pages are written to `build/site` with the same path as the source and an `.html` extension: `docs/guide/branches.md` becomes `guide/branches.html`.
+What the site has: a sidebar built from `sections.toml` and each page's `order`, an "On this page" outline, previous and next links, search over all pages (press `/`), light and dark themes that follow the system and can be switched, syntax highlighting, copy buttons on code blocks. Pages are written to `build/site` with the same path as the source and an `.html` extension: `docs/guide/branches.md` becomes `guide/branches.html`.
 
 Images and other files under `docs/` (anything that is not Markdown) are copied to the site at the same path. Link to them with a relative path.

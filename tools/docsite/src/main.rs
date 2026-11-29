@@ -1,11 +1,9 @@
 //! `docsite`: checks the documentation in `docs/` and builds it into a static website.
 //!
 //!   docsite check  [--docs DIR] [--strict]
-//!   docsite status [--docs DIR]
 //!   docsite build  [--docs DIR] [--out DIR] [--base-url URL] [--version LABEL]
 //!
-//! `docs/README.md` is the authoring guide: the rules `check` enforces and the status markers
-//! `status` counts.
+//! `docs/README.md` is the authoring guide: the rules `check` enforces.
 
 mod check;
 mod frontmatter;
@@ -14,7 +12,6 @@ mod load;
 mod markdown;
 mod model;
 mod site;
-mod status;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -23,7 +20,6 @@ use model::{Diagnostics, Docs, Severity};
 
 const USAGE: &str = "usage:
   docsite check  [--docs DIR] [--strict]    verify the pages against the authoring rules
-  docsite status [--docs DIR]               show which parts of the docs the app does not do yet
   docsite build  [--docs DIR] [--out DIR] [--base-url URL] [--version LABEL]
                                             write the static site (default out: <repo>/build/site)
 
@@ -118,14 +114,6 @@ fn run() -> Result<ExitCode, String> {
                 ExitCode::SUCCESS
             })
         }
-        "status" => {
-            print!("{}", status::report(&docs, &analyses));
-            if diags.errors() > 0 {
-                print_diagnostics(&diags);
-                return Ok(ExitCode::FAILURE);
-            }
-            Ok(ExitCode::SUCCESS)
-        }
         "build" => {
             if diags.0.iter().any(|d| d.severity == Severity::Error) {
                 print_diagnostics(&diags);
@@ -151,7 +139,7 @@ fn run() -> Result<ExitCode, String> {
             site::build(&docs, &analyses, &options)?;
             println!(
                 "wrote {} pages to {}",
-                docs.pages.len() + 2,
+                docs.pages.len() + 1,
                 options.out.display()
             );
             Ok(ExitCode::SUCCESS)

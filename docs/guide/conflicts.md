@@ -1,7 +1,6 @@
 ---
 title: Resolving conflicts
 description: The three-pane conflict resolver, role-labeled sides, per-hunk actions, recorded resolutions and how each hunk was resolved.
-status: implemented
 order: 90
 ---
 

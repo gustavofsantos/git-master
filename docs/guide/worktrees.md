@@ -1,7 +1,6 @@
 ---
 title: Worktrees
 description: Work on several branches at once with worktrees, switch between them in one window, and create, open, remove, lock and prune them safely from the sidebar, the menus and the command palette.
-status: implemented
 order: 50
 ---
 

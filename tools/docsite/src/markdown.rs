@@ -19,7 +19,6 @@ fn options() -> Options {
 pub enum Callout {
     Note,
     Warning,
-    Planned,
 }
 
 impl Callout {
@@ -27,7 +26,6 @@ impl Callout {
         match label {
             "Note." => Some(Self::Note),
             "Warning." => Some(Self::Warning),
-            "Planned." => Some(Self::Planned),
             _ => None,
         }
     }
@@ -36,7 +34,6 @@ impl Callout {
         match self {
             Self::Note => "note",
             Self::Warning => "warning",
-            Self::Planned => "planned",
         }
     }
 
@@ -44,7 +41,6 @@ impl Callout {
         match self {
             Self::Note => "Note",
             Self::Warning => "Warning",
-            Self::Planned => "Planned",
         }
     }
 }
@@ -99,14 +95,6 @@ pub struct Heading {
     pub text: String,
 }
 
-/// A `> **Planned.** ...` marker and where it sits.
-#[derive(Clone, Debug)]
-pub struct PlannedItem {
-    pub heading_id: Option<String>,
-    pub heading_text: Option<String>,
-    pub text: String,
-}
-
 #[derive(Clone, Debug)]
 pub struct LinkRef {
     pub dest: String,
@@ -117,12 +105,10 @@ pub struct LinkRef {
 pub struct Analysis {
     pub headings: Vec<Heading>,
     pub links: Vec<LinkRef>,
-    pub planned: Vec<PlannedItem>,
     pub code_without_language: Vec<usize>,
     pub h1_lines: Vec<usize>,
     /// Lines of headings that skip a level, with the message.
     pub level_jumps: Vec<(usize, String)>,
-    pub first_block_is_planned: bool,
     /// Words that docs/README.md forbids (history, decision numbers), with the line.
     pub style_hits: Vec<(usize, String)>,
     /// The page as plain text, for search.
@@ -180,17 +166,12 @@ pub fn analyze(body: &str) -> Analysis {
     let mut slugger = Slugger::default();
     let mut last_level = 1;
     let mut depth = 0usize;
-    let mut seen_first_block = false;
     let mut in_code = false;
     let mut i = 0;
     while i < events.len() {
         let line = line_of(ranges[i].start);
         match &events[i] {
             Event::Start(tag) => {
-                if depth == 0 && !seen_first_block {
-                    seen_first_block = true;
-                    out.first_block_is_planned = callout_at(&events, i) == Some(Callout::Planned);
-                }
                 depth += 1;
                 match tag {
                     Tag::Heading { level, .. } => {
@@ -221,17 +202,6 @@ pub fn analyze(body: &str) -> Analysis {
                         if !has_language {
                             out.code_without_language.push(line);
                         }
-                    }
-                    Tag::BlockQuote(_) if callout_at(&events, i) == Some(Callout::Planned) => {
-                        let (heading_id, heading_text) = out
-                            .headings
-                            .last()
-                            .map_or((None, None), |h| (Some(h.id.clone()), Some(h.text.clone())));
-                        out.planned.push(PlannedItem {
-                            heading_id,
-                            heading_text,
-                            text: callout_body(&events, i + 5),
-                        });
                     }
                     _ => {}
                 }
@@ -270,10 +240,6 @@ fn inline_text(events: &[Event<'_>], from: usize) -> String {
         }
     }
     text.trim().to_owned()
-}
-
-fn callout_body(events: &[Event<'_>], from: usize) -> String {
-    inline_text(events, from)
 }
 
 #[derive(Clone, Debug)]
@@ -519,22 +485,11 @@ mod tests {
 
     #[test]
     fn callouts_become_asides_and_are_found() {
-        let md =
-            "> **Planned.** Not available yet.\n\nText.\n\n> **Note.** Careful.\n\n> plain quote\n";
+        let md = "> **Warning.** Careful.\n\nText.\n\n> **Note.** Read this.\n\n> plain quote\n";
         let html = render_text(md);
-        assert!(html.contains("<aside class=\"callout callout-planned\" role=\"note\">\n<p><strong class=\"callout-label\">Planned</strong> Not available yet."), "{html}");
+        assert!(html.contains("<aside class=\"callout callout-warning\" role=\"note\">\n<p><strong class=\"callout-label\">Warning</strong> Careful."), "{html}");
         assert!(html.contains("callout-note"), "{html}");
         assert!(html.contains("<blockquote>"), "{html}");
-        let analysis = analyze(md);
-        assert!(analysis.first_block_is_planned);
-        assert_eq!(analysis.planned.len(), 1);
-        assert_eq!(analysis.planned[0].text, "Not available yet.");
-    }
-
-    #[test]
-    fn planned_items_remember_their_heading() {
-        let analysis = analyze("## Restack\n\n> **Planned.** Missing.\n");
-        assert_eq!(analysis.planned[0].heading_id.as_deref(), Some("restack"));
     }
 
     #[test]

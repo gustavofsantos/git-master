@@ -1,7 +1,6 @@
 ---
 title: Branches
 description: The branch sidebar, the branch search, switching, creating and deleting branches, and the Fetch, Pull and Push with lease commands.
-status: implemented
 order: 40
 ---
 

@@ -1,7 +1,6 @@
 ---
 title: Working Copy
 description: The changed-files list, staging files, discarding changes, moving a file to another branch or worktree, the commit composer, automatic refresh and the Git commands panel.
-status: implemented
 order: 10
 ---
 

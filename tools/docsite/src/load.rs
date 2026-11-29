@@ -43,9 +43,7 @@ pub fn load(docs_root: &Path, diags: &mut Diagnostics) -> Result<Docs, String> {
                 rel: rel.clone(),
                 title: front.title,
                 description: front.description,
-                status: front.status,
                 order: front.order,
-                preview: front.preview,
                 body: body.to_owned(),
                 body_start_line,
             }),
@@ -144,9 +142,7 @@ mod tests {
     }
 
     fn page(title: &str, order: i64) -> String {
-        format!(
-            "---\ntitle: {title}\ndescription: d\nstatus: implemented\norder: {order}\n---\n\nBody.\n"
-        )
+        format!("---\ntitle: {title}\ndescription: d\norder: {order}\n---\n\nBody.\n")
     }
 
     #[test]

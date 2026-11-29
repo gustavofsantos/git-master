@@ -1,7 +1,6 @@
 ---
 title: Keyboard shortcuts
 description: Every keyboard shortcut in GitMaster, grouped by area, with its keys on Linux and Windows and on macOS.
-status: implemented
 order: 10
 ---
 

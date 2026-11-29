@@ -1,7 +1,6 @@
 ---
 title: Trust and safety
 description: What GitMaster changes in a repository, what it runs, what it records, and where it keeps its data.
-status: implemented
 order: 20
 ---
 

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::markdown::{self, Analysis};
-use crate::model::{Diagnostics, Docs, Page, Status};
+use crate::model::{Diagnostics, Docs, Page};
 
 /// Checks every page and returns the analysis of each, in the order of `docs.pages`.
 pub fn check(docs: &Docs, diags: &mut Diagnostics) -> Vec<Analysis> {
@@ -49,35 +49,6 @@ impl Checker<'_> {
                 None,
                 "only index.md may sit at the top of docs/; put other pages in a section directory",
             );
-        }
-
-        let planned = analysis.planned.len();
-        match page.status {
-            Status::Implemented if planned > 0 => self.diags.error(
-                file,
-                None,
-                format!("status is implemented but the page has {planned} Planned marker(s)"),
-            ),
-            Status::Partial if planned == 0 => {
-                self.diags.error(
-                    file,
-                    None,
-                    "status is partial but the page has no `> **Planned.**` marker",
-                );
-            }
-            Status::Planned if planned == 0 => {
-                self.diags.error(
-                    file,
-                    None,
-                    "status is planned but the page has no `> **Planned.**` marker",
-                );
-            }
-            Status::Planned if !analysis.first_block_is_planned => self.diags.error(
-                file,
-                None,
-                "a planned page starts with a `> **Planned.**` marker right after the front matter",
-            ),
-            _ => {}
         }
 
         for &at in &analysis.h1_lines {
@@ -204,14 +175,12 @@ mod tests {
     use crate::model::Section;
     use std::path::PathBuf;
 
-    fn page(rel: &str, status: Status, body: &str) -> Page {
+    fn page(rel: &str, body: &str) -> Page {
         Page {
             rel: rel.to_owned(),
             title: "T".to_owned(),
             description: "d".to_owned(),
-            status,
             order: 1,
-            preview: None,
             body: body.to_owned(),
             body_start_line: 7,
         }
@@ -239,16 +208,8 @@ mod tests {
     #[test]
     fn a_clean_site_has_no_findings() {
         let findings = run(vec![
-            page(
-                "index.md",
-                Status::Implemented,
-                "Hello. See [guide](guide/a.md#top).\n",
-            ),
-            page(
-                "guide/a.md",
-                Status::Implemented,
-                "## Top\n\nBack to [home](../index.md).\n",
-            ),
+            page("index.md", "Hello. See [guide](guide/a.md#top).\n"),
+            page("guide/a.md", "## Top\n\nBack to [home](../index.md).\n"),
         ]);
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -258,10 +219,9 @@ mod tests {
         let findings = run(vec![
             page(
                 "index.md",
-                Status::Implemented,
                 "Intro.\n\n[gone](guide/missing.md) [bad](guide/a.md#nope) [abs](/x.md) [self](#nope)\n",
             ),
-            page("guide/a.md", Status::Implemented, "## Top\n"),
+            page("guide/a.md", "## Top\n"),
         ]);
         assert_eq!(findings.len(), 4, "{findings:?}");
         assert!(
@@ -271,34 +231,11 @@ mod tests {
     }
 
     #[test]
-    fn status_must_agree_with_the_planned_markers() {
-        let marker = "> **Planned.** Missing.\n";
-        let findings = run(vec![
-            page("index.md", Status::Implemented, marker),
-            page("guide/a.md", Status::Partial, "## A\n"),
-            page("guide/b.md", Status::Planned, &format!("Lead.\n\n{marker}")),
-            page("guide/c.md", Status::Planned, marker),
-        ]);
-        let findings: Vec<_> = findings
-            .into_iter()
-            .filter(|f| f.contains(": error:"))
-            .collect();
-        assert_eq!(findings.len(), 3, "{findings:?}");
-        assert!(findings[0].contains("implemented but the page has 1"));
-        assert!(findings[1].contains("status is partial"));
-        assert!(findings[2].contains("starts with"));
-    }
-
-    #[test]
     fn authoring_rules_are_enforced() {
         let findings = run(vec![
-            page(
-                "index.md",
-                Status::Implemented,
-                "# Title\n\n### Skipped\n\n```\nplain\n```\n",
-            ),
-            page("other/x.md", Status::Implemented, "Text.\n"),
-            page("top.md", Status::Implemented, "Text.\n"),
+            page("index.md", "# Title\n\n### Skipped\n\n```\nplain\n```\n"),
+            page("other/x.md", "Text.\n"),
+            page("top.md", "Text.\n"),
         ]);
         let joined = findings.join("\n");
         assert!(joined.contains("no H1"), "{joined}");

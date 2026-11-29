@@ -1,7 +1,6 @@
 ---
 title: Configuration
 description: Where GitMaster keeps its data, the settings and Git configuration keys it reads, and the environment variables it uses.
-status: implemented
 order: 20
 ---
 

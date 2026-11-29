@@ -1,7 +1,6 @@
 ---
 title: Command palette
 description: Run any action by name from the command palette, opened with Ctrl+K, and use the context menus that run the same actions.
-status: implemented
 order: 70
 ---
 

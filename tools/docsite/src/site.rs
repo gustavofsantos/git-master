@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::highlight::{Highlighter, escape};
+use crate::load;
 use crate::markdown::{self, Analysis, TocItem};
-use crate::model::{Docs, Page, Status};
-use crate::{load, status};
+use crate::model::Docs;
 
 const TEMPLATE: &str = include_str!("../assets/page.html");
 const STYLE: &str = include_str!("../assets/style.css");
@@ -24,7 +24,6 @@ const FAVICON: &str = include_str!("../../../assets/icons/svg/gitmaster-dark-sma
 
 /// Marks a directory as one this tool wrote, so a rebuild may replace it.
 const MARKER: &str = ".docsite";
-const AVAILABILITY: &str = "availability.html";
 
 pub struct Options {
     pub out: PathBuf,
@@ -40,8 +39,6 @@ struct SitePage {
     title: String,
     description: String,
     section: String,
-    status: Option<Status>,
-    preview: Option<String>,
     html: String,
     toc: Vec<TocItem>,
     text: String,
@@ -60,8 +57,6 @@ pub fn build(docs: &Docs, analyses: &[Analysis], options: &Options) -> Result<()
             title: page.title.clone(),
             description: page.description.clone(),
             section: docs.section_of(page).map_or_default(|s| s.title.clone()),
-            status: Some(page.status),
-            preview: page.preview.clone(),
             html: rendered.html,
             toc: rendered.toc,
             text: analysis.text.clone(),
@@ -72,13 +67,11 @@ pub fn build(docs: &Docs, analyses: &[Analysis], options: &Options) -> Result<()
                 .collect(),
         });
     }
-    let linear = pages.len();
-    pages.push(availability_page(docs, analyses));
 
     let nav = Nav::new(docs, &pages);
     for (at, page) in pages.iter().enumerate() {
-        let prev = at.checked_sub(1).filter(|_| at < linear).map(|p| &pages[p]);
-        let next = (at + 1 < linear).then(|| &pages[at + 1]);
+        let prev = at.checked_sub(1).map(|p| &pages[p]);
+        let next = (at + 1 < pages.len()).then(|| &pages[at + 1]);
         write(
             &options.out.join(&page.path),
             &layout(page, &nav, prev, next, options),
@@ -90,8 +83,6 @@ pub fn build(docs: &Docs, analyses: &[Analysis], options: &Options) -> Result<()
         title: "Page not found".to_owned(),
         description: "This page does not exist.".to_owned(),
         section: String::new(),
-        status: None,
-        preview: None,
         html: "<p>The page you asked for does not exist. Check the address, search the docs, or start from the <a href=\"index.html\">home page</a>.</p>\n".to_owned(),
         toc: Vec::new(),
         text: String::new(),
@@ -214,20 +205,6 @@ fn layout(
     } else {
         format!("      <p class=\"crumbs\">{}</p>\n", escape(&page.section))
     };
-    let mut badge = match page.status.filter(|_| page.path != "index.html") {
-        Some(Status::Partial) => badge_html(
-            Status::Partial,
-            "Part of this page is not available in the app yet",
-        ),
-        Some(Status::Planned) => badge_html(Status::Planned, "Not available in the app yet"),
-        _ => String::new(),
-    };
-    let preview = page.preview.as_deref().map(preview_note);
-    if preview.is_some() {
-        badge.push_str(
-            " <span class=\"badge preview\" title=\"Preview feature, hidden in the release build\">Preview</span>",
-        );
-    }
     fill(
         TEMPLATE,
         &[
@@ -238,39 +215,11 @@ fn layout(
             ("nav", &nav.html(&page.path, &root)),
             ("crumbs", &crumbs),
             ("title", &escape(&page.title)),
-            ("badge", &badge),
-            ("preview", preview.as_deref().unwrap_or_default()),
             ("content", &page.html),
             ("pager", &pager_html(&root, prev, next)),
             ("toc", &toc_html(&page.toc)),
             ("version", &escape(&options.version)),
         ],
-    )
-}
-
-fn badge_html(status: Status, title: &str) -> String {
-    format!(
-        " <span class=\"badge badge-{}\" title=\"{}\">{}</span>",
-        status.as_str(),
-        escape(title),
-        status.label()
-    )
-}
-
-/// The environment variable that turns a preview feature on, as `gm_schema` names it: the id in
-/// capitals with `-` as `_`, such as `GITMASTER_ENABLE_CONFLICT_RESOLVER`.
-fn preview_variable(feature: &str) -> String {
-    format!(
-        "GITMASTER_ENABLE_{}",
-        feature.to_ascii_uppercase().replace('-', "_")
-    )
-}
-
-/// The note under the title of a preview page: how to turn the feature on.
-fn preview_note(feature: &str) -> String {
-    format!(
-        "<p class=\"preview-note\">This is a preview feature. It is hidden in the release build; start GitMaster with <code>{}=1</code> to turn it on.</p>\n",
-        escape(&preview_variable(feature))
     )
 }
 
@@ -320,8 +269,6 @@ fn toc_html(toc: &[TocItem]) -> String {
 struct NavItem {
     path: String,
     title: String,
-    status: Option<Status>,
-    preview: bool,
 }
 
 struct NavGroup {
@@ -339,8 +286,6 @@ impl Nav {
         let item = |page: &SitePage| NavItem {
             path: page.path.clone(),
             title: page.title.clone(),
-            status: page.status,
-            preview: page.preview.is_some(),
         };
         let mut groups = vec![NavGroup {
             title: String::new(),
@@ -363,12 +308,6 @@ impl Nav {
                 });
             }
         }
-        if let Some(page) = pages.iter().find(|p| p.path == AVAILABILITY) {
-            groups.push(NavGroup {
-                title: "Status".to_owned(),
-                items: vec![item(page)],
-            });
-        }
         Self { groups }
     }
 
@@ -389,22 +328,9 @@ impl Nav {
                 } else {
                     ""
                 };
-                let mut marker = match item.status {
-                    Some(status @ (Status::Partial | Status::Planned)) => format!(
-                        "<span class=\"dot dot-{}\" aria-hidden=\"true\"></span><span class=\"sr-only\">({})</span>",
-                        status.as_str(),
-                        status.label()
-                    ),
-                    _ => String::new(),
-                };
-                if item.preview {
-                    marker.push_str(
-                        "<span class=\"dot dot-preview\" aria-hidden=\"true\"></span><span class=\"sr-only\">(Preview)</span>",
-                    );
-                }
                 let _ = writeln!(
                     out,
-                    "      <li><a class=\"nav-link\" href=\"{root}{}\"{aria}><span>{}</span>{marker}</a></li>",
+                    "      <li><a class=\"nav-link\" href=\"{root}{}\"{aria}><span>{}</span></a></li>",
                     item.path,
                     escape(&item.title)
                 );
@@ -413,135 +339,6 @@ impl Nav {
         }
         out
     }
-}
-
-/// The page that shows which parts of the documented product work in the app today.
-fn availability_page(docs: &Docs, analyses: &[Analysis]) -> SitePage {
-    let totals = status::totals(docs, analyses);
-    let mut html = String::new();
-    html.push_str("<p>These pages describe GitMaster as it is at launch. This page shows which parts work in the app today, and which are still being built. A page marked <strong>Planned</strong> or <strong>Partly available</strong> says so at the top, and each missing part carries a <strong>Planned</strong> note.</p>\n");
-    let _ = writeln!(
-        html,
-        "<div class=\"summary\"><div><strong>{}</strong><span>pages fully available</span></div><div><strong>{}</strong><span>partly available</span></div><div><strong>{}</strong><span>planned</span></div><div><strong>{}</strong><span>parts still planned</span></div></div>",
-        totals.implemented, totals.partial, totals.planned, totals.markers
-    );
-    let mut toc = Vec::new();
-    let mut headings = Vec::new();
-    let mut text =
-        String::from("Availability: which parts work in the app today and which are planned. ");
-    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
-    for (at, page) in docs.pages.iter().enumerate() {
-        let title = docs
-            .section_of(page)
-            .map_or_else(|| "Overview".to_owned(), |s| s.title.clone());
-        match groups.iter_mut().find(|(t, _)| *t == title) {
-            Some((_, list)) => list.push(at),
-            None => groups.push((title, vec![at])),
-        }
-    }
-    let mut slugger = markdown::Slugger::default();
-    for (title, list) in &groups {
-        let id = slugger.slug(title);
-        let _ = writeln!(html, "<h2 id=\"{id}\">{}</h2>", escape(title));
-        toc.push(TocItem {
-            level: 2,
-            id: id.clone(),
-            text: title.clone(),
-        });
-        headings.push((id, title.clone()));
-        html.push_str("<div class=\"table-wrap\"><table>\n<thead><tr><th>Page</th><th>Status</th><th>Not available yet</th></tr></thead>\n<tbody>\n");
-        for &at in list {
-            let (entry, found) = (&docs.pages[at], &analyses[at]);
-            text.push_str(&entry.title);
-            text.push(' ');
-            for planned in &found.planned {
-                text.push_str(&planned.text);
-                text.push(' ');
-            }
-            let _ = writeln!(
-                html,
-                "<tr><td><a href=\"{}\">{}</a></td><td><span class=\"badge badge-{}\" style=\"margin-left:0\">{}</span></td><td>{}</td></tr>",
-                entry.html_path(),
-                escape(&entry.title),
-                entry.status.as_str(),
-                entry.status.label(),
-                missing_list(entry, found)
-            );
-        }
-        html.push_str("</tbody></table></div>\n");
-    }
-    let previews: Vec<&Page> = docs.pages.iter().filter(|p| p.preview.is_some()).collect();
-    if !previews.is_empty() {
-        let id = slugger.slug("Preview features");
-        let _ = writeln!(html, "<h2 id=\"{id}\">Preview features</h2>");
-        html.push_str("<p>Preview features are hidden in the release build. Start GitMaster with the variable shown to turn one on.</p>\n<ul>\n");
-        for page in previews {
-            let feature = page.preview.as_deref().unwrap_or_default();
-            let _ = writeln!(
-                html,
-                "  <li><a href=\"{}\">{}</a>: <code>{}=1</code></li>",
-                page.html_path(),
-                escape(&page.title),
-                escape(&preview_variable(feature))
-            );
-            text.push_str(&page.title);
-            text.push(' ');
-        }
-        html.push_str("</ul>\n");
-        toc.push(TocItem {
-            level: 2,
-            id: id.clone(),
-            text: "Preview features".to_owned(),
-        });
-        headings.push((id, "Preview features".to_owned()));
-    }
-    SitePage {
-        path: AVAILABILITY.to_owned(),
-        title: "Availability".to_owned(),
-        description: "Which parts of the documented product work in the app today, and which are still planned.".to_owned(),
-        section: String::new(),
-        status: None,
-        preview: None,
-        html,
-        toc,
-        text,
-        headings,
-    }
-}
-
-fn missing_list(page: &Page, analysis: &Analysis) -> String {
-    if analysis.planned.is_empty() {
-        return "—".to_owned();
-    }
-    let item = |planned: &markdown::PlannedItem| match (&planned.heading_id, &planned.heading_text)
-    {
-        (Some(id), Some(text)) => format!(
-            "<li><a href=\"{}#{}\">{}</a>: {}</li>",
-            page.html_path(),
-            escape(id),
-            escape(text),
-            escape(&planned.text)
-        ),
-        _ => format!("<li>{}</li>", escape(&planned.text)),
-    };
-    let shown = 3;
-    let mut out = String::from("<ul class=\"missing\">");
-    for planned in analysis.planned.iter().take(shown) {
-        out.push_str(&item(planned));
-    }
-    out.push_str("</ul>");
-    if analysis.planned.len() > shown {
-        let rest = analysis.planned.len() - shown;
-        let _ = write!(
-            out,
-            "<details class=\"missing-more\"><summary>{rest} more</summary><ul class=\"missing\">"
-        );
-        for planned in analysis.planned.iter().skip(shown) {
-            out.push_str(&item(planned));
-        }
-        out.push_str("</ul></details>");
-    }
-    out
 }
 
 #[derive(Serialize)]
@@ -607,14 +404,6 @@ mod tests {
         assert_eq!(root_of("index.html"), "");
         assert_eq!(root_of("guide/a.html"), "../");
         assert_eq!(root_of("a/b/c.html"), "../../");
-    }
-
-    #[test]
-    fn preview_variable_is_the_feature_id_in_capitals() {
-        assert_eq!(
-            preview_variable("conflict-resolver"),
-            "GITMASTER_ENABLE_CONFLICT_RESOLVER"
-        );
     }
 
     #[test]

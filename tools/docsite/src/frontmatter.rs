@@ -1,14 +1,10 @@
 //! The front matter of a page: a small, strict subset of YAML (`key: value` lines).
 
-use crate::model::{PREVIEW_FEATURES, Status};
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct FrontMatter {
     pub title: String,
     pub description: String,
-    pub status: Status,
     pub order: i64,
-    pub preview: Option<String>,
 }
 
 /// A problem in the front matter, with the 1-based line of the file it is on.
@@ -82,16 +78,12 @@ fn build(
 ) -> Result<FrontMatter, FrontMatterError> {
     let mut title = None;
     let mut description = None;
-    let mut status = None;
     let mut order = None;
-    let mut preview = None;
     for (line, key, value) in fields {
         let slot = match *key {
             "title" => &mut title,
             "description" => &mut description,
-            "status" => &mut status,
             "order" => &mut order,
-            "preview" => &mut preview,
             other => return fail(*line, format!("unknown front matter field `{other}`")),
         };
         if slot.replace((*line, value.clone())).is_some() {
@@ -105,36 +97,14 @@ fn build(
     };
     let (_, title) = require(title, "title")?;
     let (_, description) = require(description, "description")?;
-    let (status_line, status) = require(status, "status")?;
     let (order_line, order) = require(order, "order")?;
-    let Some(status) = Status::parse(&status) else {
-        return fail(
-            status_line,
-            format!("`status` is `{status}`; use implemented, partial or planned"),
-        );
-    };
     let Ok(order) = order.parse::<i64>() else {
         return fail(order_line, format!("`order` is `{order}`; use an integer"));
-    };
-    let preview = match preview {
-        Some((_, feature)) if PREVIEW_FEATURES.contains(&feature.as_str()) => Some(feature),
-        Some((line, feature)) => {
-            return fail(
-                line,
-                format!(
-                    "`preview` is `{feature}`; use one of {}",
-                    PREVIEW_FEATURES.join(", ")
-                ),
-            );
-        }
-        None => None,
     };
     Ok(FrontMatter {
         title,
         description,
-        status,
         order,
-        preview,
     })
 }
 
@@ -142,34 +112,17 @@ fn build(
 mod tests {
     use super::*;
 
-    const PAGE: &str = "---\ntitle: Branches\ndescription: \"Work with: branches.\"\nstatus: partial\norder: 40\n---\n\nBody.\n";
+    const PAGE: &str =
+        "---\ntitle: Branches\ndescription: \"Work with: branches.\"\norder: 40\n---\n\nBody.\n";
 
     #[test]
     fn reads_the_fields_and_finds_the_body() {
         let (front, body, line) = split(PAGE).unwrap();
         assert_eq!(front.title, "Branches");
         assert_eq!(front.description, "Work with: branches.");
-        assert_eq!(front.status, Status::Partial);
         assert_eq!(front.order, 40);
         assert_eq!(body, "\nBody.\n");
-        assert_eq!(line, 7);
-    }
-
-    #[test]
-    fn reads_the_preview_feature() {
-        let page = PAGE.replace("order: 40\n", "order: 40\npreview: conflict-resolver\n");
-        let (front, _, _) = split(&page).unwrap();
-        assert_eq!(front.preview.as_deref(), Some("conflict-resolver"));
-        let (plain, _, _) = split(PAGE).unwrap();
-        assert_eq!(plain.preview, None);
-    }
-
-    #[test]
-    fn rejects_an_unknown_preview_feature() {
-        let page = PAGE.replace("order: 40\n", "order: 40\npreview: bogus\n");
-        let message = split(&page).unwrap_err().message;
-        assert!(message.contains("`preview` is `bogus`"), "{message}");
-        assert!(message.contains("conflict-resolver"), "{message}");
+        assert_eq!(line, 6);
     }
 
     #[test]
@@ -189,13 +142,8 @@ mod tests {
                 .message
                 .contains("missing `order`")
         );
-        let status = PAGE.replace("partial", "done");
-        assert!(
-            split(&status)
-                .unwrap_err()
-                .message
-                .contains("implemented, partial or planned")
-        );
+        let status = PAGE.replace("order: 40", "order: 40\nstatus: implemented");
+        assert!(split(&status).unwrap_err().message.contains("status"));
         let order = PAGE.replace("40", "forty");
         assert!(split(&order).unwrap_err().message.contains("integer"));
     }

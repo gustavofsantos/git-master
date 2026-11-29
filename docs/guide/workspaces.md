@@ -1,7 +1,6 @@
 ---
 title: Workspaces
 description: Group branches of several repositories into one workspace, a Git repository whose submodules are worktrees of your own clones, to change and test them together.
-status: implemented
 order: 55
 ---
 
