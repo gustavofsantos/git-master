@@ -59,8 +59,6 @@ Each file shows its status, an icon for its type and `+a -r`.
 
 ## Resolve conflicts
 
-> **Planned.** The merge screen is not built yet.
-
 The merge screen is a preview feature, hidden in the release build, with the same flag as the app's [conflict resolver](conflicts.md): start the companion with `GITMASTER_ENABLE_CONFLICT_RESOLVER=1`. Without it, `Enter` on a conflicted file in Status does what it does on any file.
 
 When a merge, rebase, cherry-pick or revert stops on conflicts, Status marks the conflicted files. `Enter` on one opens the **Merge** screen. The left and the right side of the file sit side by side on top, each titled by role, with its branch, its role such as **new parent** and the subject of its commit; the names *ours* and *theirs* do not appear. The **Result** spans the full width below. The three panes keep the same rows: the shorter panes get filler rows, drawn hatched and dim so they are not read as code, and one scroll moves all three, with the keys and the wheel. Long lines wrap inside each pane; `Space d w` cuts them at the edge instead. Code is colored by its language. The screen needs no more than the companion's 80 columns.

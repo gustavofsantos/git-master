@@ -57,8 +57,6 @@ Each conflict has its own choices. You can mix them, and you can edit the Result
 
 ## In the terminal companion
 
-> **Planned.** The terminal companion's merge screen is not built yet.
-
 The [terminal companion](terminal-companion.md#resolve-conflicts) resolves the same conflicts in a merge screen of its own, behind the same preview flag. It picks Left, Right or Both per conflict and applies, or writes a conflict in your editor. Apply replaces the file's current text with the Result in the companion as in the app: edits you already made in the file are not shown. A file the engine refuses or cannot parse is resolved outside the companion.
 
 ## Recorded resolutions
