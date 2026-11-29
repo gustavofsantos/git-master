@@ -23,14 +23,14 @@ const FORGOTTEN: &str = "Recorded resolution forgotten. The conflict is open aga
 
 /// Which side of a conflict a pane shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     Left,
     Right,
 }
 
 /// What Apply does with the state now: send the result, or say what remains.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ApplyDecision {
+pub enum ApplyDecision {
     /// Every conflict is resolved: the engine writes `text` and stages the file.
     Ready { text: String },
     /// Something remains. `message` says what, and nothing is sent.
@@ -39,7 +39,7 @@ pub(crate) enum ApplyDecision {
 
 /// One conflict as the three panes show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HunkView {
+pub struct HunkView {
     pub index: usize,
     pub left: String,
     pub right: String,
@@ -65,7 +65,7 @@ enum Doc {
 
 /// The resolver of one conflicted file, from its read until it is staged.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ResolverState {
+pub struct ResolverState {
     path: String,
     operation: ConflictOperation,
     left: ConflictSide,
@@ -113,7 +113,7 @@ impl ResolverState {
     /// The resolver of the file `read` answered. Text that does not parse is
     /// kept as an `Unreadable` document, never a panic.
     #[must_use]
-    pub(crate) fn new(read: &ConflictFileRead) -> Self {
+    pub fn new(read: &ConflictFileRead) -> Self {
         let doc = parse_doc(read.text.clone());
         Self {
             path: read.path.clone(),
@@ -137,7 +137,7 @@ impl ResolverState {
     /// The resolver of a file read again after its recorded resolution was
     /// forgotten: the same as `new`, with the note that says the conflict is open.
     #[must_use]
-    pub(crate) fn reread_after_forget(read: &ConflictFileRead) -> Self {
+    pub fn reread_after_forget(read: &ConflictFileRead) -> Self {
         let mut state = Self::new(read);
         state.applied_note = Some(FORGOTTEN.to_owned());
         state
@@ -145,19 +145,19 @@ impl ResolverState {
 
     /// The banner above the panes, while Git has a recorded resolution for the file.
     #[must_use]
-    pub(crate) fn recorded_banner(&self) -> Option<&'static str> {
+    pub fn recorded_banner(&self) -> Option<&'static str> {
         self.has_recorded().then_some(RECORDED_BANNER)
     }
 
     /// The path of `ForgetRecordedResolution`, when the file has a recorded resolution.
     #[must_use]
-    pub(crate) fn forget_request(&self) -> Option<String> {
+    pub fn forget_request(&self) -> Option<String> {
         self.has_recorded().then(|| self.path.clone())
     }
 
     /// Whether the file was forgotten and must be read again (the view sends `ReadConflict`).
     #[must_use]
-    pub(crate) fn needs_reread(&self) -> bool {
+    pub fn needs_reread(&self) -> bool {
         matches!(self.recorded, Recorded::Forgotten)
     }
 
@@ -166,13 +166,13 @@ impl ResolverState {
     }
 
     #[must_use]
-    pub(crate) fn path(&self) -> &str {
+    pub fn path(&self) -> &str {
         &self.path
     }
 
     /// The operation's name as the header shows it.
     #[must_use]
-    pub(crate) fn operation_label(&self) -> &'static str {
+    pub fn operation_label(&self) -> &'static str {
         match self.operation {
             ConflictOperation::Merge => "Merge",
             ConflictOperation::Rebase => "Rebase",
@@ -184,42 +184,42 @@ impl ResolverState {
 
     /// The index of the conflict the panes point at.
     #[must_use]
-    pub(crate) fn selected(&self) -> usize {
+    pub fn selected(&self) -> usize {
         self.selected
     }
 
     #[must_use]
-    pub(crate) fn show_base(&self) -> bool {
+    pub fn show_base(&self) -> bool {
         self.show_base
     }
 
     #[must_use]
-    pub(crate) fn applied_note(&self) -> Option<&str> {
+    pub fn applied_note(&self) -> Option<&str> {
         self.applied_note.as_deref()
     }
 
     /// Whether the engine has staged the file.
     #[must_use]
-    pub(crate) fn is_staged(&self) -> bool {
+    pub fn is_staged(&self) -> bool {
         self.resolved
     }
 
     /// Whether the Result pane parses, so its conflicts can be listed.
     #[must_use]
-    pub(crate) fn is_readable(&self) -> bool {
+    pub fn is_readable(&self) -> bool {
         matches!(self.doc, Doc::Parsed(_))
     }
 
     /// How many conflicts the Result pane holds, resolved or not. A text that
     /// does not parse holds none that can be counted.
     #[must_use]
-    pub(crate) fn conflict_count(&self) -> usize {
+    pub fn conflict_count(&self) -> usize {
         self.hunks().len()
     }
 
     /// How many of those conflicts have a choice.
     #[must_use]
-    pub(crate) fn resolved_count(&self) -> usize {
+    pub fn resolved_count(&self) -> usize {
         self.hunks()
             .iter()
             .filter(|hunk| hunk.resolution.is_some())
@@ -233,7 +233,7 @@ impl ResolverState {
     /// many there were, so the note needs the engine to report the number of
     /// cleanly merged hunks with the read.
     #[must_use]
-    pub(crate) fn counter_label(&self) -> String {
+    pub fn counter_label(&self) -> String {
         if let Doc::Unreadable { .. } = self.doc {
             return "The result has conflict markers that cannot be read".to_owned();
         }
@@ -248,13 +248,13 @@ impl ResolverState {
 
     /// Chooses `resolution` for the conflict at `index`. Does nothing for an
     /// index with no conflict, and says so when the Result pane cannot be read.
-    pub(crate) fn choose(&mut self, index: usize, resolution: Resolution) {
+    pub fn choose(&mut self, index: usize, resolution: Resolution) {
         self.set_resolution(index, Some(resolution));
     }
 
     /// Takes the choice back from the conflict at `index`, so it shows its
     /// markers again.
-    pub(crate) fn clear(&mut self, index: usize) {
+    pub fn clear(&mut self, index: usize) {
         self.set_resolution(index, None);
     }
 
@@ -275,7 +275,7 @@ impl ResolverState {
     /// Loads the recorded text into the Result pane (Review). Its hunks are marked
     /// Rerere; the user can still edit the text. Does nothing without a recorded
     /// resolution.
-    pub(crate) fn use_recorded(&mut self) {
+    pub fn use_recorded(&mut self) {
         let Recorded::Present(recorded) = &self.recorded else {
             return;
         };
@@ -301,7 +301,7 @@ impl ResolverState {
     }
 
     /// Points the panes at the conflict `index`, when there is one.
-    pub(crate) fn select(&mut self, index: usize) {
+    pub fn select(&mut self, index: usize) {
         if index < self.conflict_count() {
             self.selected = index;
         }
@@ -309,7 +309,7 @@ impl ResolverState {
 
     /// Points at the next unresolved conflict after the selected one, wrapping
     /// around. When every conflict is resolved it moves to the next one.
-    pub(crate) fn select_next(&mut self) {
+    pub fn select_next(&mut self) {
         let hunks = self.hunks();
         let total = hunks.len();
         if total == 0 {
@@ -326,7 +326,7 @@ impl ResolverState {
 
     /// Points at the previous unresolved conflict before the selected one,
     /// wrapping around. When every conflict is resolved it moves to the previous one.
-    pub(crate) fn select_prev(&mut self) {
+    pub fn select_prev(&mut self) {
         let hunks = self.hunks();
         let total = hunks.len();
         if total == 0 {
@@ -342,7 +342,7 @@ impl ResolverState {
     }
 
     /// Shows the common ancestor of each conflict, or hides it again.
-    pub(crate) fn toggle_base(&mut self) {
+    pub fn toggle_base(&mut self) {
         self.show_base = !self.show_base;
     }
 
@@ -350,21 +350,21 @@ impl ResolverState {
     /// "feature/x · merged branch". The roles name the sides; ours and theirs
     /// never appear.
     #[must_use]
-    pub(crate) fn side_title(&self, side: Side) -> String {
+    pub fn side_title(&self, side: Side) -> String {
         let side = self.side(side);
         format!("{} · {}", side.branch, side.role)
     }
 
     /// The line under the pane title: the subject of the side's commit.
     #[must_use]
-    pub(crate) fn side_subtitle(&self, side: Side) -> String {
+    pub fn side_subtitle(&self, side: Side) -> String {
         self.side(side).subject.clone()
     }
 
     /// The text of the Result pane: resolved conflicts as their chosen text, the
     /// others as the markers they came from.
     #[must_use]
-    pub(crate) fn result_text(&self) -> String {
+    pub fn result_text(&self) -> String {
         match &self.doc {
             Doc::Parsed(doc) => doc.render(),
             Doc::Unreadable { text, .. } => text.clone(),
@@ -374,7 +374,7 @@ impl ResolverState {
     /// Takes a free edit of the Result pane. The text is parsed again, so the
     /// counts follow it. A text that does not parse is kept as typed, and Apply
     /// says why until the markers are fixed.
-    pub(crate) fn set_result_text(&mut self, text: String) {
+    pub fn set_result_text(&mut self, text: String) {
         if text != self.result_text() {
             // Text that came from the recorded resolution is no longer as Git left it.
             self.origins.clear();
@@ -388,7 +388,7 @@ impl ResolverState {
     /// with no conflict markers left has none, unless its whole text is the
     /// recorded resolution and unchanged, which is one `Rerere` entry.
     #[must_use]
-    pub(crate) fn origins(&self) -> Vec<HunkOrigin> {
+    pub fn origins(&self) -> Vec<HunkOrigin> {
         let count = self.conflict_count();
         if count == 0 {
             return if self.from_recorded {
@@ -405,7 +405,7 @@ impl ResolverState {
     /// What Apply does now: `Ready` with the text when every conflict is
     /// resolved, otherwise `Pending` with what remains. It is never disabled.
     #[must_use]
-    pub(crate) fn apply_request(&self) -> ApplyDecision {
+    pub fn apply_request(&self) -> ApplyDecision {
         match &self.doc {
             Doc::Unreadable { message, .. } => ApplyDecision::Pending {
                 message: format!(
@@ -432,7 +432,7 @@ impl ResolverState {
 
     /// Apply: the path, text and origins of the `ResolveConflict` command when every
     /// conflict is resolved. Otherwise nothing is sent, and the note says what remains.
-    pub(crate) fn apply(&mut self) -> Option<(String, String, Vec<HunkOrigin>)> {
+    pub fn apply(&mut self) -> Option<(String, String, Vec<HunkOrigin>)> {
         match self.apply_request() {
             ApplyDecision::Ready { text } => Some((self.path.clone(), text, self.origins())),
             ApplyDecision::Pending { message } => {
@@ -444,7 +444,7 @@ impl ResolverState {
 
     /// One view per conflict, in file order, for the three panes.
     #[must_use]
-    pub(crate) fn hunk_views(&self) -> Vec<HunkView> {
+    pub fn hunk_views(&self) -> Vec<HunkView> {
         self.hunks()
             .into_iter()
             .enumerate()
@@ -465,7 +465,7 @@ impl ResolverState {
     }
 
     /// Applies an engine event. Returns true when it was about this file.
-    pub(crate) fn on_event(&mut self, event: &Event) -> bool {
+    pub fn on_event(&mut self, event: &Event) -> bool {
         match event {
             Event::ConflictResolved { path, .. } if *path == self.path => {
                 self.resolved = true;
@@ -485,6 +485,16 @@ impl ResolverState {
         match side {
             Side::Left => &self.left,
             Side::Right => &self.right,
+        }
+    }
+
+    /// The Result pane as shared text and conflicts, in file order, each conflict
+    /// with its resolution. Empty when the Result cannot be read.
+    #[must_use]
+    pub fn segments(&self) -> &[Segment] {
+        match &self.doc {
+            Doc::Parsed(doc) => &doc.segments,
+            Doc::Unreadable { .. } => &[],
         }
     }
 
@@ -560,6 +570,23 @@ mod tests {
     const THREE: &str = "<<<<<<< main\na-left\n=======\na-right\n>>>>>>> feature/x\n<<<<<<< main\nb-left\n=======\nb-right\n>>>>>>> feature/x\n<<<<<<< main\nc-left\n=======\nc-right\n>>>>>>> feature/x\n";
 
     const WITH_BASE: &str = "<<<<<<< main\nleft\n||||||| merged common ancestors\nbase text\n=======\nright\n>>>>>>> feature/x\n";
+
+    #[test]
+    fn segments_give_the_shared_text_and_the_conflicts_in_file_order() {
+        let state = ResolverState::new(&read(TWO));
+        let segments = state.segments();
+        assert_eq!(segments.len(), 5);
+        assert_eq!(segments[0], Segment::Text("top\n".into()));
+        assert!(matches!(&segments[1], Segment::Conflict(h) if h.left == "left one\n"));
+        assert_eq!(segments[2], Segment::Text("middle\n".into()));
+        assert!(matches!(&segments[3], Segment::Conflict(h) if h.right == "right two\n"));
+        assert_eq!(segments[4], Segment::Text("end\n".into()));
+        assert!(
+            ResolverState::new(&read("<<<<<<< a\nx\n"))
+                .segments()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn a_result_that_does_not_parse_is_not_readable() {

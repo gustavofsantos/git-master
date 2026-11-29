@@ -1,7 +1,7 @@
 //! The conflict resolver page (C3b, D22, D114, D115): a header with the file, the
 //! operation, the counter and the buttons; then the conflicts of the left side,
 //! the editable result in the middle and the conflicts of the right side. The
-//! state is `conflict_resolver::ResolverState` in the model. This file draws what
+//! state is `gm_view::conflict::ResolverState` in the model. This file draws what
 //! it reports and turns clicks into its calls; Apply sends `ResolveConflict` to
 //! the engine, the way the other commands are sent.
 
@@ -11,9 +11,9 @@ use gpui::{
     Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, Stateful, div, prelude::*, px,
 };
 
-use crate::conflict_resolver::{HunkView, ResolverState, Side};
 use crate::theme;
 use crate::view::{Screen, StatusView};
+use gm_view::conflict::{HunkView, ResolverState, Side};
 
 const HEADER_HEIGHT: f32 = 44.;
 const LINE_HEIGHT: f32 = 18.;

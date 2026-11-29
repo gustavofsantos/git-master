@@ -12,7 +12,6 @@ use crate::branches::Branches;
 use crate::changes::{Summary, summarize};
 use crate::code_page::CodePage;
 use crate::compare::CompareState;
-use crate::conflict_resolver::ResolverState;
 use crate::file_discard::Discarding;
 use crate::history_graph::GraphLayout;
 use crate::history_scope::ScopeChoice;
@@ -37,6 +36,7 @@ use crate::workspace_remove::{WorkspaceRemoval, member_key};
 use crate::worktree_create::Creating;
 use crate::worktree_prune::Pruning;
 use crate::worktree_remove::Removal;
+use gm_view::conflict::ResolverState;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
