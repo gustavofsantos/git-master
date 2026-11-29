@@ -5,4 +5,5 @@
 
 pub mod conflict;
 pub mod diff_rows;
+pub mod merge_rows;
 pub mod time;
