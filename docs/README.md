@@ -85,3 +85,10 @@ The program has two commands (`cargo run --manifest-path tools/docsite/Cargo.tom
 What the site has: a sidebar built from `sections.toml` and each page's `order`, an "On this page" outline, previous and next links, search over all pages (press `/`), light and dark themes that follow the system and can be switched, syntax highlighting, copy buttons on code blocks. Pages are written to `build/site` with the same path as the source and an `.html` extension: `docs/guide/branches.md` becomes `guide/branches.html`.
 
 Images and other files under `docs/` (anything that is not Markdown) are copied to the site at the same path. Link to them with a relative path.
+
+## The offline manual
+
+`gitmaster manual` prints the same pages as text for a terminal and a pager (see [Command line](reference/cli.md#read-the-manual)). The build embeds `docs/` in the binary, and the crate `gm-docs` reads the front matter, `sections.toml` and the page order for both the site and the manual, so the two cannot drift apart. Nothing extra is written for the manual: a page that reads well on the site reads well in the manual, with two habits that help both:
+
+- Write a link's text so it reads on its own. The manual prints the link's target after the text as `(see guide/branches)`, not as a hyperlink.
+- Keep lines in code blocks short. The manual wraps prose and tables to the terminal's width but never a code block.

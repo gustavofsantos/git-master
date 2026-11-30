@@ -1,10 +1,10 @@
 ---
 title: Command line
-description: The gitmaster command, the arguments it accepts, the terminal companion, and the subcommands that list and create worktrees and workspaces.
+description: The gitmaster command, the arguments it accepts, the offline manual, the terminal companion, and the subcommands that list and create worktrees and workspaces.
 order: 30
 ---
 
-The `gitmaster` command opens the app. The worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, and `gitmaster workspace create`, `add`, `remove-member` and `remove`, change a repository. The section Open a repository covers the arguments the app accepts. `gitmaster tui` runs GitMaster in the terminal until you quit it.
+The `gitmaster` command opens the app. The manual, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, and `gitmaster workspace create`, `add`, `remove-member` and `remove`, change a repository. The section Open a repository covers the arguments the app accepts. `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ## Open a repository
 
@@ -19,10 +19,32 @@ gitmaster --version       # print the version and exit
 - With no argument, the app opens the repository that contains the current directory. Outside a repository, it opens the most recent repository that still exists.
 - With a path, the app opens the repository at that path. A relative path is resolved from the current directory.
 - `--version` prints `gitmaster` followed by the version number, then exits.
-- Any other single argument is taken as a path, so `--help` is not a help option. The words `worktree`, `workspace` and `tui` are the subcommands below; to open a folder with one of those names, write `./worktree`, `./workspace` or `./tui`.
+- Any other single argument is taken as a path, so `--help` is not a help option. The words `manual`, `worktree`, `workspace` and `tui` are the subcommands below; to open a folder with one of those names, write `./manual`, `./worktree`, `./workspace` or `./tui`.
 - Two or more arguments print `usage: gitmaster [PATH]` to the standard error and exit with status `2`.
 
 The theme is chosen with the `GITMASTER_THEME` environment variable, as described in [Configuration](configuration.md). Installation puts the command on your `PATH`, as described in [Installation](../getting-started/installation.md).
+
+## Read the manual
+
+```sh
+gitmaster manual [<page>] [--list] [--width <columns>] [--color auto|always|never]
+```
+
+Prints this documentation as text, for reading in a terminal without a network connection. The manual is built into the binary from the same pages as the documentation website, so the two always say the same thing for the version you run.
+
+```sh
+gitmaster manual | less                  # the whole manual: a table of contents, then every page
+gitmaster manual cli | less              # one page
+gitmaster manual --list                  # the name and title of every page
+gitmaster manual --color always | less -R
+```
+
+- With no page, the manual holds a table of contents and then every page, in the order of the website. In `less`, type `/` and a page's title or name to jump to it.
+- `<page>` names one page: its path in the documentation without `.md`, such as `guide/branches` or `reference/cli`, or only its last part, such as `branches`, when no other page has that name. `--list` prints every name with the page's title.
+- Each page starts with a header that holds its title, its name and its section. Paragraphs are wrapped to `--width` columns, 80 by default. Code blocks keep their lines as they are; `less -S` scrolls a long one sideways instead of folding it. Tables are laid out in columns that fit the width. A link to another page is followed by the name of that page, such as `(see guide/branches)`, so you can open it with `gitmaster manual guide/branches`.
+- `--color` chooses whether bold text, code and headings are drawn with terminal colors. `auto`, the default, uses them when the output is a terminal and the `NO_COLOR` environment variable is not set. When you pipe the output, use `--color always` with `less -R` to keep the colors.
+
+The exit status is `0` after the text is written, also when the reader stops early, as `less` does when you quit before the end. It is `1` when no page has the name, or more than one does, and `2` for a wrong command line.
 
 ## Worktrees
 

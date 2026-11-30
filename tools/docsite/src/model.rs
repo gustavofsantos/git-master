@@ -3,42 +3,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-/// One directory of `docs/`, as listed in `sections.toml`.
-#[derive(Clone, Debug)]
-pub struct Section {
-    pub dir: String,
-    pub title: String,
-    pub order: i64,
-}
-
-/// One Markdown page of `docs/`.
-#[derive(Clone, Debug)]
-pub struct Page {
-    /// Path under `docs/` with forward slashes, such as `guide/branches.md`.
-    pub rel: String,
-    pub title: String,
-    pub description: String,
-    pub order: i64,
-    /// The Markdown after the front matter.
-    pub body: String,
-    /// Line of the file where `body` starts (1-based), for diagnostics.
-    pub body_start_line: usize,
-}
-
-impl Page {
-    /// The directory of the page under `docs/`, empty for a page at the top.
-    pub fn dir(&self) -> &str {
-        self.rel.rsplit_once('/').map_or("", |(dir, _)| dir)
-    }
-
-    /// The output path under the site root, such as `guide/branches.html`.
-    pub fn html_path(&self) -> String {
-        match self.rel.strip_suffix(".md") {
-            Some(stem) => format!("{stem}.html"),
-            None => self.rel.clone(),
-        }
-    }
-}
+pub use gm_docs::{Page, Section};
 
 /// Everything read from `docs/`.
 #[derive(Debug)]

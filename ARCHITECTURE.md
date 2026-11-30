@@ -29,6 +29,7 @@ One engine, several front ends. Dependencies point inward (ports and adapters).
 | `gm-view` | View models shared by the front ends: diff rows, line selection, graph layout, merge rows, time. Pure functions. | Depend on GPUI or ratatui. |
 | `gm-ui` | The window. Models and view state kept apart from GPUI elements. | Run `git` or touch the Git adapter directly. |
 | `gm-tui` | The terminal companion (`gitmaster tui`). | Run `git` or touch the Git adapter directly. |
+| `gm-docs` | Reading `docs/` (front matter, `sections.toml`, page order, heading ids) for the website generator in `tools/docsite` and, with its `manual` feature, the copy of `docs/` embedded in the binary and its rendering as text for `gitmaster manual`. | Depend on any app crate, so the website generator can use it without the app. |
 | `gitmaster` | The binary: argument parsing, wiring, subcommands. Thin. | Hold product logic. |
 
 The adapters live in `gm-core` for now; extract them into their own crates when the core gets heavy. Until then "front ends never import the Git adapter" is enforced by review, not by the compiler. GPUI is heavy to compile, which is one more reason the core must build and test without it.

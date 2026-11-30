@@ -6,7 +6,6 @@
 //! `docs/README.md` is the authoring guide: the rules `check` enforces.
 
 mod check;
-mod frontmatter;
 mod highlight;
 mod load;
 mod markdown;

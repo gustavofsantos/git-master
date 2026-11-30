@@ -2,9 +2,10 @@
 //! working directory. `gitmaster --version` prints the version. `gitmaster worktree …` (list,
 //! find and create worktrees from the shell) and `gitmaster workspace …` (create, list and remove
 //! workspaces, each a folder of worktrees of your clones) are one-shot: they open no window and
-//! keep no process (docs/reference/cli.md). `gitmaster tui` runs the terminal companion until the
-//! person quits. To open a folder named `worktree`, `workspace` or `tui`, write
-//! `./worktree`, `./workspace` or `./tui`.
+//! keep no process (docs/reference/cli.md). `gitmaster manual` prints the documentation built into
+//! the binary from `docs/`. `gitmaster tui` runs the terminal companion until the person quits. To
+//! open a folder named `worktree`, `workspace`, `manual` or `tui`, write `./worktree`,
+//! `./workspace`, `./manual` or `./tui`.
 
 mod shell_env;
 
@@ -19,6 +20,10 @@ fn main() {
     if first.as_deref() == Some("--version") {
         println!("gitmaster {}", version());
         return;
+    }
+    if first.as_deref() == Some("manual") {
+        let words: Vec<String> = args.collect();
+        std::process::exit(manual_command(&words));
     }
     if first.as_deref() == Some("tui") {
         // The terminal companion: no window, no GPUI.
@@ -72,6 +77,23 @@ fn main() {
         from_argument,
     };
     gm_ui::run(engine, command_log, watch, start);
+}
+
+/// `gitmaster manual` (docs/reference/cli.md): the documentation as text, for a pager.
+fn manual_command(words: &[String]) -> i32 {
+    use std::io::IsTerminal;
+    let stdout = std::io::stdout();
+    let terminal = gm_docs::manual::Terminal {
+        is_terminal: stdout.is_terminal(),
+        no_color: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+    };
+    gm_docs::manual::command(
+        words,
+        version(),
+        terminal,
+        &mut stdout.lock(),
+        &mut std::io::stderr().lock(),
+    )
 }
 
 /// Runs the one-shot subcommand `name` that lives in `gm-core` (`worktree`, `workspace`) and returns its exit status, or `None` when `name` is not one of them.

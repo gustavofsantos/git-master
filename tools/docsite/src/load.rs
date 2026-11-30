@@ -3,26 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use gm_docs::{NOT_PUBLISHED, is_markdown, sort_pages};
 
-use crate::frontmatter;
 use crate::model::{Diagnostics, Docs, Page, Section};
-
-#[derive(Deserialize)]
-struct SectionsFile {
-    #[serde(default)]
-    section: Vec<SectionEntry>,
-}
-
-#[derive(Deserialize)]
-struct SectionEntry {
-    dir: String,
-    title: String,
-    order: i64,
-}
-
-/// The files of `docs/` that are not pages and not copied to the site.
-const NOT_PUBLISHED: [&str; 2] = ["README.md", "sections.toml"];
 
 /// Reads `docs_root`. Problems that do not stop the reading go to `diags`.
 pub fn load(docs_root: &Path, diags: &mut Diagnostics) -> Result<Docs, String> {
@@ -38,15 +21,8 @@ pub fn load(docs_root: &Path, diags: &mut Diagnostics) -> Result<Docs, String> {
         }
         let text = fs::read_to_string(docs_root.join(rel))
             .map_err(|e| format!("cannot read {rel}: {e}"))?;
-        match frontmatter::split(&text) {
-            Ok((front, body, body_start_line)) => pages.push(Page {
-                rel: rel.clone(),
-                title: front.title,
-                description: front.description,
-                order: front.order,
-                body: body.to_owned(),
-                body_start_line,
-            }),
+        match Page::parse(rel, &text) {
+            Ok(page) => pages.push(page),
             Err(error) => diags.error(rel, Some(error.line), error.message),
         }
     }
@@ -62,25 +38,15 @@ fn load_sections(docs_root: &Path, diags: &mut Diagnostics) -> Result<Vec<Sectio
     let path = docs_root.join("sections.toml");
     let text =
         fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let file: SectionsFile =
-        toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut sections: Vec<Section> = Vec::new();
-    for entry in file.section {
-        if sections.iter().any(|s| s.dir == entry.dir) {
-            diags.error(
-                "sections.toml",
-                None,
-                format!("section `{}` is listed twice", entry.dir),
-            );
-            continue;
-        }
-        sections.push(Section {
-            dir: entry.dir,
-            title: entry.title,
-            order: entry.order,
-        });
+    let (sections, repeated) =
+        gm_docs::parse_sections(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    for dir in repeated {
+        diags.error(
+            "sections.toml",
+            None,
+            format!("section `{dir}` is listed twice"),
+        );
     }
-    sections.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.title.cmp(&b.title)));
     Ok(sections)
 }
 
@@ -97,12 +63,6 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
     Ok(())
 }
 
-fn is_markdown(rel: &str) -> bool {
-    Path::new(rel)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-}
-
 /// Files of `docs/` that are copied to the site as they are (images and the like).
 pub fn assets(docs_root: &Path) -> std::io::Result<Vec<String>> {
     let mut files = Vec::new();
@@ -110,25 +70,6 @@ pub fn assets(docs_root: &Path) -> std::io::Result<Vec<String>> {
     files.retain(|rel| !is_markdown(rel) && !NOT_PUBLISHED.contains(&rel.as_str()));
     files.sort();
     Ok(files)
-}
-
-fn sort_pages(pages: &mut [Page], sections: &[Section]) {
-    let rank = |page: &Page| {
-        if page.dir().is_empty() {
-            return 0;
-        }
-        sections
-            .iter()
-            .position(|s| s.dir == page.dir())
-            .map_or(sections.len() + 1, |at| at + 1)
-    };
-    pages.sort_by(|a, b| {
-        rank(a)
-            .cmp(&rank(b))
-            .then(a.order.cmp(&b.order))
-            .then_with(|| a.title.cmp(&b.title))
-            .then_with(|| a.rel.cmp(&b.rel))
-    });
 }
 
 #[cfg(test)]

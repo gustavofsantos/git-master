@@ -3,7 +3,6 @@
 //! `analyze` and `render` walk the same events, so the heading ids the checks verify are the
 //! ids the pages carry.
 
-use std::collections::HashMap;
 use std::ops::Range;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
@@ -60,34 +59,7 @@ fn callout_at(events: &[Event<'_>], at: usize) -> Option<Callout> {
     Callout::from_label(label)
 }
 
-/// Turns heading text into an id: lowercase words joined by `-`, unique within a page.
-#[derive(Default)]
-pub struct Slugger {
-    seen: HashMap<String, usize>,
-}
-
-impl Slugger {
-    pub fn slug(&mut self, text: &str) -> String {
-        let mut base = String::new();
-        for c in text.chars() {
-            if c.is_alphanumeric() {
-                base.extend(c.to_lowercase());
-            } else if (c == ' ' || c == '-' || c == '_') && !base.ends_with('-') {
-                base.push('-');
-            }
-        }
-        let base = base.trim_matches('-');
-        let base = if base.is_empty() { "section" } else { base };
-        let count = self.seen.entry(base.to_owned()).or_insert(0);
-        let id = if *count == 0 {
-            base.to_owned()
-        } else {
-            format!("{base}-{count}")
-        };
-        *count += 1;
-        id
-    }
-}
+pub use gm_docs::Slugger;
 
 #[derive(Clone, Debug)]
 pub struct Heading {

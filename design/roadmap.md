@@ -31,6 +31,7 @@ What to build next and the known gaps worth closing. What works today is in `doc
 - **Open the file from a diff:** the line can be off on the staged side and for a commit diff, because the viewer reads the file on disk.
 - **Conflict resolver:** the rebase's left-side label names `onto`, while stage 2 is the partially rebased HEAD; a hand resolution identical to a recorded one reads as recorded; Review replaces the Result text, so edits made there before are lost.
 - **Syntax highlighting:** the whole file is parsed on every read; binary growth and the macOS build were not measured.
+- **Offline manual (`gitmaster manual`):** table columns are left-aligned whatever the Markdown says; code blocks are not highlighted; the width is not read from the terminal (`--width` sets it).
 - **Window size:** no minimum, so a window narrower than about 500 px zeroes the main area.
 
 ## Cross-cutting risks

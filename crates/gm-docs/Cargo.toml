@@ -1,0 +1,22 @@
+[package]
+name = "gm-docs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Reads the pages of docs/: the source of the documentation website and of `gitmaster manual`"
+
+[lints]
+workspace = true
+
+[features]
+# Embeds docs/ in the crate and renders it as terminal text (`gitmaster manual`). The website
+# generator (tools/docsite) reads docs/ from disk and leaves it off.
+manual = ["dep:pulldown-cmark", "dep:unicode-width"]
+
+[dependencies]
+serde.workspace = true
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
+unicode-width = { version = "0.2", optional = true }
