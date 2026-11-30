@@ -184,10 +184,12 @@ pub(crate) struct Placement {
 }
 
 /// How many terminal lines `row` takes, `width` columns wide: a line of code, of a file or a
-/// diff, may wrap over several; every other row is one.
+/// diff, may wrap over several, as a line of the branch's description always does; every other
+/// row is one.
 fn row_height(app: &App, row: &Row<'_, Item>, width: usize) -> usize {
     let wrap = app.wraps();
     match &row.section.item {
+        Item::Description(text) => description_lines(text, width - 1).len(),
         Item::FileLine { index, .. } if wrap => file_line_height(app, *index, width - 1),
         Item::Line { .. } | Item::Pair { .. } if wrap => {
             code_rows(app, row, false, width - 1, wrap).map_or(1, |lines| lines.len())
@@ -266,6 +268,7 @@ fn row_lines(
             file_line_rows(app, *index, *mark, gutter, width, wrap)
         }
         Item::HistoryCommit { index } => history_commit_lines(app, *index, width),
+        Item::Description(text) => description_lines(text, width),
         Item::Image(_) | Item::ImagePair { .. } => {
             let (lines, placed) =
                 image_rows::lines(app, &row.section.item, width).unwrap_or_default();
@@ -1142,13 +1145,26 @@ fn blame_row(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
     }
 }
 
-/// A line of the branch's description: under the head's text, past the labels' column, in
-/// italic.
-fn description_line(text: &str) -> Line<'static> {
-    Line::from(vec![
-        Span::raw(" ".repeat(8)),
-        Span::styled(text.to_owned(), Style::new().add_modifier(Modifier::ITALIC)),
-    ])
+/// The columns a line of the branch's description is indented by: past the labels' column.
+const DESCRIPTION_INDENT: usize = 8;
+
+/// A line of the branch's description, `width` columns wide: under the head's text, past the
+/// labels' column, in italic. It wraps between words whatever the wrap setting, so the whole
+/// description shows: it is prose, and its end is often what matters.
+fn description_lines(text: &str, width: usize) -> Vec<Line<'static>> {
+    let chars: Vec<char> = text.replace('\t', "    ").chars().collect();
+    wrap_rows(&chars, width.saturating_sub(DESCRIPTION_INDENT))
+        .into_iter()
+        .map(|(start, end)| {
+            Line::from(vec![
+                Span::raw(" ".repeat(DESCRIPTION_INDENT)),
+                Span::styled(
+                    chars[start..end].iter().collect::<String>(),
+                    Style::new().add_modifier(Modifier::ITALIC),
+                ),
+            ])
+        })
+        .collect()
 }
 
 fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
@@ -1158,7 +1174,10 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
             Span::styled(format!("{label:<8}"), DIM),
             Span::raw(text.clone()),
         ]),
-        Item::Description(text) => description_line(text),
+        Item::Description(text) => description_lines(text, width)
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
         Item::Blank
         | Item::Image(_)
         | Item::ImagePair { .. }
@@ -1951,6 +1970,34 @@ pub(crate) mod tests {
         let cell = &terminal.backend().buffer()[(9, 1)];
         assert_eq!(cell.symbol(), "L");
         assert!(cell.modifier.contains(Modifier::ITALIC));
+    }
+
+    #[test]
+    fn a_branch_description_longer_than_the_screen_wraps_and_shows_whole() {
+        let mut app = app();
+        let words: Vec<String> = (0..40).map(|n| format!("word{n:02}")).collect();
+        let text = format!("{}\nlast line", words.join(" "));
+        app.apply(&gm_schema::Event::BranchDescriptionRead {
+            id: gm_schema::OperationId(9),
+            branch: "feature".to_owned(),
+            text: Some(text),
+        });
+        let shown: Vec<String> = screen(&mut app).lines().map(str::to_owned).collect();
+        let base = shown.iter().position(|l| l.contains("Base:")).unwrap();
+        let description = &shown[1..base];
+        // 40 words of 7 columns take 319 columns: four rows of the 90 left past the indent.
+        assert_eq!(description.len(), 5, "{shown:?}");
+        for line in description {
+            assert!(line.starts_with("         word") || line.starts_with("         last"));
+        }
+        let joined = description.join(" ");
+        for word in &words {
+            assert!(
+                joined.contains(word.as_str()),
+                "{word} is missing: {shown:?}"
+            );
+        }
+        assert!(description[4].contains("last line"), "{shown:?}");
     }
 
     #[test]

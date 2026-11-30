@@ -49,7 +49,7 @@ The mouse scrolls every screen. The wheel moves the view three rows at a time, w
 
 ## The Status screen
 
-Status starts with the branch: **Head**, the branch and its last commit, with the branch's [description](branches.md) under it in italics when it has one (a branch without one takes no line for it); **Merge**, its upstream, with how far ahead and behind it is; **Base**, the default branch it is compared with. Then come its sections, each with a count:
+Status starts with the branch: **Head**, the branch and its last commit, with the branch's [description](branches.md) under it in italics when it has one, whole: a long line wraps between words (a branch without one takes no line for it); **Merge**, its upstream, with how far ahead and behind it is; **Base**, the default branch it is compared with. Then come its sections, each with a count:
 
 - **Untracked files**, **Unstaged changes** and **Staged changes**. A file unfolds into its hunks, its lines in the same gutter as the [File](#diff-file-and-blame) screen: the change sign (a removed line has a red bar of its own and no number), the number, then the code colored by its language. In Split, each side has that gutter, with the old numbers on the left.
 - **Commits** on the branch that are not on its base, newest first, with when each was written.
