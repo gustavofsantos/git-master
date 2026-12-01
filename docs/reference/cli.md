@@ -335,7 +335,9 @@ They follow the rules of the worktree subcommands: the result is on the standard
 
 Comments belong to the repository, not to one checkout. They are kept inside the repository's `.git` folder, the one its main checkout and every one of its [worktrees](../guide/worktrees.md) share, and nothing is written into the working tree. So every worktree of the clone, and every [workspace](../guide/workspaces.md) member made from it, sees the same comments, and a comment written in one worktree shows in another.
 
-A comment keeps the text of the lines it is on and a few lines around them, not only their numbers. Each checkout looks for that text in its own copy of the file, so a comment follows its lines when code above them is added or removed, and shows where those lines are in the checkout you read it from. When the text is no longer in the file, or is there more than once with nothing around it to tell the copies apart, the comment is **outdated**: it is kept and listed, with the lines it was written on, but it is not placed. Differences in trailing whitespace do not count.
+A comment keeps the text of the lines it is on and a few lines around them, not only their numbers. Each checkout looks for that text in its own copy of the file, so a comment follows its lines when code above them is added or removed, and shows where those lines are in the checkout you read it from.
+
+When its lines themselves changed, as they do once someone has done what the comment asked, the comment is **changed**: the lines that were around it are still in the file, once, and close together, and the comment sits on what is between them now. When nothing is left between them, it sits on the line above. When neither its lines nor the lines around it can be found, or its text is there more than once with nothing around it to tell the copies apart, the comment is **outdated**: it is kept and listed, with the lines it was written on, but it is not placed. Differences in trailing whitespace do not count.
 
 Comments stay on this computer. A second clone of the same repository has its own.
 
@@ -383,7 +385,7 @@ The output is CSV (the default): a header line, then one row per comment, with t
 | `id` | The comment's id. |
 | `status` | `open`, `handled` or `resolved`. |
 | `path` | The file. |
-| `start_line`, `end_line` | Where the comment is in this checkout; empty when it is outdated. |
+| `start_line`, `end_line` | Where the comment is in this checkout, changed or not; empty when it is outdated. |
 | `outdated` | `true` or `false`. |
 | `author` | `human` or `agent:<name>`. |
 | `replies` | How many replies the thread has. |
@@ -391,9 +393,9 @@ The output is CSV (the default): a header line, then one row per comment, with t
 
 A field that holds a comma, a double quote or a line break is put in double quotes, with each double quote inside it written twice, so a comment of several lines stays one row for a CSV reader. With no comment to list, the output is the header line alone.
 
-`--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
+`--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `changed` (`true` when its lines changed since it was written), `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
 
-`show <id>` prints one comment: its state, its place, the lines it is on with their numbers in this checkout, the comment and every reply. `--format json` prints the same object as `list`.
+`show <id>` prints one comment: its state, its place (followed by `(changed)` when its lines changed), the lines it is on with their numbers in this checkout, or the lines as they were written when they changed or the comment is outdated, the comment and every reply. `--format json` prints the same object as `list`.
 
 ### Answer and decide
 
