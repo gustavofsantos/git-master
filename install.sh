@@ -112,7 +112,7 @@ echo "Installed $("$dir/gitmaster" --version) to $dir/gitmaster" >&2
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 mkdir -p "$data/applications" "$data/icons"
 cp -R "$tmp/stage/share/icons/hicolor" "$data/icons/"
-sed "s|^Exec=.*|Exec=$dir/gitmaster|" "$tmp/stage/share/applications/gitmaster.desktop" >"$data/applications/gitmaster.desktop"
+sed "s|^Exec=.*|Exec=$dir/gitmaster gui|" "$tmp/stage/share/applications/gitmaster.desktop" >"$data/applications/gitmaster.desktop"
 echo "Installed the icons and desktop entry under $data" >&2
 
 case ":$PATH:" in

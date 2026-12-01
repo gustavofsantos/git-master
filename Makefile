@@ -12,7 +12,7 @@ build:
 	cargo build --release -p gitmaster
 
 run:
-	cargo run --release -p gitmaster -- $(ARGS)
+	cargo run --release -p gitmaster -- gui $(ARGS)
 
 # PREFIX is where `make install` puts bin/gitmaster. Unset, cargo's own install
 # root applies: $CARGO_INSTALL_ROOT, else ~/.cargo, so ~/.cargo/bin/gitmaster.
@@ -37,7 +37,7 @@ ifeq ($(shell uname -s),Darwin)
 else
 	mkdir -p '$(DATADIR)/applications' '$(DATADIR)/icons'
 	cp -R '$(STAGE)/share/icons/hicolor' '$(DATADIR)/icons/'
-	sed 's|^Exec=.*|Exec=$(ROOT)/bin/gitmaster|' '$(STAGE)/share/applications/gitmaster.desktop' >'$(DATADIR)/applications/gitmaster.desktop'
+	sed 's|^Exec=.*|Exec=$(ROOT)/bin/gitmaster gui|' '$(STAGE)/share/applications/gitmaster.desktop' >'$(DATADIR)/applications/gitmaster.desktop'
 endif
 
 uninstall:

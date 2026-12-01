@@ -1,11 +1,12 @@
-//! `gitmaster [PATH]` opens the window on the repository at PATH, or on the
-//! working directory. `gitmaster --version` prints the version. `gitmaster worktree …` (list,
-//! find and create worktrees from the shell) and `gitmaster workspace …` (create, list and remove
-//! workspaces, each a folder of worktrees of your clones) are one-shot: they open no window and
-//! keep no process (docs/reference/cli.md). `gitmaster manual` prints the documentation built into
-//! the binary from `docs/`. `gitmaster tui` runs the terminal companion until the person quits. To
-//! open a folder named `worktree`, `workspace`, `manual` or `tui`, write `./worktree`,
-//! `./workspace`, `./manual` or `./tui`.
+//! `gitmaster` is a command line first: with no argument it prints what it can do, and only
+//! `gitmaster gui [PATH]` opens the window, so an agent that runs `gitmaster` in a shell never
+//! opens a window by accident. `gitmaster --version` prints the version. `gitmaster worktree …`,
+//! `gitmaster workspace …` and `gitmaster review …` are one-shot: they open no window and keep no
+//! process (docs/reference/cli.md). `gitmaster manual` prints the documentation built into the
+//! binary from `docs/`. `gitmaster tui` runs the terminal companion until the person quits.
+//!
+//! The desktop entry runs `gitmaster gui`. The macOS app bundle cannot pass an argument, so its
+//! `Info.plist` sets `GITMASTER_APP` and a bare `gitmaster` with that variable opens the window.
 
 mod shell_env;
 
@@ -14,35 +15,82 @@ use std::time::Duration;
 use gm_core::command_log::CommandLog;
 use gm_core::git::SubprocessGit;
 
+/// Set by the macOS app bundle (`packaging/macos/Info.plist`), which starts the binary with no
+/// argument: it asks for the window.
+const APP_VAR: &str = "GITMASTER_APP";
+
+const HELP: &str = "gitmaster: a Git client for the desktop, the terminal and the command line.
+
+usage: gitmaster <command> [<args>]
+
+Commands:
+  gui [PATH]     Open the window on the repository at PATH or around the current directory.
+  tui [PATH]     Run the terminal companion in this terminal until you quit it.
+  review         Read and write local review comments on the code.
+  worktree       List, find, create and remove worktrees.
+  workspace      Create and look after workspaces of several repositories.
+  manual [PAGE]  Print the manual.
+
+  --version      Print the version.
+  --help         Print this help.
+
+Run 'gitmaster <command>' with no argument for its usage, and 'gitmaster manual reference/cli'
+for the whole command line. Only 'gitmaster gui' opens a window.
+";
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let first = args.next();
-    if first.as_deref() == Some("--version") {
-        println!("gitmaster {}", version());
+    let words: Vec<String> = args.collect();
+    let Some(first) = first else {
+        if std::env::var_os(APP_VAR).is_some_and(|v| !v.is_empty()) {
+            gui(None);
+        }
+        print!("{HELP}");
         return;
-    }
-    if first.as_deref() == Some("manual") {
-        let words: Vec<String> = args.collect();
-        std::process::exit(manual_command(&words));
-    }
-    if first.as_deref() == Some("tui") {
+    };
+    let code = match first.as_str() {
+        "--version" => {
+            println!("gitmaster {}", version());
+            0
+        }
+        "--help" | "-h" | "help" => {
+            print!("{HELP}");
+            0
+        }
+        "gui" => match words.as_slice() {
+            [] => gui(None),
+            [path] if !path.starts_with('-') => gui(Some(path)),
+            _ => {
+                eprintln!("usage: gitmaster gui [PATH]");
+                2
+            }
+        },
+        "manual" => manual_command(&words),
         // The terminal companion: no window, no GPUI.
-        let words: Vec<String> = args.collect();
-        std::process::exit(gm_tui::command(&words));
+        "tui" => gm_tui::command(&words),
+        name => engine_command(name, &words).unwrap_or_else(|| unknown(name)),
+    };
+    std::process::exit(code);
+}
+
+/// A first word that is no command: never a window, even when it names a folder.
+fn unknown(name: &str) -> i32 {
+    if std::path::Path::new(name).exists() {
+        eprintln!(
+            "gitmaster: '{name}' is not a command; to open it in the window, run: gitmaster gui {name}"
+        );
+    } else {
+        eprintln!("gitmaster: '{name}' is not a command");
     }
-    if let Some(name) = first.as_deref() {
-        let words: Vec<String> = args.by_ref().collect();
-        if let Some(code) = engine_command(name, &words) {
-            std::process::exit(code);
-        }
-        // Not a subcommand: the first word is the path, and `words` holds what follows it.
-        if !words.is_empty() {
-            eprintln!("usage: gitmaster [PATH]");
-            std::process::exit(2);
-        }
-    }
-    let from_argument = first.is_some();
-    let path = match first {
+    eprint!("{HELP}");
+    2
+}
+
+/// Opens the window on `path`, or on the current directory, and runs until it closes.
+fn gui(path: Option<&str>) -> ! {
+    let from_argument = path.is_some();
+    let path = match path {
         Some(path) => std::path::absolute(path),
         None => std::env::current_dir(),
     };
@@ -77,6 +125,7 @@ fn main() {
         from_argument,
     };
     gm_ui::run(engine, command_log, watch, start);
+    std::process::exit(0);
 }
 
 /// `gitmaster manual` (docs/reference/cli.md): the documentation as text, for a pager.
@@ -96,7 +145,8 @@ fn manual_command(words: &[String]) -> i32 {
     )
 }
 
-/// Runs the one-shot subcommand `name` that lives in `gm-core` (`worktree`, `workspace`) and returns its exit status, or `None` when `name` is not one of them.
+/// Runs the one-shot subcommand `name` that lives in `gm-core` (`worktree`, `workspace`,
+/// `review`) and returns its exit status, or `None` when `name` is not one of them.
 fn engine_command(name: &str, words: &[String]) -> Option<i32> {
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
@@ -108,6 +158,12 @@ fn engine_command(name: &str, words: &[String]) -> Option<i32> {
             &mut err,
         )),
         "workspace" => Some(gm_core::workspace_cli::command(
+            words,
+            &mut std::io::stdin().lock(),
+            &mut out,
+            &mut err,
+        )),
+        "review" => Some(gm_core::review_cli::command(
             words,
             &mut std::io::stdin().lock(),
             &mut out,

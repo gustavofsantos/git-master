@@ -47,7 +47,7 @@ The documentation is published at [gitmaster.dev](https://gitmaster.dev).
 **Open a repository:**
 
 ```sh
-gitmaster path/to/repo
+gitmaster gui path/to/repo
 ```
 
 ## Learn more

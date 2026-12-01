@@ -19,6 +19,7 @@ What to build next and the known gaps worth closing. What works today is in `doc
 - **Workspaces in the window:** Follow, Start Branch Here and Update Workspace (the engine, the CLI and the terminal companion have them).
 - **Settings dialog.** One place for every preference, saved at once, within the persistence rules.
 - **Packaging:** a macOS build in CI and a prebuilt macOS binary.
+- **Local review beyond the CLI.** `gitmaster review` keeps comments in the clone's common Git directory; next: show and write them in the window and the terminal companion, through engine commands and events rather than the CLI's direct reads; the "before" and "after" snapshots of a handled comment, so the person sees what changed for it; comments on the index, a commit or a stash, not only the working tree. Then the other agent reads the MCP server had, as CLI commands, one at a time by the author's choice.
 
 ## Known gaps
 
@@ -33,6 +34,7 @@ What to build next and the known gaps worth closing. What works today is in `doc
 - **Syntax highlighting:** the whole file is parsed on every read; binary growth and the macOS build were not measured.
 - **Offline manual (`gitmaster manual`):** table columns are left-aligned whatever the Markdown says; code blocks are not highlighted; the width is not read from the terminal (`--width` sets it).
 - **Window size:** no minimum, so a window narrower than about 500 px zeroes the main area.
+- **Review comments:** the author is what the caller says (`--agent`, `GITMASTER_AGENT`), so "only the person resolves" holds for agents that name themselves; a second clone of a repository has its own comments; `list` reads each commented file whole, with no ceiling on the number of comments.
 
 ## Cross-cutting risks
 

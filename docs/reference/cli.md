@@ -1,28 +1,36 @@
 ---
 title: Command line
-description: The gitmaster command, the arguments it accepts, the offline manual, the terminal companion, and the subcommands that list and create worktrees and workspaces.
+description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, the offline manual, and the subcommands that list and create worktrees and workspaces.
 order: 30
 ---
 
-The `gitmaster` command opens the app. The manual, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, and `gitmaster workspace create`, `add`, `remove-member` and `remove`, change a repository. The section Open a repository covers the arguments the app accepts. `gitmaster tui` runs GitMaster in the terminal until you quit it.
+`gitmaster` is a command line first. Run with no argument, it prints its commands and exits. Only `gitmaster gui` opens the window, so a script or an agent that runs `gitmaster` in a shell never opens one by accident.
 
-## Open a repository
-
-`gitmaster` takes at most one argument, a path. Each window shows one repository.
+The manual, review, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove`, and the writing `gitmaster review` commands change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ```sh
-gitmaster                 # open the repository that contains the current directory
-gitmaster ~/src/project   # open the repository at this path
+gitmaster                 # print the commands
+gitmaster --help          # the same
 gitmaster --version       # print the version and exit
 ```
 
-- With no argument, the app opens the repository that contains the current directory. Outside a repository, it opens the most recent repository that still exists.
-- With a path, the app opens the repository at that path. A relative path is resolved from the current directory.
 - `--version` prints `gitmaster` followed by the version number, then exits.
-- Any other single argument is taken as a path, so `--help` is not a help option. The words `manual`, `worktree`, `workspace` and `tui` are the subcommands below; to open a folder with one of those names, write `./manual`, `./worktree`, `./workspace` or `./tui`.
-- Two or more arguments print `usage: gitmaster [PATH]` to the standard error and exit with status `2`.
+- A first word that is not a command prints the commands to the standard error and exits with status `2`. When it names a folder, the message also says how to open it: `gitmaster gui <folder>`. A path never opens the window by itself.
 
-The theme is chosen with the `GITMASTER_THEME` environment variable, as described in [Configuration](configuration.md). Installation puts the command on your `PATH`, as described in [Installation](../getting-started/installation.md).
+## Open the window
+
+```sh
+gitmaster gui                 # open the repository that contains the current directory
+gitmaster gui ~/src/project   # open the repository at this path
+```
+
+Each window shows one repository.
+
+- With no path, the window opens the repository that contains the current directory. Outside a repository, it opens the most recent repository that still exists.
+- With a path, the window opens the repository at that path. A relative path is resolved from the current directory.
+- More than one path, or an option, prints `usage: gitmaster gui [PATH]` to the standard error and exits with status `2`.
+
+The application menu on Linux and the app in the Applications folder on macOS open the window the same way. The theme is chosen with the `GITMASTER_THEME` environment variable, as described in [Configuration](configuration.md). Installation puts the command on your `PATH`, as described in [Installation](../getting-started/installation.md).
 
 ## Read the manual
 
@@ -306,6 +314,95 @@ A member whose folder is gone prints `(missing)` as its branch, and the command 
 - A member whose folder is gone is pruned from its repository's worktree records.
 - It refuses a workspace whose member's repository is gone, even with `--force`, because Git cannot remove that member's worktree.
 - Members are removed one at a time. When one fails, the ones before it stay removed, the message says which failed, and the workspace folder is kept.
+
+## Review
+
+```sh
+gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format tsv|json]
+gitmaster review show <id> [--format text|json]
+gitmaster review add <path> <line>[-<line>] <text|->
+gitmaster review reply <id> <text|->
+gitmaster review handle <id> <summary|->
+gitmaster review resolve <id>
+gitmaster review reopen <id>
+```
+
+These subcommands read and write local review comments: notes on lines of code that you leave for yourself or for an agent, each the start of a thread of replies. An agent reads the open comments, works on the code, and marks each comment handled with a summary of what it did. You read the change and resolve the comment, or reopen it.
+
+They follow the rules of the worktree subcommands: the result is on the standard output, messages are on the standard error, and the exit status is `0` on success, `1` when the work fails and `2` for a wrong command line. Every one takes `--repo <folder>` to work on a repository other than the one that contains the current directory. A text of `-` is read from the standard input, so a long comment can come from a file or a here-document.
+
+### Where comments live
+
+Comments belong to the repository, not to one checkout. They are kept inside the repository's `.git` folder, the one its main checkout and every one of its [worktrees](../guide/worktrees.md) share, and nothing is written into the working tree. So every worktree of the clone, and every [workspace](../guide/workspaces.md) member made from it, sees the same comments, and a comment written in one worktree shows in another.
+
+A comment keeps the text of the lines it is on and a few lines around them, not only their numbers. Each checkout looks for that text in its own copy of the file, so a comment follows its lines when code above them is added or removed, and shows where those lines are in the checkout you read it from. When the text is no longer in the file, or is there more than once with nothing around it to tell the copies apart, the comment is **outdated**: it is kept and listed, with the lines it was written on, but it is not placed. Differences in trailing whitespace do not count.
+
+Comments stay on this computer. A second clone of the same repository has its own.
+
+### Comment states
+
+| State | Meaning |
+|---|---|
+| `open` | Waiting for someone to work on it. A new comment is open. |
+| `handled` | Someone worked on it and left a summary, which is the latest reply. Waiting for you to confirm. |
+| `resolved` | You confirmed it. Nobody replies until it is reopened. |
+
+### Agents and people
+
+A command writes as you unless it says it is an agent: `--agent <name>`, or the environment variable `GITMASTER_AGENT`. A name is 1 to 40 letters, digits, `.`, `_`, `-` or `/`, such as `claude-code/billing`. What an agent writes is recorded as `agent:<name>`, what you write as `human`.
+
+- Anyone writes a comment, replies, and marks a comment handled.
+- Only you resolve or reopen a comment. An agent is refused, with the reason.
+- Your reply on a handled comment opens it again, so the agent sees it the next time it lists the open comments. An agent's reply leaves the state as it is, so an agent can ask you a question without claiming the work done.
+- Nobody replies to a resolved comment: reopen it first.
+
+The name is a statement, not a proof: any process that can run `gitmaster` can claim to be you. Give agents the `GITMASTER_AGENT` variable in their environment so what they write is marked as theirs.
+
+### Write a comment
+
+`add <path> <line>` comments on one line of a file in the working tree, and `add <path> <first>-<last>` on a range of lines, at most 500. The path is taken from the current directory. The lines must hold some code. `add` prints the new comment's id.
+
+```sh
+gitmaster review add src/ledger.rs 42-45 "Return an error here instead of unwrapping."
+gitmaster review add src/ledger.rs 42 - <<'TEXT'
+This panics on an empty ledger.
+Return an error the caller can show.
+TEXT
+```
+
+The comment also records the commit and the branch of the checkout it was written in.
+
+### List and read comments
+
+`list` prints the comments that are not resolved, by file and by line. `--status` chooses others: `open`, `handled`, `resolved`, `unresolved` (the default) or `all`. `--path` keeps the comments of one file, or of every file in one folder. A `tsv` line (the default) holds, separated by tabs:
+
+| Field | Value |
+|---|---|
+| Id | The comment's id. |
+| State | `open`, `handled` or `resolved`. |
+| Place | The path and the lines where the comment is in this checkout, such as `src/ledger.rs:42-45`, or `src/ledger.rs:outdated`. |
+| Author | `human` or `agent:<name>`. |
+| Replies | How many replies the thread has. |
+| Text | The first line of the comment. |
+
+`--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
+
+`show <id>` prints one comment: its state, its place, the lines it is on with their numbers in this checkout, the comment and every reply. `--format json` prints the same object as `list`.
+
+### Answer and decide
+
+```sh
+gitmaster review reply 7 "Which callers rely on the panic?"
+GITMASTER_AGENT=claude-code gitmaster review handle 7 "Return LedgerError::Empty and show it in the summary."
+gitmaster review resolve 7
+gitmaster review reopen 7
+```
+
+`reply <id> <text>` adds a reply to the thread. `handle <id> <summary>` marks the comment handled and keeps the summary as a reply; marking it handled again adds another reply, so the thread keeps every answer. `resolve <id>` and `reopen <id>` are yours. Each prints the comment's line, as `list` does, with its new state.
+
+### In a workspace
+
+From a workspace's root, `list` also reads every member that is checked out. A member's comments have ids and paths that start with the member's folder, such as `billing/3` and `billing/src/ledger.rs:42`, and `show`, `reply`, `handle`, `resolve` and `reopen` take those ids from the workspace's root. `add` on a file of a member stores the comment with the member's repository and prints the id in that form. Inside a member, ids and paths are the member's own, without the folder.
 
 ## Terminal companion
 

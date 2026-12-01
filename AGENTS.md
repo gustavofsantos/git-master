@@ -95,7 +95,7 @@ The author works with the main agent as a manager. Delegating implementation to 
 
 To look at the window without a display (Xvfb, xdotool and scrot, which `scripts/setup-dev.sh` installs):
 
-- `Xvfb :97 -screen 0 1440x900x24 &`, then `env -u WAYLAND_DISPLAY DISPLAY=:97 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json GITMASTER_THEME=light|dark ./target/release/gitmaster <repo>`.
+- `Xvfb :97 -screen 0 1440x900x24 &`, then `env -u WAYLAND_DISPLAY DISPLAY=:97 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json GITMASTER_THEME=light|dark ./target/release/gitmaster gui <repo>`.
 - `env -u WAYLAND_DISPLAY` keeps GPUI on X11 inside a Wayland session. Xvfb has no DRI3, so `lvp_icd.json` (lavapipe) renders on the CPU. `GITMASTER_THEME` picks `light` or `dark`.
 - The window paints black until its first input event: after launch send `xdotool mousemove 400 300 click 1` and wait about 1 s. A black window then is this quirk, not a crash.
 - Take a screenshot with `DISPLAY=:97 scrot <file>.png` and read it; drive the window with `xdotool` (`mousemove X Y click 1`, `key ctrl+k`).

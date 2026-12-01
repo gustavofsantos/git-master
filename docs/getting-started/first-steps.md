@@ -8,19 +8,19 @@ GitMaster shows one repository at a time in its window, and switches between you
 
 ## Start GitMaster
 
-Start GitMaster from the application menu on Linux, or from the Applications folder on macOS. From a terminal, pass a path to open a specific repository:
+Start GitMaster from the application menu on Linux, or from the Applications folder on macOS. From a terminal, run `gitmaster gui`, with a path to open a specific repository:
 
 ```sh
-gitmaster ~/src/my-project
+gitmaster gui ~/src/my-project
 ```
 
 | Command | What opens |
 |---|---|
-| `gitmaster` | The repository in the current directory, if the directory is inside one. Otherwise, the most recent repository that still exists. If there is none, the welcome screen. |
-| `gitmaster PATH` | The repository at `PATH`. A relative path is taken from the current directory. If `PATH` is not a repository, the Git error appears in the window. |
-| `gitmaster --version` | Prints the version and exits. |
+| `gitmaster gui` | The repository in the current directory, if the directory is inside one. Otherwise, the most recent repository that still exists. If there is none, the welcome screen. |
+| `gitmaster gui PATH` | The repository at `PATH`. A relative path is taken from the current directory. If `PATH` is not a repository, the Git error appears in the window. |
+| `gitmaster` | Opens nothing: it prints the commands it has and exits. |
 
-`gitmaster` accepts at most one path. With more arguments, it prints the usage and exits with status 2. For the full command-line reference, see [CLI](../reference/cli.md).
+`gitmaster gui` accepts at most one path. With more arguments, it prints the usage and exits with status 2. Only `gitmaster gui` opens a window: every other command works in the terminal. For the full command-line reference, see [CLI](../reference/cli.md).
 
 ## The welcome screen
 
@@ -109,7 +109,7 @@ Press `Ctrl+K` (`⌘K` on macOS) to open the command palette. Type part of an ac
 GitMaster has a dark theme and a light theme, and follows your system appearance by default. Set the `GITMASTER_THEME` environment variable to `dark`, `light` or `system` before you start the app. The variable is the way to choose the theme:
 
 ```sh
-GITMASTER_THEME=light gitmaster ~/src/my-project
+GITMASTER_THEME=light gitmaster gui ~/src/my-project
 ```
 
 ## Your first commit

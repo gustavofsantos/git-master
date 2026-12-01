@@ -22,6 +22,11 @@
 	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
 	<string>0.0.0</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>GITMASTER_APP</key>
+		<string>1</string>
+	</dict>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
