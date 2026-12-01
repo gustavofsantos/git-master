@@ -53,6 +53,7 @@ Status starts with the branch: **Head**, the branch and its last commit, with th
 
 - **Untracked files**, **Unstaged changes** and **Staged changes**. A file unfolds into its hunks, its lines in the same gutter as the [File](#diff-file-and-blame) screen: the change sign (a removed line has a red bar of its own and no number), the number, then the code colored by its language. In Split, each side has that gutter, with the old numbers on the left.
 - **Commits** on the branch that are not on its base, newest first, with when each was written.
+- **Diff**: the files the branch changed against its base, each with its status, as the [Diff](#diff-file-and-blame) screen lists them. It starts folded; `Tab` unfolds it, and `Tab` on a file unfolds the file into its hunks. These changes are committed, so nothing in it is staged or unstaged.
 - **Stashes**, newest first.
 
 Each file shows its status, an icon for its type and `+a -r`.

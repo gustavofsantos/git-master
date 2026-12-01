@@ -3316,6 +3316,103 @@ pub(crate) mod tests {
         ));
     }
 
+    #[test]
+    fn status_shows_the_branchs_diff_folded_below_its_commits() {
+        use gm_schema::{CommitFile, CommitSummary, History, RevisionRange};
+        let now = Instant::now();
+        let mut app = app();
+        app.sent(
+            OperationId(1),
+            &CommandKind::LoadBranchChange { base: None },
+        );
+        let file = |path: &str, change| CommitFile {
+            path: path.to_owned(),
+            old_path: None,
+            change,
+            added: 1,
+            deleted: 1,
+            binary: false,
+        };
+        app.apply(&Event::RevisionRangeLoaded {
+            id: OperationId(1),
+            range: RevisionRange {
+                from_name: "main".to_owned(),
+                base: "b0".to_owned(),
+                tip: "t9".to_owned(),
+                files: vec![
+                    file("src/lib.rs", Change::Modified),
+                    file("docs/new.md", Change::Added),
+                ],
+                ..RevisionRange::default()
+            },
+        });
+        let asked = app.take_commands();
+        app.sent(OperationId(2), &asked[0]);
+        app.apply(&Event::HistoryLoaded {
+            id: OperationId(2),
+            history: History {
+                commits: vec![CommitSummary {
+                    oid: "t9".to_owned(),
+                    parents: Vec::new(),
+                    short: "t9".to_owned(),
+                    subject: "Add the ui".to_owned(),
+                    refs: Vec::new(),
+                    author_time: 0,
+                }],
+                unborn: false,
+                more: false,
+            },
+        });
+        // Folded at first, right below the commits.
+        let rows = shown(&app);
+        let commits = rows
+            .iter()
+            .position(|r| r.starts_with("Commits {"))
+            .unwrap();
+        assert!(
+            rows[commits + 2].starts_with("Group { group: Branch, count: 2"),
+            "{rows:?}"
+        );
+        assert_eq!(rows.len(), commits + 3, "{rows:?}");
+        // Tab unfolds it: each file with its status.
+        app.tree_mut().move_to(commits + 2);
+        key(&mut app, "<tab>", now);
+        let rows = shown(&app);
+        assert!(
+            rows[commits + 3].contains("path: \"src/lib.rs\", letter: 'M'"),
+            "{rows:?}"
+        );
+        assert!(
+            rows[commits + 4].contains("path: \"docs/new.md\", letter: 'A'"),
+            "{rows:?}"
+        );
+        // Tab on a file reads the branch's diff and shows the file's changes.
+        app.tree_mut().move_to(commits + 3);
+        key(&mut app, "<tab>", now);
+        let asked = app.take_commands();
+        let stack = asked
+            .iter()
+            .find(|c| matches!(c, CommandKind::LoadRevisionStack { .. }))
+            .expect("the branch's diff is read");
+        app.sent(OperationId(3), stack);
+        app.apply(&Event::RevisionStackLoaded {
+            id: OperationId(3),
+            diffs: vec![diff()],
+        });
+        let rows = shown(&app);
+        assert!(
+            rows[commits + 4].starts_with("    Hunk { group: Branch, path: \"src/lib.rs\""),
+            "{rows:?}"
+        );
+        assert!(
+            rows.iter()
+                .any(|r| r.starts_with("      Line { group: Branch")),
+            "{rows:?}"
+        );
+        // Nothing of the branch's diff can be staged from Status.
+        assert!(!app.applies("stage") && !app.applies("unstage"));
+    }
+
     fn mouse(app: &mut App, kind: MouseEventKind, column: u16, row: u16, now: Instant) {
         app.on_mouse_at(
             MouseEvent {

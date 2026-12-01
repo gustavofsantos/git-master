@@ -1,6 +1,6 @@
 //! The Status screen's sections: the branch, then the untracked, unstaged and staged
-//! files, and the branch's changes against its base. A file unfolds into its hunks and lines,
-//! laid out as the app's diff lays them out.
+//! files, the branch's commits, its changes against its base (Diff) and the stashes. A file
+//! unfolds into its hunks and lines, laid out as the app's diff lays them out.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -578,8 +578,26 @@ pub fn sections(repo: &Repo, split: bool) -> Vec<Section<Item>> {
         ));
     }
     out.extend(commits(repo));
+    out.extend(branch_diff(repo, split));
     out.extend(stashes(repo));
     out
+}
+
+/// The files the branch changed against its base, each with its status; folded until the
+/// person unfolds it, since the working tree's groups above are what Status is mostly for.
+fn branch_diff(repo: &Repo, split: bool) -> Option<Section<Item>> {
+    let mut section = group_section(repo, Group::Branch, split)?.folded();
+    let more = repo.range.as_ref().map_or(0, |range| range.more_files);
+    if more > 0 {
+        if let Item::Group { count, .. } = &mut section.item {
+            *count += more;
+        }
+        section.children.push(Section::leaf(
+            "branch/more",
+            Item::Note(format!("{more} more files are not listed.")),
+        ));
+    }
+    Some(section)
 }
 
 /// A group of files and what unfolds under them; `None` when it has no file.

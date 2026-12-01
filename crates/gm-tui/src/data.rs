@@ -35,7 +35,7 @@ impl Group {
             Group::Untracked => "Untracked files",
             Group::Unstaged => "Unstaged changes",
             Group::Staged => "Staged changes",
-            Group::Branch => "Branch changes",
+            Group::Branch => "Diff",
             Group::Commit => "Commit",
         }
     }
