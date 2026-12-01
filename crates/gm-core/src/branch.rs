@@ -3,6 +3,8 @@
 //! (`git check-ref-format --branch`); these rules refuse what Git would refuse
 //! with a clearer sentence, and Git's own message is passed through for the rest.
 
+use gm_schema::BranchEntry;
+
 /// The first rule of `git check-ref-format --branch` that `name` breaks, as the
 /// sentence the user reads. `None` when the name may be a branch.
 #[must_use]
@@ -100,6 +102,52 @@ pub fn merge_base(
         return Some(name.to_owned());
     }
     current.map(str::to_owned)
+}
+
+/// The base the Branch tab compares with when none is chosen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DefaultBase {
+    /// The branch's local name, `main`: on this branch there is nothing to compare.
+    pub name: String,
+    /// The ref the read compares with: a remote branch, `origin/main`, when a remote has the
+    /// branch, else the local branch.
+    pub compared: String,
+}
+
+/// The default base of the Branch tab, from `origin_head` (`git symbolic-ref --short
+/// refs/remotes/origin/HEAD`, `origin/main`) and `branches`, local and remote.
+///
+/// The remote is the source of truth: a local base branch can be behind, ahead or
+/// diverged, so the remote branch is compared with whenever one exists. The branch is the
+/// one `origin/HEAD` names when that remote branch exists, else the first of `main`,
+/// `master`, `trunk` and `develop` that exists locally or on `origin`. It is compared
+/// through the local branch's upstream, else `origin/<name>`, else the local branch.
+/// `None` when no branch qualifies.
+#[must_use]
+pub fn default_base(origin_head: Option<&str>, branches: &[BranchEntry]) -> Option<DefaultBase> {
+    let remote = |name: &str| branches.iter().any(|b| b.is_remote && b.name == name);
+    if let Some(symref) = origin_head.filter(|symref| remote(symref))
+        && let Some(name) = origin_head_branch(symref)
+    {
+        return Some(DefaultBase {
+            name: name.to_owned(),
+            compared: symref.to_owned(),
+        });
+    }
+    BASE_NAMES.into_iter().find_map(|name| {
+        let local = branches.iter().find(|b| !b.is_remote && b.name == name);
+        let on_origin = format!("origin/{name}");
+        let compared = local
+            .and_then(|b| b.upstream.as_deref())
+            .filter(|upstream| remote(upstream))
+            .map(str::to_owned)
+            .or_else(|| remote(&on_origin).then_some(on_origin))
+            .or_else(|| local.map(|_| name.to_owned()))?;
+        Some(DefaultBase {
+            name: name.to_owned(),
+            compared,
+        })
+    })
 }
 
 /// Whether local branch `name` may be deleted by the merged delete: it is not
@@ -318,6 +366,85 @@ mod tests {
         );
         // Detached, and no base name: there is no base.
         assert_eq!(merge_base(None, &["dev"], None), None);
+    }
+
+    fn entry(name: &str, is_remote: bool, upstream: Option<&str>) -> BranchEntry {
+        BranchEntry {
+            name: name.to_owned(),
+            is_remote,
+            is_current: false,
+            upstream: upstream.map(str::to_owned),
+            author_email: None,
+        }
+    }
+
+    fn base(name: &str, compared: &str) -> DefaultBase {
+        DefaultBase {
+            name: name.to_owned(),
+            compared: compared.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_default_base_is_the_remote_branch_origin_head_names() {
+        let branches = [
+            entry("main", false, Some("origin/main")),
+            entry("origin/main", true, None),
+            entry("origin/develop", true, None),
+        ];
+        // The remote branch wins, even with no local branch of that name.
+        assert_eq!(
+            default_base(Some("origin/develop"), &branches),
+            Some(base("develop", "origin/develop"))
+        );
+        // origin/HEAD names a remote branch that is gone: the base names decide.
+        assert_eq!(
+            default_base(Some("origin/gone"), &branches),
+            Some(base("main", "origin/main"))
+        );
+    }
+
+    #[test]
+    fn a_local_base_branch_is_compared_through_its_remote_when_there_is_one() {
+        // Its upstream first, whatever the remote.
+        assert_eq!(
+            default_base(
+                None,
+                &[
+                    entry("main", false, Some("upstream/main")),
+                    entry("upstream/main", true, None),
+                    entry("origin/main", true, None),
+                ]
+            ),
+            Some(base("main", "upstream/main"))
+        );
+        // No upstream: origin's branch of the same name.
+        assert_eq!(
+            default_base(
+                None,
+                &[entry("main", false, None), entry("origin/main", true, None)]
+            ),
+            Some(base("main", "origin/main"))
+        );
+        // An upstream that is not fetched is passed over.
+        assert_eq!(
+            default_base(None, &[entry("main", false, Some("origin/main"))]),
+            Some(base("main", "main"))
+        );
+        // Only origin has it.
+        assert_eq!(
+            default_base(None, &[entry("origin/master", true, None)]),
+            Some(base("master", "origin/master"))
+        );
+        // The base names keep their order: master before develop.
+        assert_eq!(
+            default_base(
+                None,
+                &[entry("develop", false, None), entry("master", false, None)]
+            ),
+            Some(base("master", "master"))
+        );
+        assert_eq!(default_base(None, &[entry("feature", false, None)]), None);
     }
 
     #[test]

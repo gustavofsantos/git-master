@@ -402,7 +402,7 @@ fn branches_repo() -> tempfile::TempDir {
 }
 
 #[test]
-fn the_default_branch_comes_from_origin_head_when_it_names_a_local_branch() {
+fn the_default_base_is_the_remote_branch_origin_head_names() {
     let dir = branches_repo();
     let path = dir.path();
     git(
@@ -420,10 +420,46 @@ fn the_default_branch_comes_from_origin_head_when_it_names_a_local_branch() {
 
     let read = branch_change(path, None).unwrap();
 
-    assert_eq!(read.from_name, "develop");
+    assert_eq!(read.from_name, "origin/develop");
     assert_eq!(read.to_name, "feature");
     let paths: Vec<&str> = read.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["feature.txt"]);
+}
+
+#[test]
+fn the_default_base_is_the_remote_branch_when_the_local_one_has_diverged() {
+    let dir = branches_repo();
+    let path = dir.path();
+    // origin/main is where main was; the local main then gets a commit origin never saw.
+    git(path, &["update-ref", "refs/remotes/origin/main", "main"]);
+    git(path, &["checkout", "-q", "main"]);
+    write(path, "local.txt", b"only on the local main\n");
+    commit(path, "local main work");
+    // The feature branch takes the local main in: against main it would look smaller.
+    git(path, &["checkout", "-q", "feature"]);
+    git(path, &["merge", "-q", "main", "-m", "merge local main"]);
+
+    let read = branch_change(path, None).unwrap();
+
+    assert_eq!(read.from_name, "origin/main");
+    assert_eq!(read.from_oid, rev(path, "origin/main"));
+    let paths: Vec<&str> = read.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["feature.txt", "local.txt"]);
+}
+
+#[test]
+fn on_the_local_default_branch_its_remote_is_not_compared() {
+    let dir = branches_repo();
+    let path = dir.path();
+    git(path, &["update-ref", "refs/remotes/origin/main", "main"]);
+    git(path, &["checkout", "-q", "main"]);
+
+    let message = branch_change(path, None).unwrap_err();
+
+    assert_eq!(
+        message,
+        "You are on the default branch. Choose another base in the picker to compare with it."
+    );
 }
 
 #[test]
