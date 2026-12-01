@@ -1,12 +1,12 @@
 ---
 title: Command line
-description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, the offline manual, and the subcommands that list and create worktrees and workspaces.
+description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, the skill for coding agents, the offline manual, and the subcommands that list and create worktrees and workspaces.
 order: 30
 ---
 
 `gitmaster` is a command line first. Run with no argument, it prints its commands and exits. Only `gitmaster gui` opens the window, so a script or an agent that runs `gitmaster` in a shell never opens one by accident.
 
-The manual, review, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove`, and the writing `gitmaster review` commands change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
+The manual, review, skill, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove`, the writing `gitmaster review` commands, and `gitmaster skill install`, which writes into your agents' skills folders, change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ```sh
 gitmaster                 # print the commands
@@ -409,6 +409,34 @@ gitmaster review reopen 7
 ### In a workspace
 
 From a workspace's root, `list` also reads every member that is checked out. A member's comments have ids and paths that start with the member's folder, such as `billing/3` and `billing/src/ledger.rs:42`, and `show`, `reply`, `handle`, `resolve` and `reopen` take those ids from the workspace's root. `add` on a file of a member stores the comment with the member's repository and prints the id in that form. Inside a member, ids and paths are the member's own, without the folder.
+
+## Skills
+
+```sh
+gitmaster skill list
+gitmaster skill show [<name>]
+gitmaster skill install [<name>] [--to claude|agents|<dir>]... [--force]
+```
+
+A skill is a short guide that a coding agent reads when a task calls for it. GitMaster carries one, `gitmaster`, which teaches an agent to work through your [review comments](#review): list the open ones, change the code, mark each one handled with a summary, ask with a reply when a comment is unclear, and never resolve one. Install it once, and an agent that supports skills uses the `gitmaster` command line the way this page describes.
+
+- `list` prints each skill's name and, after a tab, what it is for.
+- `show` prints a skill's text, or every skill's without a name.
+- `install` writes a skill, or every skill without a name, as `<folder>/<name>/SKILL.md`, and prints the path of each file it wrote.
+
+The folder comes from `--to`, which can be given more than once:
+
+| `--to` | Folder |
+|---|---|
+| `claude` | `~/.claude/skills` |
+| `agents` | `~/.agents/skills` |
+| any other value | That folder; a relative path is taken from the current directory, and a leading `~/` is the home directory. |
+
+Without `--to`, `install` writes to `~/.claude/skills` and `~/.agents/skills`, each one only when its tool folder, `~/.claude` or `~/.agents`, already exists, and says on the standard error which one it skipped. When neither exists, it writes nothing and exits `1`.
+
+Installing again replaces the files, so run it after you update GitMaster to bring the skills up to date. An installed `SKILL.md` has a line that says GitMaster wrote it and which version. A `SKILL.md` without that line, such as a skill of your own with the same name, is kept and reported, and the exit status is `1`; `--force` replaces it.
+
+The exit status is `0` when every file was written, `1` when one was not, and `2` for a wrong command line.
 
 ## Terminal companion
 

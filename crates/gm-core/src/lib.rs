@@ -33,6 +33,7 @@ pub mod review_cli;
 mod revision_range;
 mod runner;
 pub mod settings;
+pub mod skill_cli;
 pub mod stage_math;
 mod stash;
 mod submodule;

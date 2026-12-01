@@ -1,7 +1,7 @@
 //! `gitmaster` is a command line first: with no argument it prints what it can do, and only
 //! `gitmaster gui [PATH]` opens the window, so an agent that runs `gitmaster` in a shell never
 //! opens a window by accident. `gitmaster --version` prints the version. `gitmaster worktree …`,
-//! `gitmaster workspace …` and `gitmaster review …` are one-shot: they open no window and keep no
+//! `gitmaster workspace …`, `gitmaster review …` and `gitmaster skill …` are one-shot: they open no window and keep no
 //! process (docs/reference/cli.md). `gitmaster manual` prints the documentation built into the
 //! binary from `docs/`. `gitmaster tui` runs the terminal companion until the person quits.
 //!
@@ -29,6 +29,7 @@ Commands:
   review         Read and write local review comments on the code.
   worktree       List, find, create and remove worktrees.
   workspace      Create and look after workspaces of several repositories.
+  skill          Install the skill that teaches coding agents to use this command line.
   manual [PAGE]  Print the manual.
 
   --version      Print the version.
@@ -69,6 +70,12 @@ fn main() {
         "manual" => manual_command(&words),
         // The terminal companion: no window, no GPUI.
         "tui" => gm_tui::command(&words),
+        "skill" => gm_core::skill_cli::command(
+            &words,
+            version(),
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr().lock(),
+        ),
         name => engine_command(name, &words).unwrap_or_else(|| unknown(name)),
     };
     std::process::exit(code);
