@@ -1159,18 +1159,20 @@ impl Engine {
         let to_name = current
             .clone()
             .unwrap_or_else(|| "HEAD (detached)".to_owned());
-        let (from_name, chosen) = if let Some(name) = base {
+        // `from_name` is what the page shows and the read compares with; `on_base` is the
+        // branch on which there is nothing to compare. The default base is compared through
+        // its remote branch when one exists, so a stale or diverged local copy does not count.
+        let (from_name, on_base, chosen) = if let Some(name) = base {
             revision_range::check_revision("from", name).map_err(|e| e.0)?;
-            (name.to_owned(), true)
+            (name.to_owned(), name.to_owned(), true)
         } else {
-            let locals = history_scope::locals(self.git.as_ref(), &root)?;
-            let default = history_scope::default_branch(self.git.as_ref(), &root, &locals)?
-                .ok_or_else(|| {
+            let default =
+                history_scope::default_base(self.git.as_ref(), &root)?.ok_or_else(|| {
                     "No default branch found. Choose a base in the picker.".to_owned()
                 })?;
-            (default, false)
+            (default.compared, default.name, false)
         };
-        if current.as_deref() == Some(from_name.as_str()) {
+        if current.as_deref() == Some(on_base.as_str()) {
             return Err(if chosen {
                 format!("{from_name} is the base. Choose another base in the picker.")
             } else {
@@ -3587,13 +3589,23 @@ mod tests {
     #[test]
     fn a_branch_change_without_a_base_uses_origin_head_then_the_first_local_base_name() {
         let (mut engine, git) = branch_engine(Some("feature"), Some("c"));
+        let remote = gm_schema::BranchEntry {
+            name: "origin/develop".into(),
+            is_remote: true,
+            is_current: false,
+            upstream: None,
+            author_email: None,
+        };
+        let mut branches = git.branches(Path::new("/r")).unwrap();
+        branches.push(remote);
+        git.set_branches(Ok(branches));
         git.set_origin_head(Some("origin/develop"));
         engine.handle(OperationId(1), &open());
         engine.handle(OperationId(2), &command(load_branch_change(None)));
         let events = run_range_jobs(&mut engine);
         assert!(events.iter().any(|e| matches!(
             e,
-            Event::RevisionRangeLoaded { range, .. } if range.from_name == "develop"
+            Event::RevisionRangeLoaded { range, .. } if range.from_name == "origin/develop"
         )));
 
         git.set_origin_head(None);

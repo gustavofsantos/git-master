@@ -20,17 +20,17 @@ The tab you choose lasts while the window is open. Opening another repository go
 
 The **Branch** tab shows what the branch you are on brings to its base: the changes of its own commits, as if you reviewed it before merging.
 
-The header names the two sides, for example **feature/billing against main**, with the number of files and the lines added and removed, such as `12 files · +340 −96`.
+The header names the two sides, for example **feature/billing against origin/main**, with the number of files and the lines added and removed, such as `12 files · +340 −96`.
 
-The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists. Choose another base in the **Base** picker, which lists the local and the remote branches.
+The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists locally or on `origin`. The remote is the source of truth, so the tab compares with the remote branch whenever there is one: the local branch's upstream, else the branch of the same name on `origin`, such as `origin/main`. Your local `main` can be behind or have commits of its own; neither changes what the tab shows. The local branch is used only when no remote has it. Fetch to bring the remote branch up to date. Choose another base in the **Base** picker, which lists the local and the remote branches.
 
 The tab compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this tab: they are on **Uncommitted**.
 
 | Situation | What the tab shows |
 | --- | --- |
-| You are on the base branch itself | **You are on the default branch.** Choose another base in the picker to compare with it. |
+| You are on the base branch itself, local or remote | **You are on the default branch.** Choose another base in the picker to compare with it. |
 | HEAD is detached | The commit HEAD points at, named **HEAD (detached)**, against the base. |
-| The branch has no commits of its own | **No changes against `main`.** |
+| The branch has no commits of its own | **No changes against `origin/main`.** |
 | The branch and the base share no history | **`feature` and `main` have no common ancestor.** |
 | No default branch is found | **No default branch found.** Choose a base in the picker. |
 
