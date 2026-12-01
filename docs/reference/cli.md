@@ -318,7 +318,7 @@ A member whose folder is gone prints `(missing)` as its branch, and the command 
 ## Review
 
 ```sh
-gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format tsv|json]
+gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format csv|json]
 gitmaster review show <id> [--format text|json]
 gitmaster review add <path> <line>[-<line>] <text|->
 gitmaster review reply <id> <text|->
@@ -374,16 +374,22 @@ The comment also records the commit and the branch of the checkout it was writte
 
 ### List and read comments
 
-`list` prints the comments that are not resolved, by file and by line. `--status` chooses others: `open`, `handled`, `resolved`, `unresolved` (the default) or `all`. `--path` keeps the comments of one file, or of every file in one folder. A `tsv` line (the default) holds, separated by tabs:
+`list` prints the comments that are not resolved, by file and by line. `--status` chooses others: `open`, `handled`, `resolved`, `unresolved` (the default) or `all`. `--path` keeps the comments of one file, or of every file in one folder.
 
-| Field | Value |
+The output is CSV (the default): a header line, then one row per comment, with these columns:
+
+| Column | Value |
 |---|---|
-| Id | The comment's id. |
-| State | `open`, `handled` or `resolved`. |
-| Place | The path and the lines where the comment is in this checkout, such as `src/ledger.rs:42-45`, or `src/ledger.rs:outdated`. |
-| Author | `human` or `agent:<name>`. |
-| Replies | How many replies the thread has. |
-| Text | The first line of the comment. |
+| `id` | The comment's id. |
+| `status` | `open`, `handled` or `resolved`. |
+| `path` | The file. |
+| `start_line`, `end_line` | Where the comment is in this checkout; empty when it is outdated. |
+| `outdated` | `true` or `false`. |
+| `author` | `human` or `agent:<name>`. |
+| `replies` | How many replies the thread has. |
+| `body` | The whole comment. |
+
+A field that holds a comma, a double quote or a line break is put in double quotes, with each double quote inside it written twice, so a comment of several lines stays one row for a CSV reader. With no comment to list, the output is the header line alone.
 
 `--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
 
@@ -398,7 +404,7 @@ gitmaster review resolve 7
 gitmaster review reopen 7
 ```
 
-`reply <id> <text>` adds a reply to the thread. `handle <id> <summary>` marks the comment handled and keeps the summary as a reply; marking it handled again adds another reply, so the thread keeps every answer. `resolve <id>` and `reopen <id>` are yours. Each prints the comment's line, as `list` does, with its new state.
+`reply <id> <text>` adds a reply to the thread. `handle <id> <summary>` marks the comment handled and keeps the summary as a reply; marking it handled again adds another reply, so the thread keeps every answer. `resolve <id>` and `reopen <id>` are yours. Each prints the comment as `list` does, the header line and its row, with its new state.
 
 ### In a workspace
 

@@ -24,6 +24,9 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
+/// The first line of the CSV output.
+const HEAD: &str = "id,status,path,start_line,end_line,outdated,author,replies,body\n";
+
 const LEDGER: &str = "fn total() {\n    let sum = items.unwrap();\n    sum\n}\n";
 
 struct Scratch {
@@ -108,11 +111,11 @@ fn a_comment_written_in_one_worktree_shows_in_another_at_its_own_lines() {
     .unwrap();
     assert_eq!(
         ok(&other, &["list"]),
-        "1\topen\tsrc/ledger.rs:4\thuman\t0\tReturn an error here.\n"
+        format!("{HEAD}1,open,src/ledger.rs,4,4,false,human,0,Return an error here.\n")
     );
     assert_eq!(
         ok(&repo, &["list"]),
-        "1\topen\tsrc/ledger.rs:2\thuman\t0\tReturn an error here.\n"
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Return an error here.\n")
     );
     // Nothing went into either working tree.
     assert_eq!(git_in(&repo, &["status", "--porcelain"]), "");
@@ -131,7 +134,7 @@ fn a_comment_whose_lines_are_gone_is_listed_as_outdated() {
     std::fs::write(repo.join("src/ledger.rs"), "fn total() {\n    0\n}\n").unwrap();
     assert_eq!(
         ok(&repo, &["list"]),
-        "1\topen\tsrc/ledger.rs:outdated\thuman\t0\tUnwrap panics.\n"
+        format!("{HEAD}1,open,src/ledger.rs,,,true,human,0,Unwrap panics.\n")
     );
     let json: serde_json::Value =
         serde_json::from_str(&ok(&repo, &["show", "1", "--format", "json"])).unwrap();
@@ -162,17 +165,17 @@ fn an_agent_handles_and_the_person_resolves() {
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        "1\thandled\tsrc/ledger.rs:2\thuman\t1\tReturn an error here.\n"
+        format!("{HEAD}1,handled,src/ledger.rs,2,2,false,human,1,Return an error here.\n")
     );
     let (code, _, err) = review(&repo, Some("claude"), &["resolve", "1"], "");
     assert_eq!(code, 1);
     assert!(err.contains("only the person resolves"), "{err}");
     // The person's reply sends it back to the agent.
     ok(&repo, &["reply", "1", "Also the caller."]);
-    assert_eq!(ok(&repo, &["list", "--status", "open"]).lines().count(), 1);
+    assert_eq!(ok(&repo, &["list", "--status", "open"]).lines().count(), 2);
     ok(&repo, &["resolve", "1"]);
-    assert_eq!(ok(&repo, &["list"]), "");
-    assert_eq!(ok(&repo, &["list", "--status", "all"]).lines().count(), 1);
+    assert_eq!(ok(&repo, &["list"]), HEAD);
+    assert_eq!(ok(&repo, &["list", "--status", "all"]).lines().count(), 2);
     let (code, _, err) = review(&repo, Some("claude"), &["reply", "1", "?"], "");
     assert_eq!(code, 1);
     assert!(err.contains("resolved"), "{err}");
@@ -182,6 +185,25 @@ fn an_agent_handles_and_the_person_resolves() {
     assert_eq!(replies[0]["author"], "agent:claude");
     assert_eq!(replies[0]["body"], "Returned LedgerError::Empty.");
     assert_eq!(replies[1]["author"], "human");
+}
+
+#[test]
+fn csv_quotes_a_text_with_commas_quotes_or_line_breaks() {
+    let s = Scratch::new();
+    let repo = s.repo("app");
+    let (code, _, err) = review(
+        &repo,
+        None,
+        &["add", "src/ledger.rs", "2", "-"],
+        "Use \"?\", not unwrap,\nhere.\n",
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        ok(&repo, &["list"]),
+        format!(
+            "{HEAD}1,open,src/ledger.rs,2,2,false,human,0,\"Use \"\"?\"\", not unwrap,\nhere.\"\n"
+        )
+    );
 }
 
 #[test]
@@ -256,15 +278,15 @@ fn from_a_workspace_root_members_comments_are_named_by_member() {
     );
     assert_eq!(
         ok(&ws, &["list"]),
-        "billing/1\topen\tbilling/src/ledger.rs:2\thuman\t0\tCheck this.\n"
+        format!("{HEAD}billing/1,open,billing/src/ledger.rs,2,2,false,human,0,Check this.\n")
     );
     // The member is a worktree of the clone: the clone's own checkout sees the comment too.
     assert_eq!(
         ok(&billing, &["list"]),
-        "1\topen\tsrc/ledger.rs:2\thuman\t0\tCheck this.\n"
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Check this.\n")
     );
     ok(&ws, &["resolve", "billing/1"]);
-    assert_eq!(ok(&ws, &["list", "--path", "billing/src"]), "");
+    assert_eq!(ok(&ws, &["list", "--path", "billing/src"]), HEAD);
     let (code, _, err) = review(&ws, None, &["show", "nobody/1"], "");
     assert_eq!(code, 1);
     assert!(err.contains("no workspace member 'nobody'"), "{err}");

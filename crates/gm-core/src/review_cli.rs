@@ -6,7 +6,7 @@
 //! worktree of it sees the same ones, each placed in that checkout's copy of the file. From a
 //! workspace's root, `list` also reads the members, and their comments are named `<member>/<id>`.
 //!
-//! Output for programs: one line per comment, or JSON, on standard output; messages on standard
+//! Output for programs: CSV with a header line, or JSON, on standard output; messages on standard
 //! error. Exit status `0` on success, `1` when the work fails, `2` for a wrong command line.
 
 use std::io::{Read, Write};
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::review::{self, Author, Placement, Store};
 use crate::worktree_cli::{Args, Failure};
 
-const USAGE: &str = "usage: gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format tsv|json]
+const USAGE: &str = "usage: gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format csv|json]
        gitmaster review show <id> [--format text|json]
        gitmaster review add <path> <line>[-<line>] <text|->
        gitmaster review reply <id> <text|->
@@ -299,18 +299,28 @@ impl Shown<'_> {
         }
     }
 
-    /// id, status, place, author, replies, and the comment's first line, separated by tabs.
-    fn tsv(&self) -> String {
-        let first = self.thread.body.lines().next().unwrap_or_default();
-        format!(
-            "{}\t{}\t{}\t{}\t{}\t{}",
+    /// The comment's row under `CSV_HEADER`.
+    fn csv(&self) -> String {
+        let (start, end) = match self.placement {
+            Placement::At { start, end } => (start.to_string(), end.to_string()),
+            Placement::Outdated => (String::new(), String::new()),
+        };
+        let fields = [
             self.id(),
-            self.thread.status.as_str(),
-            self.place(),
-            self.thread.author,
-            self.thread.replies.len(),
-            first.replace('\t', " ")
-        )
+            self.thread.status.as_str().to_owned(),
+            self.path(),
+            start,
+            end,
+            (self.placement == Placement::Outdated).to_string(),
+            self.thread.author.clone(),
+            self.thread.replies.len().to_string(),
+            self.thread.body.clone(),
+        ];
+        fields
+            .iter()
+            .map(|f| csv_field(f))
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     fn json(&self) -> Value {
@@ -345,6 +355,19 @@ impl Shown<'_> {
     }
 }
 
+/// The columns of the CSV output, its first line.
+const CSV_HEADER: &str = "id,status,path,start_line,end_line,outdated,author,replies,body";
+
+/// A CSV field (RFC 4180): quoted, with its quotes doubled, when it holds a comma, a quote or a
+/// line break.
+fn csv_field(text: &str) -> String {
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_owned()
+    }
+}
+
 fn wants(status: ReviewStatus, filter: &str) -> bool {
     match filter {
         "all" => true,
@@ -363,8 +386,8 @@ fn list(words: &[String], env: &Env, out: &mut dyn Write) -> Result<(), Failure>
     ) {
         return Err(Failure::Usage(format!("unknown status '{status}'")));
     }
-    let format = args.option("format").unwrap_or("tsv");
-    if !matches!(format, "tsv" | "json") {
+    let format = args.option("format").unwrap_or("csv");
+    if !matches!(format, "csv" | "json") {
         return Err(Failure::Usage(format!("unknown format '{format}'")));
     }
     let path = args.option("path").map(|p| p.trim_end_matches('/'));
@@ -405,8 +428,9 @@ fn list(words: &[String], env: &Env, out: &mut dyn Write) -> Result<(), Failure>
         let all: Vec<Value> = shown.iter().map(Shown::json).collect();
         writeln!(out, "{}", Value::Array(all))?;
     } else {
+        writeln!(out, "{CSV_HEADER}")?;
         for item in &shown {
-            writeln!(out, "{}", item.tsv())?;
+            writeln!(out, "{}", item.csv())?;
         }
     }
     Ok(())
@@ -582,7 +606,7 @@ fn decide(name: &str, words: &[String], env: &Env, out: &mut dyn Write) -> Resul
     })
 }
 
-/// Changes thread `id` under the store's lock and prints its line.
+/// Changes thread `id` under the store's lock and prints it as CSV, as `list` does.
 fn change(
     checkout: &Checkout,
     id: u64,
@@ -607,6 +631,7 @@ fn change(
         thread: &thread,
         placement: checkout.place(&thread),
     };
-    writeln!(out, "{}", item.tsv())?;
+    writeln!(out, "{CSV_HEADER}")?;
+    writeln!(out, "{}", item.csv())?;
     Ok(())
 }
