@@ -10,6 +10,7 @@ mod history;
 mod move_changes;
 mod operation;
 mod reflog;
+mod review;
 mod stash;
 mod status;
 mod submodule;
@@ -39,6 +40,7 @@ pub use operation::{
     OperationState, STASH_LIST_CHANGED, WorktreeMode,
 };
 pub use reflog::{REFLOG_PAGE, ReflogEntry};
+pub use review::{ReviewAnchor, ReviewReply, ReviewStatus, ReviewStore, ReviewThread};
 pub use stash::StashEntry;
 pub use status::{
     Blocker, BranchEntry, BranchFailure, BranchInfo, Change, ChangeStats, LineCounts, MergedBranch,

@@ -28,6 +28,8 @@ pub mod paths;
 mod port;
 mod reflog;
 pub mod remote;
+pub mod review;
+pub mod review_cli;
 mod revision_range;
 mod runner;
 pub mod settings;

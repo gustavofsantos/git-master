@@ -2,7 +2,7 @@
 //! config directory is `$XDG_CONFIG_HOME/gitmaster`, or `~/.config/gitmaster` when that is unset;
 //! the data directory is `$XDG_DATA_HOME/gitmaster`, or `~/.local/share/gitmaster`. A relative or
 //! empty XDG value is ignored, and without a home directory there is no directory. Nothing is
-//! written into a repository.
+//! written into a repository's working tree; repository-scoped state lives in its `.git`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -49,6 +49,14 @@ pub fn config_dir() -> Option<PathBuf> {
 #[must_use]
 pub fn data_dir() -> Option<PathBuf> {
     data_dir_under(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))
+}
+
+/// The folder of a repository's review comments, inside its common Git directory (the `.git` of
+/// the main checkout, which every linked worktree and every workspace member of the clone shares),
+/// so each checkout of the code sees the same comments.
+#[must_use]
+pub fn review_dir(common_dir: &std::path::Path) -> PathBuf {
+    common_dir.join("gitmaster").join("review")
 }
 
 #[cfg(test)]
