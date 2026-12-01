@@ -23,7 +23,7 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
    gitmaster review list --status open --format json
    ```
 
-   Each object has `id`, `path`, `start_line`, `end_line` (where the comment is in this checkout, `null` when `outdated` is true), `anchor_text` (the lines the user commented on), `body` (the comment) and `replies` (oldest first). A comment the user replied to after you handled it is `open` again; read its last reply.
+   Each object has `id`, `path`, `start_line`, `end_line` (where the comment is in this checkout, `null` when `outdated` is true), `changed` (`true` when the commented lines were edited since: the comment then sits on what replaced them), `anchor_text` (the lines the user commented on), `body` (the comment) and `replies` (oldest first). A comment the user replied to after you handled it is `open` again; read its last reply.
 
 2. For one comment, read it whole with the code around it:
 

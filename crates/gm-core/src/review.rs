@@ -16,10 +16,13 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use gm_schema::{ReviewAnchor, ReviewReply, ReviewStatus, ReviewStore, ReviewThread};
+use gm_schema::{PlacedThread, ReviewAnchor, ReviewReply, ReviewStatus, ReviewStore, ReviewThread};
 
 /// Lines kept before and after a comment's own lines, to tell copies of its text apart.
 pub const CONTEXT_LINES: usize = 3;
+/// How many lines more than its own a changed comment's place may hold: room for the code that
+/// replaced it to grow, not so much that lines far apart are taken for its surroundings.
+pub const CHANGED_SPAN: usize = 40;
 /// The most lines one comment covers.
 pub const LINE_LIMIT: u32 = 500;
 /// The longest comment or reply, in characters.
@@ -69,14 +72,7 @@ impl Author {
 }
 
 /// Where a comment is in a checkout's copy of its file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Placement {
-    /// Its lines, 1-based and inclusive.
-    At { start: u32, end: u32 },
-    /// Its text is not in the file, or is there more than once with nothing to tell the copies
-    /// apart: it is not placed, rather than placed on a guess.
-    Outdated,
-}
+pub use gm_schema::ReviewPlacement as Placement;
 
 /// Two lines are the same when they differ only in trailing whitespace (and so in line endings).
 fn same(a: &str, b: &str) -> bool {
@@ -85,13 +81,79 @@ fn same(a: &str, b: &str) -> bool {
 
 /// Where `anchor` is in `text`, the file as a checkout has it now. The comment's lines must appear
 /// whole; when they appear more than once, the copy whose surrounding lines match the most of the
-/// anchor's wins, and a tie leaves the comment outdated.
+/// anchor's wins, and a tie leaves the comment outdated. When its lines are gone but the lines
+/// around them are still there, once and close together, it is `Changed` and sits on what is
+/// between them: the usual case once someone has done what the comment asked.
 #[must_use]
 pub fn locate(anchor: &ReviewAnchor, text: &str) -> Placement {
     let file: Vec<&str> = text.lines().collect();
+    position(anchor, &file).0
+}
+
+/// Places `thread` in `text`, its file as a checkout has it now, with the text of the lines it
+/// sits on there.
+#[must_use]
+pub fn place(thread: &ReviewThread, text: &str) -> PlacedThread {
+    let file: Vec<&str> = text.lines().collect();
+    let (placement, now) = position(&thread.anchor, &file);
+    PlacedThread {
+        thread: thread.clone(),
+        placement,
+        now,
+    }
+}
+
+/// `locate` on a file cut into lines, with the lines the comment sits on.
+fn position(anchor: &ReviewAnchor, file: &[&str]) -> (Placement, Vec<String>) {
+    let own = |from: usize, to: usize| file[from..to].iter().map(|l| (*l).to_owned()).collect();
+    let line = |index: usize| u32::try_from(index + 1).ok();
+    let at = |at: usize| {
+        let to = at + anchor.lines.len();
+        match (line(at), line(to - 1)) {
+            (Some(start), Some(end)) => (Placement::At { start, end }, own(at, to)),
+            _ => (Placement::Outdated, Vec::new()),
+        }
+    };
+    let found = exact(anchor, file);
+    // A copy of its lines with every line around it in place is its place. A copy without them
+    // may be another one, such as the same call in another function, while its own lines
+    // changed: the lines around it, found whole, come first then.
+    let whole = anchor.before.len() + anchor.after.len();
+    if let Some((index, score)) = found
+        && score == whole
+    {
+        return at(index);
+    }
+    if let Some((from, to)) = between(anchor, file) {
+        // Nothing left between the lines around it: it sits on the line above, or the first.
+        let (first, last) = if to > from {
+            (from, to - 1)
+        } else {
+            let above = from.saturating_sub(1);
+            (above, above)
+        };
+        let now: Vec<String> = own(from, to);
+        // Its own lines, unchanged, where copies elsewhere kept them from being told apart.
+        let unchanged = now.len() == anchor.lines.len()
+            && now.iter().zip(&anchor.lines).all(|(a, b)| same(a, b));
+        if let (Some(start), Some(end)) = (line(first), line(last)) {
+            let placement = if unchanged {
+                Placement::At { start, end }
+            } else {
+                Placement::Changed { start, end }
+            };
+            return (placement, now);
+        }
+    }
+    found.map_or((Placement::Outdated, Vec::new()), |(index, _)| at(index))
+}
+
+/// The index of the first line of the anchor's own lines in `file`, when they are there whole and
+/// the lines around them tell one copy apart, with how many of those lines match.
+fn exact(anchor: &ReviewAnchor, file: &[&str]) -> Option<(usize, usize)> {
     let size = anchor.lines.len();
     if size == 0 || size > file.len() {
-        return Placement::Outdated;
+        return None;
     }
     let candidates: Vec<usize> = (0..=file.len() - size)
         .filter(|&at| {
@@ -118,22 +180,54 @@ pub fn locate(anchor: &ReviewAnchor, text: &str) -> Placement {
             .count();
         above + below
     };
-    let at = match candidates.as_slice() {
-        [] => return Placement::Outdated,
-        [one] => *one,
-        many => {
-            let scores: Vec<usize> = many.iter().map(|&at| score(at)).collect();
-            let best = scores.iter().copied().max().unwrap_or(0);
-            let mut winners = many.iter().zip(&scores).filter(|(_, s)| **s == best);
-            match (winners.next(), winners.next()) {
-                (Some((at, _)), None) => *at,
-                _ => return Placement::Outdated,
-            }
+    let scores: Vec<usize> = candidates.iter().map(|&at| score(at)).collect();
+    let best = scores.iter().copied().max()?;
+    let mut winners = candidates.iter().zip(&scores).filter(|(_, s)| **s == best);
+    match (winners.next(), winners.next()) {
+        (Some((at, score)), None) => Some((*at, *score)),
+        _ => None,
+    }
+}
+
+/// The lines between the anchor's surrounding lines, `from..to`, when those lines are in `file`
+/// whole, at most `CHANGED_SPAN` lines more than the comment's own apart, and in one place only.
+/// An edge of the file stands in for the lines that a comment at that edge has none of. Lines
+/// around it that are all blank tell nothing, and place nothing.
+fn between(anchor: &ReviewAnchor, file: &[&str]) -> Option<(usize, usize)> {
+    let telling = |lines: &[String]| lines.iter().any(|line| !line.trim().is_empty());
+    if !telling(&anchor.before) && !telling(&anchor.after) {
+        return None;
+    }
+    let found = |block: &[String]| -> Vec<usize> {
+        if block.len() > file.len() {
+            return Vec::new();
         }
+        (0..=file.len() - block.len())
+            .filter(|&at| block.iter().zip(&file[at..]).all(|(a, b)| same(a, b)))
+            .collect()
     };
-    match (u32::try_from(at + 1), u32::try_from(at + size)) {
-        (Ok(start), Ok(end)) => Placement::At { start, end },
-        _ => Placement::Outdated,
+    let starts: Vec<usize> = if anchor.before.is_empty() {
+        vec![0]
+    } else {
+        found(&anchor.before)
+            .into_iter()
+            .map(|at| at + anchor.before.len())
+            .collect()
+    };
+    let ends: Vec<usize> = if anchor.after.is_empty() {
+        vec![file.len()]
+    } else {
+        found(&anchor.after)
+    };
+    let span = anchor.lines.len() + CHANGED_SPAN;
+    let mut pairs = starts.iter().flat_map(|&from| {
+        ends.iter()
+            .filter(move |&&to| to >= from && to - from <= span)
+            .map(move |&to| (from, to))
+    });
+    match (pairs.next(), pairs.next()) {
+        (Some(one), None) => Some(one),
+        _ => None,
     }
 }
 
@@ -442,6 +536,46 @@ mod tests {
             ..a
         };
         assert_eq!(locate(&bare, twins), Placement::Outdated);
+    }
+
+    #[test]
+    fn a_comment_whose_lines_changed_sits_between_the_lines_around_them() {
+        let thread = ReviewThread {
+            id: 1,
+            anchor: anchor(6, 6),
+            status: ReviewStatus::Handled,
+            author: "human".into(),
+            body: "Call two here.".into(),
+            created_at: 0,
+            replies: Vec::new(),
+        };
+        // `one();` in b became two lines, and the file grew above it.
+        let fixed = "// top\nfn a() {\n    one();\n}\n\nfn b() {\n    two();\n    three();\n}\n";
+        let placed = place(&thread, fixed);
+        assert_eq!(placed.placement, Placement::Changed { start: 7, end: 8 });
+        assert_eq!(placed.now, ["    two();", "    three();"]);
+        // Its lines removed outright: it sits on the line above.
+        let gone = "fn a() {\n    one();\n}\n\nfn b() {\n}\n";
+        let placed = place(&thread, gone);
+        assert_eq!(placed.placement, Placement::Changed { start: 5, end: 5 });
+        assert!(placed.now.is_empty());
+        // The lines around it twice: nothing tells which, so it is outdated.
+        let twice = format!("{gone}{gone}");
+        assert_eq!(locate(&thread.anchor, &twice), Placement::Outdated);
+        // Too far apart: what is between is not its place.
+        let far = format!(
+            "fn a() {{\n    zero();\n}}\n\nfn b() {{\n{}}}\n",
+            "    x();\n".repeat(CHANGED_SPAN + 2)
+        );
+        assert_eq!(locate(&thread.anchor, &far), Placement::Outdated);
+    }
+
+    #[test]
+    fn a_comment_at_the_top_of_a_file_takes_the_top_for_the_lines_above_it() {
+        let a = anchor(1, 1);
+        assert!(a.before.is_empty());
+        let changed = "fn a(x: u8) {\n    one();\n}\n\nfn b() {\n    one();\n}\n";
+        assert_eq!(locate(&a, changed), Placement::Changed { start: 1, end: 1 });
     }
 
     #[test]

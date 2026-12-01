@@ -181,6 +181,29 @@ fn worktrees_until(
 }
 
 #[test]
+fn a_review_comment_written_from_a_shell_refreshes_once() {
+    // An agent writes from its own shell: the companion must see it without a key.
+    let dir = repo();
+    let s = session(CONFIG);
+    open(&s, dir.path());
+    watching(&s.notices);
+    let words: Vec<String> = ["add", "a.txt", "1", "Why one?"]
+        .iter()
+        .map(|w| (*w).to_owned())
+        .collect();
+    let env = gm_core::review_cli::Env {
+        cwd: dir.path().to_path_buf(),
+        agent: Some("claude-code".into()),
+        now: 0,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = gm_core::review_cli::run(&words, &env, &mut std::io::empty(), &mut out, &mut err);
+    assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+    let seen = settle(&s.notices, QUIET);
+    assert_eq!(refreshes(&seen), 1, "notices: {seen:?}");
+}
+
+#[test]
 fn a_stash_dropped_from_the_cli_refreshes_the_status() {
     // The drop changes only `refs/stash` (its reflog is not a status input): the
     // worktree is already clean, so the ref alone must bring the refresh.

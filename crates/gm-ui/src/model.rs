@@ -1089,7 +1089,10 @@ impl Model {
         // Line counts and whole-file blame are read by the terminal companion; the window does
         // not ask.
         | Event::ChangeStatsLoaded { .. }
-        | Event::BlameLoaded { .. } => None,
+        | Event::BlameLoaded { .. }
+        // Review comments are shown by the terminal companion; the window does not ask yet.
+        | Event::ReviewCommentsListed { .. }
+        | Event::ReviewCommentAdded { .. } => None,
             // The read opens the resolver; the staged note is the resolver's own.
             Event::ConflictRead { id, read } => {
                 // A read after a forget keeps the note that says so.
@@ -1500,6 +1503,8 @@ fn event_id(event: &Event) -> OperationId {
         | Event::ConflictResolved { id, .. }
         | Event::RecordedResolutionForgotten { id, .. }
         | Event::BranchDescriptionRead { id, .. }
+        | Event::ReviewCommentsListed { id, .. }
+        | Event::ReviewCommentAdded { id, .. }
         | Event::ImageRead { id, .. } => *id,
     }
 }

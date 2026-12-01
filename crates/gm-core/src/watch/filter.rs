@@ -9,6 +9,9 @@ pub fn is_inside_dot_git(path: &Path) -> bool {
     path.components().any(|part| part.as_os_str() == ".git")
 }
 
+/// The review comments' file, relative to the common Git directory (`paths::review_dir`).
+pub const REVIEW_STORE: &str = "gitmaster/review/comments.json";
+
 fn is_lock(name: &str) -> bool {
     Path::new(name).extension().is_some_and(|ext| ext == "lock")
 }
@@ -16,8 +19,13 @@ fn is_lock(name: &str) -> bool {
 /// Whether a change under the git dir (or the common dir of a linked
 /// worktree, which holds `packed-refs`, `refs/` and `worktrees/`) can change
 /// the status or the worktree list. `rel` is relative to either directory.
-/// Lock files, objects, logs and messages are not status inputs.
+/// Lock files, objects, logs and messages are not status inputs. The review comments
+/// (`gitmaster/review/comments.json`) are not either, but a front end shows them: a change to them
+/// matters too, while their lock and the file being written do not.
 pub fn git_metadata_matters(rel: &Path) -> bool {
+    if rel == Path::new(REVIEW_STORE) {
+        return true;
+    }
     let mut parts = rel.components();
     let Some(Component::Normal(first)) = parts.next() else {
         return false;
@@ -95,6 +103,14 @@ mod tests {
         ] {
             assert!(!matters(path), "{path} should not matter");
         }
+    }
+
+    #[test]
+    fn the_review_comments_matter_but_not_their_lock_or_a_file_being_written() {
+        assert!(matters("gitmaster/review/comments.json"));
+        assert!(!matters("gitmaster/review/comments.json.tmp"));
+        assert!(!matters("gitmaster/review/lock"));
+        assert!(!matters("gitmaster/tmp/x"));
     }
 
     #[test]

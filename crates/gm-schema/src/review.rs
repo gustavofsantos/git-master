@@ -84,3 +84,41 @@ pub struct ReviewStore {
     pub next_id: u64,
     pub threads: Vec<ReviewThread>,
 }
+
+/// Where a comment is in a checkout's copy of its file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum ReviewPlacement {
+    /// Its lines are there, unchanged: 1-based and inclusive.
+    At { start: u32, end: u32 },
+    /// Its lines changed, but the lines around them are still there, once: the comment sits on
+    /// what is between them now. When nothing is left between them, `start` and `end` are the
+    /// line above (the first line at the top of a file).
+    Changed { start: u32, end: u32 },
+    /// Its text is not in the file and neither are the lines around it, or it is there more
+    /// than once with nothing to tell the copies apart: it is not placed, rather than placed on
+    /// a guess.
+    Outdated,
+}
+
+impl ReviewPlacement {
+    /// The lines it sits on, `None` when outdated.
+    #[must_use]
+    pub fn lines(self) -> Option<(u32, u32)> {
+        match self {
+            Self::At { start, end } | Self::Changed { start, end } => Some((start, end)),
+            Self::Outdated => None,
+        }
+    }
+}
+
+/// A thread as one checkout reads it: where it is placed in that checkout's copy of its file,
+/// and the text of the lines it sits on there now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlacedThread {
+    pub thread: ReviewThread,
+    pub placement: ReviewPlacement,
+    /// The lines between the comment's surrounding lines now: the same as the anchor's lines
+    /// when placed `At`, what replaced them when `Changed`, empty when outdated.
+    pub now: Vec<String>,
+}

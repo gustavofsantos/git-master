@@ -290,21 +290,26 @@ impl Shown<'_> {
         format!("{}{}", self.checkout.prefix, self.thread.anchor.path)
     }
 
-    /// `path:12`, `path:12-15`, or `path:outdated`.
+    /// `path:12`, `path:12-15`, `path:12-15 (changed)` or `path:outdated`.
     fn place(&self) -> String {
-        match self.placement {
-            Placement::At { start, end } if start == end => format!("{}:{start}", self.path()),
-            Placement::At { start, end } => format!("{}:{start}-{end}", self.path()),
-            Placement::Outdated => format!("{}:outdated", self.path()),
+        let changed = if matches!(self.placement, Placement::Changed { .. }) {
+            " (changed)"
+        } else {
+            ""
+        };
+        match self.placement.lines() {
+            Some((start, end)) if start == end => format!("{}:{start}{changed}", self.path()),
+            Some((start, end)) => format!("{}:{start}-{end}{changed}", self.path()),
+            None => format!("{}:outdated", self.path()),
         }
     }
 
     /// The comment's row under `CSV_HEADER`.
     fn csv(&self) -> String {
-        let (start, end) = match self.placement {
-            Placement::At { start, end } => (start.to_string(), end.to_string()),
-            Placement::Outdated => (String::new(), String::new()),
-        };
+        let (start, end) = self
+            .placement
+            .lines()
+            .map_or_default(|(start, end)| (start.to_string(), end.to_string()));
         let fields = [
             self.id(),
             self.thread.status.as_str().to_owned(),
@@ -324,16 +329,14 @@ impl Shown<'_> {
     }
 
     fn json(&self) -> Value {
-        let (start, end) = match self.placement {
-            Placement::At { start, end } => (Some(start), Some(end)),
-            Placement::Outdated => (None, None),
-        };
+        let (start, end) = self.placement.lines().unzip();
         let anchor = &self.thread.anchor;
         json!({
             "id": self.id(),
             "path": self.path(),
             "status": self.thread.status.as_str(),
             "outdated": self.placement == Placement::Outdated,
+            "changed": matches!(self.placement, Placement::Changed { .. }),
             "start_line": start,
             "end_line": end,
             "anchor_text": anchor.lines.join("\n"),
@@ -418,10 +421,7 @@ fn list(words: &[String], env: &Env, out: &mut dyn Write) -> Result<(), Failure>
     }
     // By file, then by place in it, outdated last; the id breaks ties so the order is stable.
     shown.sort_by_key(|s| {
-        let line = match s.placement {
-            Placement::At { start, .. } => start,
-            Placement::Outdated => u32::MAX,
-        };
+        let line = s.placement.lines().map_or(u32::MAX, |(start, _)| start);
         (s.path(), line, s.checkout.prefix.clone(), s.thread.id)
     });
     if format == "json" {
@@ -465,9 +465,15 @@ fn show(words: &[String], env: &Env, out: &mut dyn Write) -> Result<(), Failure>
     )?;
     let first = match item.placement {
         Placement::At { start, .. } => Some(start),
-        Placement::Outdated => None,
+        Placement::Changed { .. } | Placement::Outdated => None,
     };
-    if first.is_none() {
+    if let Placement::Changed { .. } = item.placement {
+        writeln!(
+            out,
+            "  (its lines changed since the comment; they read, as written:)"
+        )?;
+    }
+    if item.placement == Placement::Outdated {
         writeln!(
             out,
             "  (not in this checkout; written on lines {}-{} of {})",
