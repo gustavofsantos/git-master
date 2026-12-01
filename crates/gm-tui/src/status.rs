@@ -120,6 +120,29 @@ pub enum Item {
     HistoryCommit {
         index: usize,
     },
+    /// On Status, how many review comments wait for the person, are open and are resolved;
+    /// `Enter` opens the Review screen.
+    ReviewSummary,
+    /// A group of the Review screen: the threads that wait for the person, the open ones, the
+    /// resolved ones.
+    ReviewGroup {
+        title: &'static str,
+        count: usize,
+    },
+    /// A review thread's header: under the line it ends on, or `listed` on the Review screen.
+    Thread {
+        thread: u64,
+        listed: bool,
+    },
+    /// The code a thread is on: as it is, or as it was written and what replaced it.
+    Quote {
+        thread: u64,
+    },
+    /// A thread's comment (`index` 0) or one of its replies (`index` 1 on).
+    Message {
+        thread: u64,
+        index: usize,
+    },
     /// A group of the Keys screen.
     KeyGroup {
         title: &'static str,
@@ -173,7 +196,7 @@ impl Item {
                     let refs: Vec<&str> = commit.refs.iter().map(|r| r.name.as_str()).collect();
                     format!("{} {} {}", commit.short, refs.join(" "), commit.subject)
                 }),
-            Item::KeyGroup { title, .. } => (*title).to_owned(),
+            Item::KeyGroup { title, .. } | Item::ReviewGroup { title, .. } => (*title).to_owned(),
             Item::BlameRun { first, .. } => repo
                 .blame
                 .as_ref()
@@ -191,6 +214,21 @@ impl Item {
                 .cloned()
                 .unwrap_or_default(),
             Item::Binding { keys, description } => format!("{keys} {description}"),
+            Item::Thread { thread, .. } => {
+                crate::review::find(repo, *thread).map_or_default(|placed| {
+                    format!(
+                        "#{thread} {} {}",
+                        crate::review::place(placed),
+                        placed.thread.body
+                    )
+                })
+            }
+            Item::Message { thread, index } => crate::review::find(repo, *thread)
+                .and_then(|placed| match index {
+                    0 => Some(placed.thread.body.clone()),
+                    n => placed.thread.replies.get(n - 1).map(|r| r.body.clone()),
+                })
+                .unwrap_or_default(),
             Item::Stash { index } => repo
                 .stashes
                 .get(*index)
@@ -564,6 +602,12 @@ fn headers(repo: &Repo) -> Vec<Section<Item>> {
 /// `split` lays the diffs out in Split.
 pub fn sections(repo: &Repo, split: bool) -> Vec<Section<Item>> {
     let mut out = headers(repo);
+    // The review comments, when one is not resolved: a row that opens the Review screen.
+    let (waiting, open, _) = crate::review::counts(repo);
+    if waiting + open > 0 {
+        let at = out.len() - 1;
+        out.insert(at, Section::leaf("review", Item::ReviewSummary));
+    }
     let mut any = false;
     for group in [Group::Untracked, Group::Unstaged, Group::Staged] {
         if let Some(section) = group_section(repo, group, split) {

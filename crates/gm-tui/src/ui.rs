@@ -36,6 +36,7 @@ use crate::status::{self, Item, line_of};
 
 pub(crate) mod merge;
 pub(crate) use merge::{Columns, Merge, MergeRead};
+mod review;
 
 /// Smaller than this, only a message shows.
 pub const MIN_WIDTH: u16 = 80;
@@ -84,6 +85,13 @@ pub enum Screen {
     },
     /// The commits of every ref, with the graph of how they connect.
     History(View),
+    /// The review comments: those that wait for the person, the open ones, the resolved ones.
+    Review(View),
+    /// One review comment, whole, with the code it is on: the next that waits comes after it.
+    Comment {
+        view: View,
+        thread: u64,
+    },
 }
 
 impl Screen {
@@ -95,7 +103,9 @@ impl Screen {
             | Screen::File { view, .. }
             | Screen::Blame { view, .. }
             | Screen::Merge { view, .. }
-            | Screen::History(view) => view,
+            | Screen::History(view)
+            | Screen::Review(view)
+            | Screen::Comment { view, .. } => view,
         }
     }
 
@@ -107,7 +117,9 @@ impl Screen {
             | Screen::File { view, .. }
             | Screen::Blame { view, .. }
             | Screen::Merge { view, .. }
-            | Screen::History(view) => view,
+            | Screen::History(view)
+            | Screen::Review(view)
+            | Screen::Comment { view, .. } => view,
         }
     }
 }
@@ -122,6 +134,8 @@ impl Addressed for Screen {
             Screen::Blame { path, .. } => format!("blame/{path}"),
             Screen::Merge { merge, .. } => format!("merge/{}", merge.state.path()),
             Screen::History(_) => "history".to_owned(),
+            Screen::Review(_) => "review".to_owned(),
+            Screen::Comment { thread, .. } => format!("comment/{thread}"),
         }
     }
 }
@@ -267,6 +281,11 @@ enum Pending {
     Resolve(Vec<String>),
     /// A recorded resolution being forgotten.
     Forget,
+    /// A review write, and the thread it is on.
+    Review {
+        write: review::Write,
+        thread: Option<u64>,
+    },
 }
 
 /// An operation with a remote, as the hint line names it.
@@ -401,6 +420,17 @@ pub struct App {
     /// Status's Commits section has to be read again once History lets go of the engine's
     /// walk.
     commits_stale: bool,
+    /// How review comments show.
+    pub review_view: ReviewView,
+}
+
+/// How review comments show.
+#[derive(Clone, Copy, Debug)]
+pub struct ReviewView {
+    /// Resolved comments show, folded, under their lines (`Space r h`).
+    pub resolved: bool,
+    /// The comments were read once: what changes after is news for the hint line.
+    pub read: bool,
 }
 
 /// How long after a first `Ctrl+C` a second one quits.
@@ -460,6 +490,10 @@ impl App {
             merge_reading: None,
             merge_applying: None,
             commits_stale: false,
+            review_view: ReviewView {
+                resolved: true,
+                read: false,
+            },
         };
         app.rebuild();
         app.ask_for_reads();
@@ -656,6 +690,10 @@ impl App {
             CommandKind::Stage { .. } => Pending::Write("Staging"),
             CommandKind::Unstage { .. } => Pending::Write("Unstaging"),
             CommandKind::Commit { .. } => Pending::Commit,
+            CommandKind::AddReviewComment { .. }
+            | CommandKind::ReplyReviewComment { .. }
+            | CommandKind::ResolveReviewComment { .. }
+            | CommandKind::ReopenReviewComment { .. } => review::pending(kind),
             CommandKind::Fetch
             | CommandKind::Pull
             | CommandKind::PushWithLease
@@ -673,7 +711,7 @@ impl App {
             _ => return,
         };
         // The box sends once: a second `Ctrl+S` waits for the answer to the first.
-        if matches!(pending, Pending::Commit)
+        if matches!(pending, Pending::Commit | Pending::Review { .. })
             && let Some(Overlay::Text { composer, .. }) = self.overlays.last_mut()
         {
             composer.pending = Some(id);
@@ -799,6 +837,7 @@ impl App {
                 }
             }
             Event::StashesListed { stashes, .. } => self.repo.stashes.clone_from(stashes),
+            Event::ReviewCommentsListed { threads, .. } => self.review_listed(threads),
             Event::BranchDescriptionRead { branch, text, .. } => {
                 self.repo.description = description(branch, text.as_deref());
             }
@@ -1061,6 +1100,9 @@ impl App {
                 self.notice = Some(format!("{what} failed: {reason}"));
             }
             Some(Pending::Remote(remote)) => self.remote_ended(remote, failed, &reason),
+            Some(Pending::Review { write, thread }) => {
+                self.review_written(write, thread, failed.then_some(reason));
+            }
             Some(Pending::Commit) => {
                 if let Some(Overlay::Text { composer, .. }) = self.overlays.last_mut() {
                     if failed {
@@ -1080,6 +1122,8 @@ impl App {
         self.commands.push(CommandKind::LoadChangeStats);
         // A stash changes the working tree, so its list moves with the status.
         self.commands.push(CommandKind::ListStashes);
+        // The review comments are placed in the working tree, and an agent writes them.
+        self.commands.push(CommandKind::ListReviewComments);
         // A description is edited outside the companion, in Git's config: read it each time.
         match self.repo.status.branch.head.clone() {
             Some(branch) => self.commands.push(CommandKind::ReadBranchDescription {
@@ -1148,7 +1192,8 @@ impl App {
     /// Lays Status out again from what the repository holds, and reads the diffs of files just
     /// unfolded.
     fn rebuild(&mut self) {
-        let sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
+        let mut sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
+        crate::review::attach(&self.repo, &mut sections, self.review_view.resolved);
         self.status_tree_mut().set(sections);
         let missing: Vec<(Group, String)> = status::unfolded_files(self.status_tree().toggled())
             .into_iter()
@@ -1161,16 +1206,20 @@ impl App {
         }
         if asked {
             // The files just asked for show that their diff is being read.
-            let sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
+            let mut sections = status::sections(&self.repo, self.shown_layout == Layout::Split);
+            crate::review::attach(&self.repo, &mut sections, self.review_view.resolved);
             self.status_tree_mut().set(sections);
         }
         let repo = &self.repo;
         let split = self.shown_layout == Layout::Split;
+        let resolved = self.review_view.resolved;
         let mut wanted: Vec<(Group, String)> = Vec::new();
         for screen in self.stack.iter_mut() {
             match screen {
                 Screen::Diff { view, kind } => {
-                    view.tree.set(diff_screen::diff(repo, kind, split));
+                    let mut sections = diff_screen::diff(repo, kind, split);
+                    crate::review::attach(repo, &mut sections, resolved);
+                    view.tree.set(sections);
                     let group = kind.group();
                     wanted.extend(
                         status::files_of(repo, group)
@@ -1180,7 +1229,9 @@ impl App {
                     );
                 }
                 Screen::File { view, path, keep } => {
-                    view.tree.set(diff_screen::file(repo, path));
+                    let mut sections = diff_screen::file(repo, path);
+                    crate::review::attach(repo, &mut sections, resolved);
+                    view.tree.set(sections);
                     if let Some(line) =
                         keep.filter(|_| repo.file.as_ref().is_some_and(|f| &f.path == path))
                     {
@@ -1198,6 +1249,10 @@ impl App {
                     }
                 }
                 Screen::History(view) => view.tree.set(history_screens::history(repo)),
+                Screen::Review(view) => view.tree.set(crate::review::screen(repo)),
+                Screen::Comment { view, thread } => {
+                    view.tree.set(crate::review::comment_screen(repo, *thread));
+                }
                 Screen::Status(_) | Screen::Keys(_) | Screen::Merge { .. } => {}
             }
         }
@@ -1536,7 +1591,11 @@ impl App {
                     || name.starts_with("merge.") && name != "merge.open"
                     || matches!(name, "hunk.next" | "hunk.previous" | "view.wrap")
             }
-            Screen::File { .. } if name == "view.wrap" => true,
+            // The review screens move, fold, search, open and act on comments.
+            Screen::Review(_) | Screen::Comment { .. } => {
+                moves || name == "open" || name.starts_with("review.")
+            }
+            Screen::File { .. } if name == "view.wrap" || name.starts_with("review.") => true,
             Screen::File { .. } | Screen::Blame { .. } => {
                 moves
                     || name.starts_with("select.")
@@ -1582,6 +1641,7 @@ impl App {
                     | Screen::Merge { .. }
             ),
             "merge.open" => self.merge_target().is_some(),
+            _ if name.starts_with("review.") => self.review_applies(name),
             "merge.review" | "merge.forget" => self
                 .merge()
                 .is_some_and(|m| m.state.recorded_banner().is_some()),
@@ -1631,10 +1691,12 @@ impl App {
     /// Runs the action `name` on what is under the cursor or selected.
     pub fn run(&mut self, name: &str, now: Instant) {
         if self.registry.get(name).is_some() && !self.applies(name) {
-            self.notice = Some(format!(
-                "{} does not apply here.",
-                self.registry.get(name).map_or(name, |s| s.title)
-            ));
+            self.notice = Some(self.review_refusal(name).unwrap_or_else(|| {
+                format!(
+                    "{} does not apply here.",
+                    self.registry.get(name).map_or(name, |s| s.title)
+                )
+            }));
             return;
         }
         self.notice = None;
@@ -1658,6 +1720,8 @@ impl App {
             "select.toggle" => self.tree_mut().toggle_selection(),
             "select.down" => self.tree_mut().extend(1),
             "select.up" => self.tree_mut().extend(-1),
+            _ if name.starts_with("review.") => self.review_action(name, now),
+            "open" if self.review_open() => {}
             _ if self.run_screen_action(name) => {}
             "fold.toggle" => {
                 self.tree_mut().toggle();
@@ -2352,6 +2416,13 @@ impl App {
         }
         if let Some((first, last)) = self.tree().selection() {
             return format!("{} rows selected", last - first + 1);
+        }
+        if let Some(title) = self
+            .tree()
+            .current()
+            .and_then(|s| self.review_title(&s.item))
+        {
+            return title;
         }
         match self.tree().current().map(|s| &s.item) {
             Some(Item::Group { group, count }) => format!("{} ({count})", group.title()),

@@ -1,6 +1,6 @@
 ---
 title: Terminal companion
-description: Run GitMaster in a terminal: one status screen of foldable sections, a menu that shows what you can do where you are, commit, pull and push, and a list of every command.
+description: Run GitMaster in a terminal: one status screen of foldable sections, a menu that shows what you can do where you are, commit, pull and push, review comments on lines of code, and a list of every command.
 order: 115
 ---
 
@@ -41,6 +41,8 @@ The companion is a stack of screens. It opens on **Status**. Opening something, 
 | **Blame** | Who last changed each line of a file, by commit. |
 | **History** | The commits of every branch, tag and remote, with a graph of how they connect. |
 | **Merge** | The two sides of a conflicted file over the Result, to resolve it |
+| **Review** | Every review comment, by whose turn it is (`g r`). |
+| **Comment** | One review comment that waits for you, whole, with the code it is on (`Space r n`). |
 | **Keys** | Every key, grouped, with what it does (`?`). |
 
 Every screen is made of sections you can fold. `Tab` folds or unfolds the section at the cursor; a click on a section's title does the same. `/` searches the screen, as in less: type the text and press `Enter`, then `n` and `N` go to the next and the previous match. `Enter` opens what is at the cursor: a commit, a file at that line in your editor.
@@ -55,6 +57,8 @@ Status starts with the branch: **Head**, the branch and its last commit, with th
 - **Commits** on the branch that are not on its base, newest first, with when each was written.
 - **Diff**: the files the branch changed against its base, each with its status, as the [Diff](#diff-file-and-blame) screen lists them. It starts folded; `Tab` unfolds it, and `Tab` on a file unfolds the file into its hunks. These changes are committed, so nothing in it is staged or unstaged.
 - **Stashes**, newest first.
+
+When a [review comment](#review-comments) is not resolved, a **Review** line under the branch counts the comments that wait for you, the open ones and the resolved ones; `Enter` on it opens the Review screen.
 
 Each file shows its status, an icon for its type and `+a -r`.
 
@@ -136,6 +140,9 @@ A row ending in `…` opens a list of its own, stacked on the one before. The ne
 | `Space d w` | Wrap long lines of code, on **File** and in the diffs of **Status** and **Diff**, or cut them at the edge. |
 | `g b` | Open who last changed each line of the file at the cursor on the **Blame** screen. |
 | `g h` | Open the commit graph on the **History** screen. |
+| `g r` | Open the **Review** screen; see [Review comments](#review-comments). |
+| `] r` `[ r` | Go to the next or the previous review comment. |
+| `Space r` | Open the **Review** group: comment, reply, resolve, reopen; see [Review comments](#review-comments). |
 | `Space h s` | On **History**, switch between every ref and the current branch. |
 | `Space h r` | On **History**, read the list again from the top. |
 | `Space C` | Commit the staged changes, with a message written in a text box. |
@@ -171,6 +178,54 @@ The branch's remote is one key away, in the **Remote** group of the menu:
 These run as the app's own [Fetch, Pull and Push with lease](branches.md#fetch-pull-and-push-with-lease) do, without asking for a password: use a credential helper or an SSH agent. The hint line says what runs (`Pushing…`), after a small animation drawn in Braille dots that moves for as long as Git works, then how it ended, with Git's reason when it failed. Each operation picks one of several animations at random; every one is four columns wide, so the text after it never moves. **Merge** on Status follows: how far ahead and behind the upstream the branch is.
 
 In a [workspace](workspaces.md), started at the workspace's folder, the command list also has **Update every member of the workspace**. It runs [Update every member](workspaces.md#update-every-member): it fetches each repository once and fast-forwards each member to its target, a following member and a member on a branch alike, and leaves every member that cannot move as it was. The hint line says how it ended, such as `Updated 2 · up to date 1 · skipped 1: billing has changes`.
+
+## Review comments
+
+A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The companion writes and reads the same comments as [`gitmaster review`](../reference/cli.md#review): an agent lists them in its shell, changes the code, and marks each one handled with a summary; you read what it did here, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree.
+
+### Write a comment
+
+Select lines with `V`, `Shift+↓` or a drag, or put the cursor on one line, then open the **Review** group of the menu and choose **comment** (`Space r c`). The text box opens at the bottom, as for a commit, with the lines you chose quoted above it: `Ctrl+S` writes the comment, `Esc` cancels. A selection that holds removed lines of a diff comments on the lines around them that are still in the file.
+
+A comment is on lines of the working tree, so you write one where the lines shown are the working tree's: on the **File** screen, on unstaged and untracked changes, on staged changes of a file with nothing unstaged, and on the branch's **Diff** of a file you have not changed. Elsewhere, such as the diff of an older commit, the hint line says so and `g f` opens the file to comment on it there.
+
+### Read comments where they are
+
+Each comment shows under the last line it is on, on **File**, on the diffs of **Status**, and on the branch's **Diff**: a header with its state, who wrote it and when, then the comment and each reply. The first line it is on has its state's icon in the left column, and the lines after it have a bar. `Tab` folds a comment; a resolved one starts folded, and `Space r h` hides or shows the resolved ones. `] r` and `[ r` go from comment to comment.
+
+| Icon | State |
+|---|---|
+| Comment | **open**: waiting for someone to work on it. |
+| Question mark | **asked**: open, and an agent's question is its last reply. Waiting for you. |
+| Check | **handled**: an agent worked on it and left a summary. Waiting for you. |
+| Check in a circle | **resolved**, dimmed. |
+
+When the lines of a comment changed since it was written, as they do once an agent has done what you asked, the comment says **its lines changed since** and shows the lines as you commented on them, removed, then what replaced them, added. It stays where it was, between the lines that were around it. A comment whose lines and surroundings are both gone is **outdated**: it shows the lines as written, and stays listed on the Review screen.
+
+The companion follows the comments as the file does: when an agent writes one from its shell, the screen changes by itself and the hint line says what happened, such as `claude-code handled #7 · src/ledger.rs:42.`
+
+### The Review screen
+
+`g r` lists every comment in three sections. **Waiting for you** holds the handled comments and those where an agent asked a question; **Open** holds the ones waiting for work; **Resolved** starts folded. Each comment is one line: its icon and id, where it is, who spoke last and when, and the first line of what they said. `Tab` unfolds it into the code it is on and the whole thread. `Enter` opens its file at its line on the **File** screen.
+
+### Answer and decide
+
+On a comment, or on a line it is on, the **Review** group (`Space r`) offers:
+
+| Key | Action |
+|---|---|
+| `Space r c` | **comment**: write a comment on the lines selected or at the cursor. |
+| `Space r r` | **reply**: answer in the thread. Your reply on a handled comment opens it again, so the agent sees it. |
+| `Space r R` | **resolve**: you confirm it is done. |
+| `Space r o` | **reopen**: write what is left; your words go in the thread, so the agent knows what to do. |
+| `Space r n` | **review replies**: read the comments that wait for you one at a time. |
+| `Space r h` | **show resolved**: show or hide the resolved comments under their lines. |
+
+Nobody replies on a resolved comment: reopen it first.
+
+### Review replies one at a time
+
+`Space r n` opens the first comment that waits for you on the **Comment** screen: where it is among those that wait (`1 of 3 waiting for you`), the code it is on, and the whole thread. When its lines changed, the screen shows them as written and what replaced them. The **Review** menu stays open while you work: `R` resolves the comment and opens the next one that waits, and `o` reopens it with what is left, then opens the next. After the last one the companion goes back to the screen you came from and says `Nothing else waits for you.`
 
 ## Open a file
 

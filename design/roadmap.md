@@ -19,7 +19,7 @@ What to build next and the known gaps worth closing. What works today is in `doc
 - **Workspaces in the window:** Follow, Start Branch Here and Update Workspace (the engine, the CLI and the terminal companion have them).
 - **Settings dialog.** One place for every preference, saved at once, within the persistence rules.
 - **Packaging:** a macOS build in CI and a prebuilt macOS binary.
-- **Local review beyond the CLI.** `gitmaster review` keeps comments in the clone's common Git directory; next: show and write them in the window and the terminal companion, through engine commands and events rather than the CLI's direct reads; the "before" and "after" snapshots of a handled comment, so the person sees what changed for it; comments on the index, a commit or a stash, not only the working tree. Then the other agent reads the MCP server had, as CLI commands, one at a time by the author's choice.
+- **Local review in the window.** The terminal companion writes and reads review comments through the engine's review commands; the window ignores them. Next: the same there; the "before" and "after" snapshots of a handled comment, so the person sees what changed for it even after the lines around it changed; comments on the index, a commit or a stash, not only the working tree; a draft that collects several comments and opens them at once, so an agent working in a loop does not start before the review is written. Then the other agent reads the MCP server had, as CLI commands, one at a time by the author's choice.
 
 ## Known gaps
 
@@ -34,7 +34,7 @@ What to build next and the known gaps worth closing. What works today is in `doc
 - **Syntax highlighting:** the whole file is parsed on every read; binary growth and the macOS build were not measured.
 - **Offline manual (`gitmaster manual`):** table columns are left-aligned whatever the Markdown says; code blocks are not highlighted; the width is not read from the terminal (`--width` sets it).
 - **Window size:** no minimum, so a window narrower than about 500 px zeroes the main area.
-- **Review comments:** the author is what the caller says (`--agent`, `GITMASTER_AGENT`), so "only the person resolves" holds for agents that name themselves; a second clone of a repository has its own comments; `list` reads each commented file whole, with no ceiling on the number of comments.
+- **Review comments:** the author is what the caller says (`--agent`, `GITMASTER_AGENT`), so "only the person resolves" holds for agents that name themselves; a second clone of a repository has its own comments; `list` reads each commented file whole, with no ceiling on the number of comments. In the terminal companion, a comment's text box has no `$EDITOR` route as the Merge screen has; a thread shows on a diff line only when that line is the working tree's (a staged file changed again shows none on its staged side); a comment whose lines were all removed is shown under the line above without checking that line's text.
 
 ## Cross-cutting risks
 

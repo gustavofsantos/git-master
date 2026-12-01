@@ -42,7 +42,7 @@ const SIGN_BAR: (&str, &str) = ("▎", "░");
 const SIGN_BELOW: (&str, &str) = ("▁", "_");
 const SIGN_ABOVE: (&str, &str) = ("▔", "‾");
 /// Columns of a diff line's number.
-const NUMBER_WIDTH: usize = 5;
+pub(crate) const NUMBER_WIDTH: usize = 5;
 
 pub(crate) fn color(color: Color) -> Style {
     if no_color() {
@@ -57,7 +57,7 @@ fn no_color() -> bool {
     std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -197,6 +197,9 @@ fn row_height(app: &App, row: &Row<'_, Item>, width: usize) -> usize {
         Item::Image(_) | Item::ImagePair { .. } => {
             image_rows::lines(app, &row.section.item, width - 1).map_or(1, |(lines, _)| lines.len())
         }
+        Item::Quote { .. } | Item::Message { .. } => {
+            crate::review_draw::lines(app, row, width - 1).map_or(1, |lines| lines.len().max(1))
+        }
         _ => 1,
     }
 }
@@ -275,6 +278,7 @@ fn row_lines(
             shown.extend(placed);
             lines
         }
+        _ if let Some(lines) = crate::review_draw::lines(app, row, width) => lines,
         _ => {
             code_rows(app, row, on, width, wrap).unwrap_or_else(|| vec![row_line(app, row, width)])
         }
@@ -319,10 +323,11 @@ fn draw_rows(frame: &mut Frame, app: &mut App, body: Rect) {
         }
         let y = body.y + u16::try_from(lines.len()).unwrap_or(u16::MAX);
         let selected = selection.is_some_and(|(a, b)| (a..=b).contains(&index));
+        // The selection column also marks the lines a review comment is on.
         let mark = if selected {
             Span::styled(icons::SELECTED, color(Color::Blue))
         } else {
-            Span::raw(" ")
+            crate::review_draw::gutter(app, row).unwrap_or_else(|| Span::raw(" "))
         };
         let on = index == cursor;
         let mut drawn = row_lines(app, row, on, width.saturating_sub(1), &mut shown);
@@ -460,7 +465,7 @@ fn cell_spans(cells: &[Cell]) -> Vec<Span<'static>> {
 }
 
 /// `text` cut to `max` characters, with `…` where it was cut.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }
@@ -1182,7 +1187,13 @@ fn row_line(app: &App, row: &Row<'_, Item>, width: usize) -> Line<'static> {
         | Item::Image(_)
         | Item::ImagePair { .. }
         | Item::MergeRow(_)
-        | Item::HistoryCommit { .. } => Line::default(),
+        | Item::HistoryCommit { .. }
+        // Review rows are drawn by `review_draw`, before this.
+        | Item::ReviewSummary
+        | Item::ReviewGroup { .. }
+        | Item::Thread { .. }
+        | Item::Quote { .. }
+        | Item::Message { .. } => Line::default(),
         Item::Group { group, count } => Line::from(vec![
             Span::styled(
                 format!("{} {}", fold_icon(row), group.title()),
@@ -1506,10 +1517,11 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
         ])),
     }
     let shown = text.len().min(6);
-    let extra = usize::from(composer.error.is_some());
+    let quote = quote_lines(&composer.purpose, width);
+    let extra = usize::from(composer.error.is_some()) + quote.len();
     let height = u16::try_from(shown + extra + 3).unwrap_or(u16::MAX);
-    let inner = panel(frame, body, height, crate::composer::Composer::TITLE);
-    let mut lines: Vec<Line> = Vec::new();
+    let inner = panel(frame, body, height, &composer.title());
+    let mut lines: Vec<Line> = quote;
     let skip = text.len() - shown;
     lines.extend(text.into_iter().skip(skip));
     if let Some(error) = &composer.error {
@@ -1517,7 +1529,7 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     }
     let open = guard.accepts(Answer::Confirm, now);
     let cancel = guard.accepts(Answer::Cancel, now);
-    let save = crate::composer::Composer::SAVE_LABEL;
+    let save = composer.save_label();
     lines.push(Line::from(vec![
         Span::styled("Ctrl+S ", guarded(open)),
         Span::styled(format!("{save}   "), DIM),
@@ -1528,9 +1540,34 @@ fn draw_text_box(frame: &mut Frame, app: &mut App, body: Rect, now: Instant) {
     app.hits.retain(|hit| !inner.intersects(hit.area));
 }
 
+/// The lines a comment is written on, over the text box: at most three, cut at the width, then
+/// how many more, then a rule. Nothing for another box.
+fn quote_lines(purpose: &crate::composer::Purpose, width: usize) -> Vec<Line<'static>> {
+    const SHOWN: usize = 3;
+    let crate::composer::Purpose::Comment { start, quote, .. } = purpose else {
+        return Vec::new();
+    };
+    let mut out: Vec<Line> = quote
+        .iter()
+        .take(SHOWN)
+        .zip(*start..)
+        .map(|(line, number)| {
+            let text = format!("{number:>NUMBER_WIDTH$} │ {line}");
+            Line::styled(cut(&text, width), DIM)
+        })
+        .collect();
+    let more = quote.len().saturating_sub(SHOWN);
+    if more > 0 {
+        let lines = if more == 1 { "line" } else { "lines" };
+        out.push(Line::styled(format!("and {more} more {lines}"), DIM));
+    }
+    out.push(Line::styled("─".repeat(width), DIM));
+    out
+}
+
 /// Splits a body into lines of at most `columns` characters, at spaces where it
 /// can. A word longer than a line is cut. Empty lines of the body are kept.
-fn wrap(body: &str, columns: usize) -> Vec<String> {
+pub(crate) fn wrap(body: &str, columns: usize) -> Vec<String> {
     let columns = columns.max(1);
     let mut out = Vec::new();
     for line in body.lines() {

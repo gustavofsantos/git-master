@@ -327,7 +327,7 @@ gitmaster review resolve <id>
 gitmaster review reopen <id>
 ```
 
-These subcommands read and write local review comments: notes on lines of code that you leave for yourself or for an agent, each the start of a thread of replies. An agent reads the open comments, works on the code, and marks each comment handled with a summary of what it did. You read the change and resolve the comment, or reopen it.
+These subcommands read and write local review comments: notes on lines of code that you leave for yourself or for an agent, each the start of a thread of replies. An agent reads the open comments, works on the code, and marks each comment handled with a summary of what it did. You read the change and resolve the comment, or reopen it. The [terminal companion](../guide/terminal-companion.md#review-comments) writes and reads the same comments, under the lines they are on.
 
 They follow the rules of the worktree subcommands: the result is on the standard output, messages are on the standard error, and the exit status is `0` on success, `1` when the work fails and `2` for a wrong command line. Every one takes `--repo <folder>` to work on a repository other than the one that contains the current directory. A text of `-` is read from the standard input, so a long comment can come from a file or a here-document.
 
