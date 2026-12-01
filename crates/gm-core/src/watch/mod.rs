@@ -306,6 +306,12 @@ impl Worker {
         if refs.is_dir() {
             watch(&refs, RecursiveMode::Recursive)?;
         }
+        // The review comments, which an agent may write from its shell. Their folder is made
+        // here when no comment was written yet, so the first one is seen; it is inside `.git`.
+        let review = crate::paths::review_dir(&git.common_dir);
+        if std::fs::create_dir_all(&review).is_ok() {
+            watch(&review, RecursiveMode::NonRecursive)?;
+        }
         let registry = git.common_dir.join("worktrees");
         let registered = registry.is_dir();
         if registered {

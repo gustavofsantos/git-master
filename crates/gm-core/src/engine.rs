@@ -918,6 +918,10 @@ impl Engine {
                 self.reload_status(id, &root)
             }
             CommandKind::StageAll => self.stage_all(id),
+            _ if crate::review_ops::is_review_command(kind) => {
+                let root = self.open_root()?;
+                crate::review_ops::run(self.git.as_ref(), &root, id, kind, unix_now())
+            }
             _ if is_conflict_command(kind) => self.conflict_command(id, kind),
             _ if is_description_command(kind) => self.description_command(id, kind),
             _ if is_workspace_command(kind) => self.workspace_command(id, kind),
@@ -2706,6 +2710,7 @@ impl Engine {
                 | CommandKind::PreviewMoveChanges { .. }
                 | CommandKind::ReadConflict { .. }
                 | CommandKind::LoadBlame { .. }
+                | CommandKind::ListReviewComments
         ) {
             self.log.push(LogEntry {
                 id: op.id,
@@ -2789,6 +2794,15 @@ fn read_worktree_image(root: &Path, path: &str) -> Result<ImageBytes, String> {
     std::fs::read(&full)
         .map(|data| ImageBytes::Bytes { data })
         .map_err(|error| format!("{path}: {error}"))
+}
+
+/// The time now, in Unix seconds, for what a review command writes.
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default()
 }
 
 /// Whether `kind` is an approval or branch intent command.
