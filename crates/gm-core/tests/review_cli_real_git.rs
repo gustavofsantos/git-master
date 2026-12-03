@@ -127,11 +127,27 @@ fn a_comment_written_in_one_worktree_shows_in_another_at_its_own_lines() {
 }
 
 #[test]
-fn a_comment_whose_lines_are_gone_is_listed_as_outdated() {
+fn a_changed_comment_sits_between_its_neighbors_and_without_them_is_outdated() {
     let s = Scratch::new();
     let repo = s.repo("app");
     ok(&repo, &["add", "src/ledger.rs", "2-3", "Unwrap panics."]);
+    // Done as asked: the lines changed, the lines around them did not.
     std::fs::write(repo.join("src/ledger.rs"), "fn total() {\n    0\n}\n").unwrap();
+    assert_eq!(
+        ok(&repo, &["list"]),
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Unwrap panics.\n")
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&ok(&repo, &["show", "1", "--format", "json"])).unwrap();
+    assert_eq!(json["changed"], true);
+    assert_eq!(json["start_line"], 2);
+    assert!(ok(&repo, &["show", "1"]).starts_with("1 open src/ledger.rs:2 (changed) by human\n"));
+    // Nothing of it is left.
+    std::fs::write(
+        repo.join("src/ledger.rs"),
+        "pub fn sum() -> u8 {\n    0\n}\n",
+    )
+    .unwrap();
     assert_eq!(
         ok(&repo, &["list"]),
         format!("{HEAD}1,open,src/ledger.rs,,,true,human,0,Unwrap panics.\n")
@@ -139,6 +155,7 @@ fn a_comment_whose_lines_are_gone_is_listed_as_outdated() {
     let json: serde_json::Value =
         serde_json::from_str(&ok(&repo, &["show", "1", "--format", "json"])).unwrap();
     assert_eq!(json["outdated"], true);
+    assert_eq!(json["changed"], false);
     assert_eq!(json["start_line"], serde_json::Value::Null);
     assert_eq!(json["written_on"]["start_line"], 2);
     assert_eq!(json["written_on"]["branch"], "main");

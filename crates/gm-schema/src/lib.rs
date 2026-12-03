@@ -40,7 +40,10 @@ pub use operation::{
     OperationState, STASH_LIST_CHANGED, WorktreeMode,
 };
 pub use reflog::{REFLOG_PAGE, ReflogEntry};
-pub use review::{ReviewAnchor, ReviewReply, ReviewStatus, ReviewStore, ReviewThread};
+pub use review::{
+    PlacedThread, ReviewAnchor, ReviewPlacement, ReviewReply, ReviewStatus, ReviewStore,
+    ReviewThread,
+};
 pub use stash::StashEntry;
 pub use status::{
     Blocker, BranchEntry, BranchFailure, BranchInfo, Change, ChangeStats, LineCounts, MergedBranch,

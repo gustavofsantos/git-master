@@ -20,6 +20,8 @@ mod merge_screen;
 mod nav;
 mod palette;
 mod picker;
+mod review;
+mod review_draw;
 mod scrollbar;
 mod spinner;
 mod status;

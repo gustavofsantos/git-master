@@ -21,6 +21,15 @@ pub const FOLDED: &str = "\u{f054}";
 /// `nf-fa-chevron_down`: something unfolded.
 pub const UNFOLDED: &str = "\u{f078}";
 
+/// `nf-cod-comment`: a review comment that is open.
+pub const COMMENT_OPEN: &str = "\u{ea6b}";
+/// `nf-cod-question`: an open review comment whose last word is an agent's question.
+pub const COMMENT_ASKED: &str = "\u{eb32}";
+/// `nf-cod-check`: a review comment an agent handled, waiting for the person.
+pub const COMMENT_HANDLED: &str = "\u{eab2}";
+/// `nf-cod-pass`: a resolved review comment.
+pub const COMMENT_RESOLVED: &str = "\u{eba4}";
+
 /// The icon of a file, by its name: a language's own where Nerd Fonts has one, else a page.
 pub fn file(name: &str) -> &'static str {
     if name.ends_with('/') {

@@ -9,6 +9,7 @@ use crate::grep::{GrepOptions, GrepResult};
 use crate::history::{BlameEntry, CommitDetail, CommitFile, History, HistoryScope};
 use crate::move_changes::{MoveOutcome, MovePreview, MoveTarget};
 use crate::reflog::ReflogEntry;
+use crate::review::PlacedThread;
 use crate::stash::StashEntry;
 use crate::status::{
     BranchEntry, BranchFailure, ChangeStats, MergedBranch, PruneCandidate, RepoStatus,
@@ -488,6 +489,36 @@ pub enum CommandKind {
     ForgetRecordedResolution {
         path: String,
     },
+    /// Reads the review comments of the open repository, each placed in the working tree's copy
+    /// of its file. A read: never recorded. Answers `ReviewCommentsListed`.
+    ListReviewComments,
+    /// Writes a review comment, as the person, on lines `start_line..=end_line` (1-based) of the
+    /// working tree's `path`. Recorded in the command log. Answers `ReviewCommentAdded`, then
+    /// `ReviewCommentsListed`.
+    AddReviewComment {
+        path: String,
+        start_line: u32,
+        end_line: u32,
+        text: String,
+    },
+    /// Replies on review thread `thread`, as the person; a handled thread opens again.
+    /// Recorded in the command log. Answers `ReviewCommentsListed`.
+    ReplyReviewComment {
+        thread: u64,
+        text: String,
+    },
+    /// Resolves review thread `thread`. Recorded in the command log. Answers
+    /// `ReviewCommentsListed`.
+    ResolveReviewComment {
+        thread: u64,
+    },
+    /// Reopens review thread `thread`, with `text` as the person's reply that says why.
+    /// Recorded in the command log. Answers `ReviewCommentsListed`.
+    ReopenReviewComment {
+        thread: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -821,6 +852,17 @@ pub enum Event {
     RecordedResolutionForgotten {
         id: OperationId,
         path: String,
+    },
+    /// Answers `ListReviewComments`, and follows every review write: every thread of the
+    /// repository, oldest first, placed in the working tree.
+    ReviewCommentsListed {
+        id: OperationId,
+        threads: Vec<PlacedThread>,
+    },
+    /// Answers `AddReviewComment`: the id of the new thread.
+    ReviewCommentAdded {
+        id: OperationId,
+        thread: u64,
     },
 }
 

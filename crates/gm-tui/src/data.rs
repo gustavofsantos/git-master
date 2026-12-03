@@ -142,6 +142,8 @@ pub struct Repo {
     pub blame_colors: HashMap<usize, LineColors>,
     /// What the History screen shows, while it is on the stack.
     pub history: Option<crate::history_screens::HistoryList>,
+    /// The review threads of the repository, placed in the working tree, oldest first.
+    pub review: Vec<gm_schema::PlacedThread>,
 }
 
 /// A file of the working tree, cut into lines, with the colors of its code.

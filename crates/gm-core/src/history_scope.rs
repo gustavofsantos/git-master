@@ -48,18 +48,13 @@ pub(crate) fn history_revs(
     })
 }
 
-/// The default branch, by the rule of `ListMergedBranches` without the current
-/// branch as the last resort (`branch::merge_base` with no current branch).
-pub(crate) fn default_branch(
+/// The default base of the Branch tab: the remote branch of the default branch when a
+/// remote has it, else the local branch (`branch::default_base`).
+pub(crate) fn default_base(
     git: &dyn GitPort,
     root: &Path,
-    locals: &[String],
-) -> Result<Option<String>, String> {
+) -> Result<Option<branch::DefaultBase>, String> {
     let origin = git.origin_head(root).map_err(|e| e.0)?;
-    let refs: Vec<&str> = locals.iter().map(String::as_str).collect();
-    Ok(branch::merge_base(
-        origin.as_deref().and_then(branch::origin_head_branch),
-        &refs,
-        None,
-    ))
+    let branches = git.branches(root).map_err(|e| e.0)?;
+    Ok(branch::default_base(origin.as_deref(), &branches))
 }

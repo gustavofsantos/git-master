@@ -328,7 +328,7 @@ The ghost shows the file name. A target row that accepts is highlighted with a h
 
 The same engine in a terminal (`gitmaster tui`), meant to sit beside an editor or a coding agent in tmux. Its own design rules:
 
-- A **stack of screens** (Status, Diff, File, Blame, History, Merge, Keys); `q` or `Esc` goes back to the screen below exactly as it was left; a breadcrumb at the bottom (`status › file › blame`).
+- A **stack of screens** (Status, Diff, File, Blame, History, Merge, Review, Comment, Keys); `q` or `Esc` goes back to the screen below exactly as it was left; a breadcrumb at the bottom (`status › file › blame`).
 - Keys are borrowed from neovim, less, man and classic Unix tools before anything is invented (`/`, `n`, `N`, `] c`, `z a`, `Space` leader with a which-key menu, `?` for keys); a departure is recorded.
 - Every prompt ignores cancel keys for its first second, and confirm keys too when the confirmation has a side effect.
 - Colors come from the terminal's own palette, blended into backgrounds rather than reversed; diff lines are tinted by kind, gutter and code alike; code is syntax colored wherever it appears. `NO_COLOR` turns color off.
