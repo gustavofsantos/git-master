@@ -210,6 +210,7 @@ fn create(
             .map(|repo| MemberRequest {
                 repo: repo.root.to_string_lossy().into_owned(),
                 branch: branch.to_owned(),
+                mirror: None,
             })
             .collect();
     }

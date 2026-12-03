@@ -155,6 +155,7 @@ fn create(name: &str, members: &[(&Path, &str)], root: &Path) -> CommandKind {
             .map(|(repo, branch)| MemberRequest {
                 repo: text(repo),
                 branch: (*branch).into(),
+                mirror: None,
             })
             .collect(),
         base: None,
@@ -1078,6 +1079,7 @@ fn members_request(members: &[(&Path, &str)]) -> Vec<MemberRequest> {
         .map(|(repo, branch)| MemberRequest {
             repo: text(repo),
             branch: (*branch).into(),
+            mirror: None,
         })
         .collect()
 }
@@ -1512,4 +1514,61 @@ fn update_workspace_fetches_off_the_engine_thread_and_moves_a_mirror_member() {
     assert_eq!(rows[0].result, gm_schema::UpdateResult::Updated);
     assert_eq!(rows[0].to.as_deref(), Some(tip.as_str()));
     assert_eq!(git_in(&ws.join("shared"), &["rev-parse", "HEAD"]), tip);
+}
+
+#[test]
+fn create_takes_a_member_that_mirrors_a_remote_branch_held_by_the_clone() {
+    let scratch = Scratch::new();
+    // `main` is checked out in the clone, so the workspace mirrors `origin/main` instead.
+    let b = scratch.repo_with_remote_branch("b", "feat/b");
+    let c = scratch.repo("c");
+    let mut harness = Harness::new(&scratch);
+    let mut kind = create("mx", &[(&b, ""), (&c, "feat/c")], &scratch.root());
+    if let CommandKind::CreateWorkspace { members, .. } = &mut kind {
+        members[0].mirror = Some("origin/main".into());
+    }
+    let CommandKind::CreateWorkspace {
+        name,
+        members,
+        base,
+        root,
+    } = kind.clone()
+    else {
+        unreachable!()
+    };
+
+    let asked = harness.human(CommandKind::PlanWorkspace {
+        name,
+        members,
+        base,
+        root,
+    });
+    let (plans, problems) = planned(&asked).expect("a plan");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        plans[0].how,
+        BranchHow::Mirror {
+            remote: "origin/main".into()
+        }
+    );
+
+    let events = harness.human(kind);
+    assert!(done(&events), "create failed: {events:?}");
+    let ws = scratch.ws("mx");
+    assert_eq!(git_in(&ws.join("b"), &["branch", "--show-current"]), "");
+    assert_eq!(
+        git_in(&ws.join("b"), &["rev-parse", "HEAD"]),
+        git_in(&b, &["rev-parse", "origin/main"])
+    );
+    assert_eq!(
+        git_in(
+            &ws,
+            &["config", "--file", ".gitmodules", "submodule.b.mirror"]
+        ),
+        "origin/main"
+    );
+    assert_eq!(
+        git_in(&ws.join("c"), &["branch", "--show-current"]),
+        "feat/c"
+    );
 }

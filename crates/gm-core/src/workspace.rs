@@ -826,7 +826,7 @@ impl<'a> Workspaces<'a> {
                 };
             let main = entries[0].path.clone();
             let known = self.git.branches(&root)?;
-            if existing && !has_branch(&known, &member.branch) {
+            if existing && member.mirror.is_none() && !has_branch(&known, &member.branch) {
                 notes.push(format!(
                     "gitmaster: skipped {}: no branch '{}'",
                     project_of(&main),
@@ -839,7 +839,7 @@ impl<'a> Workspaces<'a> {
                 base,
                 member: None,
                 include: None,
-                mirror: None,
+                mirror: member.mirror.as_deref(),
             };
             match self.plan_member(&dir, &root, &entries, &known, &choice) {
                 Ok(plan) => plans.push(plan),
@@ -1047,8 +1047,9 @@ impl<'a> Workspaces<'a> {
                 mode: WorktreeMode::Detached {
                     commit: format!("refs/remotes/{mirror}"),
                 },
-                // Not read for a mirror member: only `create` plans report a branch.
-                branch_how: BranchHow::CheckOut,
+                branch_how: BranchHow::Mirror {
+                    remote: mirror.to_owned(),
+                },
                 how: format!("mirroring {mirror}"),
                 include,
             });

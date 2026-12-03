@@ -36,10 +36,10 @@ The **+** in the section header opens **New Workspace…**. The menu of a row ha
 
 1. Run **New Workspace…** from the command palette, or click **+** in the **Workspaces** section of the sidebar.
 2. Name the workspace.
-3. Add a member for each repository: choose the repository, then its branch. The repository list offers the repository of the window, your recent repositories, **Choose Folder…** and **Clone from URL…** (see [Add a repository from a URL](#add-a-repository-from-a-url)). The branch button opens the repository's branches, local ones first, then the remote ones that have no local branch, marked as remote. A filter at the top narrows the list as you type, and a name that matches no branch offers **Create branch** with that name. **Branch for all** fills the same branch into every member.
+3. Add a member for each repository: choose the repository, then its branch. The repository list offers the repository of the window, your recent repositories, **Choose Folder…** and **Clone from URL…** (see [Add a repository from a URL](#add-a-repository-from-a-url)). The branch button opens the repository's branches, local ones first, then the remote ones that have no local branch, marked as remote. A filter at the top narrows the list as you type, and a name that matches no branch offers **Create branch** with that name. A branch checked out in another worktree, such as `main` in your clone, is offered as a [mirror](#share-a-repository-between-workspaces) of its remote branch, as **Mirror origin/main**, and the last line, **Mirror a remote branch…**, lists the remote branches to mirror any of them. **Branch for all** fills the same branch into every member that does not mirror.
 4. Check the folder and click **Create workspace**.
 
-A branch that does not exist yet is created from the repository's base branch, such as `main`; a branch that exists only on a remote is created to track it. Each member row says which will happen before you create the workspace.
+A branch that does not exist yet is created from the repository's base branch, such as `main`; a branch that exists only on a remote is created to track it; a mirror member is checked out at the commit of its remote branch. Each member row says which will happen before you create the workspace.
 
 GitMaster suggests the folder `<root>/<name>`. The root is `~/workspaces` unless you set `gitmaster.workspace.root` (see [Configuration](../reference/configuration.md#git-configuration-keys)).
 
@@ -107,7 +107,7 @@ A workspace keeps the members you gave it until you change them. Add a repositor
 ### Add a repository
 
 1. Choose **Add Repository to Workspace…** in the menu of a workspace's row in the **Workspaces** section, or run it from the command palette, picking the workspace with **Tab**.
-2. Add a row for each repository, as in **New Workspace…**: choose the repository, then its branch. **Branch for all** fills the same branch into every row.
+2. Add a row for each repository, as in **New Workspace…**: choose the repository, then its branch or a remote branch to mirror. **Branch for all** fills the same branch into every row that does not mirror.
 3. Click **Add to workspace**.
 
 Each row says what will happen to its branch before you add it, with the rules of [Create a workspace](#create-a-workspace). A repository that is already a member, a folder name that another member has, and a branch that is checked out in another worktree are refused, and the dialog says which. Nothing is added while one row is refused. The member's folder is the folder name of the repository's main checkout.
@@ -145,7 +145,7 @@ shared-lib  ─●───●───●   origin/main
 
 ### Add a mirror member
 
-Add a mirror member from the command line: `gitmaster workspace add <repo> --mirror origin/main` (see [Command line](../reference/cli.md#add-a-member)). The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member mirrors, so the workspace's history says it too.
+Add a mirror member in **New Workspace…** or **Add Repository to Workspace…**: in the member's branch list, pick **Mirror origin/main** for a branch checked out elsewhere, or **Mirror a remote branch…** for any remote branch. From the command line, run `gitmaster workspace add <repo> --mirror origin/main` (see [Command line](../reference/cli.md#add-a-member)). The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member mirrors, so the workspace's history says it too.
 
 A mirror member is updated with the others; see [Update every member](#update-every-member).
 

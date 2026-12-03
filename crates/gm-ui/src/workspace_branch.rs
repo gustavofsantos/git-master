@@ -128,16 +128,6 @@ pub(crate) enum Choice {
     Create(String),
 }
 
-impl Choice {
-    /// The name the row's branch takes when this choice is picked.
-    #[must_use]
-    pub(crate) fn fills(&self) -> &str {
-        match self {
-            Self::Branch { name, .. } | Self::Create(name) => name,
-        }
-    }
-}
-
 /// The name a remote branch has without its remote: `origin/feat/x` is `feat/x`.
 #[must_use]
 pub(crate) fn short_name(remote_branch: &str) -> &str {
@@ -290,7 +280,6 @@ mod tests {
     fn a_name_no_branch_has_is_offered_as_a_new_branch() {
         let list = choices("pay-v2", Known::Listed(&sample()));
         assert_eq!(list, [Choice::Create("pay-v2".to_owned())]);
-        assert_eq!(list[0].fills(), "pay-v2");
     }
 
     #[test]

@@ -19,11 +19,16 @@ pub struct WorkspaceRow {
 }
 
 /// A member asked for in a new workspace: a repository and the branch the member is checked out
-/// on. `repo` is a folder of the repository, the main checkout or any worktree of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// on, or the remote branch it mirrors. `repo` is a folder of the repository, the main checkout or
+/// any worktree of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MemberRequest {
     pub repo: String,
+    /// Not read when `mirror` is set.
     pub branch: String,
+    /// The remote branch the member mirrors, `<remote>/<branch>`, in place of a branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<String>,
 }
 
 /// What happens to a member's branch when the workspace is created.
@@ -36,6 +41,8 @@ pub enum BranchHow {
     TrackRemote { remote: String },
     /// A new local branch is created from `base`, a commit-ish.
     CreateFrom { base: String },
+    /// No branch: the member mirrors the remote branch `remote`, on a detached HEAD.
+    Mirror { remote: String },
 }
 
 /// One member of a planned workspace: the repository, the member's folder name (its path in the

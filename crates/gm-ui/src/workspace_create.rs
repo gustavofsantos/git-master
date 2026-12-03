@@ -17,11 +17,12 @@ use gpui::{
 };
 
 use crate::FocusNext;
+use crate::member_branch::{self, Line, Mode};
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::text_search::DEBOUNCE_MS;
 use crate::theme;
 use crate::view::StatusView;
-use crate::workspace_branch::{Choice, Known, RepoBranches, choices};
+use crate::workspace_branch::{Known, RepoBranches};
 use crate::workspace_clone::CloneForm;
 use crate::worktree_create::move_pick;
 use crate::worktree_list::same_path;
@@ -43,11 +44,13 @@ pub(crate) fn repo_label(path: &str) -> String {
         )
 }
 
-/// One row of the form: the repository folder chosen and the branch typed for it. Untrimmed.
+/// One row of the form: the repository folder chosen and the branch typed for it, or the remote
+/// branch it mirrors instead. Untrimmed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Member {
     pub(crate) repo: String,
     pub(crate) branch: String,
+    pub(crate) mirror: Option<String>,
 }
 
 /// The text of the form, as the engine is asked for it.
@@ -68,15 +71,16 @@ impl Default for Form {
 }
 
 impl Form {
-    /// Whether the form can be planned: a name, and a repository and a branch in every row.
+    /// Whether the form can be planned: a name, and a repository and a branch, or a remote branch
+    /// to mirror, in every row.
     #[must_use]
     pub(crate) fn complete(&self) -> bool {
         !self.name.trim().is_empty()
             && !self.members.is_empty()
-            && self
-                .members
-                .iter()
-                .all(|member| !member.repo.trim().is_empty() && !member.branch.trim().is_empty())
+            && self.members.iter().all(|member| {
+                !member.repo.trim().is_empty()
+                    && (member.mirror.is_some() || !member.branch.trim().is_empty())
+            })
     }
 
     /// The members as the engine asks for them, trimmed.
@@ -87,6 +91,7 @@ impl Form {
             .map(|member| MemberRequest {
                 repo: member.repo.trim().to_owned(),
                 branch: member.branch.trim().to_owned(),
+                mirror: member.mirror.clone(),
             })
             .collect()
     }
@@ -102,9 +107,14 @@ impl Form {
         }
     }
 
-    /// Fills the branch of every row with `branch`, as **Branch for all** does.
+    /// Fills the branch of every row with `branch`, as **Branch for all** does. A row that mirrors
+    /// a remote branch keeps mirroring it.
     pub(crate) fn set_branch_for_all(&mut self, branch: &str) {
-        for member in &mut self.members {
+        for member in self
+            .members
+            .iter_mut()
+            .filter(|member| member.mirror.is_none())
+        {
             branch.clone_into(&mut member.branch);
         }
     }
@@ -143,6 +153,7 @@ pub(crate) fn describe(plan: &MemberPlan) -> String {
         BranchHow::CheckOut => format!("checks out {}", plan.branch),
         BranchHow::TrackRemote { remote } => format!("tracks {remote}"),
         BranchHow::CreateFrom { base } => format!("creates {} from {base}", plan.branch),
+        BranchHow::Mirror { remote } => format!("mirrors {remote}"),
     }
 }
 
@@ -188,11 +199,16 @@ pub(crate) fn outcomes(
             continue;
         }
         let branch = member.branch.trim();
+        let asks = |plan: &MemberPlan| match (&member.mirror, &plan.how) {
+            (Some(mirror), BranchHow::Mirror { remote }) => mirror == remote,
+            (None, BranchHow::Mirror { .. }) | (Some(_), _) => false,
+            (None, _) => plan.branch == branch,
+        };
         let plan = answer
             .members
             .iter()
             .enumerate()
-            .position(|(at, plan)| !used[at] && plan.branch == branch);
+            .position(|(at, plan)| !used[at] && asks(plan));
         match plan {
             Some(at) => {
                 used[at] = true;
@@ -383,7 +399,7 @@ pub(crate) fn may_create(form: &Form, planning: &Planning, making: &Making) -> b
 pub(crate) struct BranchList {
     pub(crate) row: usize,
     pub(crate) filter: Entity<TextArea>,
-    pub(crate) choices: Vec<Choice>,
+    pub(crate) lines: Vec<Line>,
     pub(crate) notice: Option<&'static str>,
     pub(crate) pick: Option<usize>,
 }
@@ -392,6 +408,8 @@ pub(crate) struct BranchList {
 pub(crate) struct MemberRow {
     pub(crate) repo: String,
     pub(crate) branch: String,
+    /// The remote branch the row mirrors in place of `branch`.
+    pub(crate) mirror: Option<String>,
 }
 
 /// The dialog while it is open: its fields, the rows, the open choosers and the error it shows.
@@ -405,6 +423,8 @@ pub(crate) struct WorkspaceDialog {
     pub(crate) choosing: Option<usize>,
     /// The row whose branch list is open.
     pub(crate) picking: Option<usize>,
+    /// What the open branch list shows: the branches, or the remote branches to mirror.
+    pub(crate) mode: Mode,
     /// The entry Up and Down highlight in the open branch list; `None` until one is moved to, and
     /// then the first entry is the one Enter takes.
     pub(crate) pick: Option<usize>,
@@ -432,6 +452,7 @@ impl WorkspaceDialog {
                 .map(|row| Member {
                     repo: row.repo.clone(),
                     branch: row.branch.clone(),
+                    mirror: row.mirror.clone(),
                 })
                 .collect(),
         }
@@ -544,6 +565,7 @@ impl StatusView {
         let first = MemberRow {
             repo: first_repo.clone(),
             branch: head,
+            mirror: None,
         };
         let mut dialog = WorkspaceDialog {
             name,
@@ -552,6 +574,7 @@ impl StatusView {
             rows: vec![first],
             choosing: None,
             picking: None,
+            mode: Mode::Branches,
             pick: None,
             error: None,
             target,
@@ -754,6 +777,7 @@ impl StatusView {
             return;
         }
         dialog.picking = Some(index);
+        dialog.mode = Mode::Branches;
         dialog.choosing = None;
         dialog.pick = None;
         let repo = dialog
@@ -790,6 +814,7 @@ impl StatusView {
         dialog.rows.push(MemberRow {
             repo: String::new(),
             branch,
+            mirror: None,
         });
         self.on_workspace_field(cx);
     }
@@ -839,7 +864,13 @@ impl StatusView {
         Some(BranchList {
             row,
             filter: dialog.filter.clone(),
-            choices: choices(&filter, known),
+            lines: member_branch::lines(
+                &filter,
+                known,
+                self.model.workspace_branches.worktrees(&member.repo),
+                "",
+                dialog.mode,
+            ),
             notice,
             pick: dialog.pick,
         })
@@ -849,7 +880,7 @@ impl StatusView {
     /// keys go on to the field when it did not.
     pub(crate) fn move_workspace_pick(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
         let count = match self.workspace_branch_list(cx) {
-            Some(list) => list.choices.len(),
+            Some(list) => list.lines.len(),
             None => return false,
         };
         if count == 0 {
@@ -878,26 +909,43 @@ impl StatusView {
             self.submit_workspace(cx);
             return;
         };
-        if let Some(choice) = list.choices.get(list.pick.unwrap_or(0)) {
-            let value = choice.fills().to_owned();
-            self.choose_workspace_branch(list.row, value, window, cx);
+        if let Some(line) = list.lines.get(list.pick.unwrap_or(0)).cloned() {
+            self.choose_workspace_line(list.row, &line, window, cx);
         }
     }
 
-    /// Puts `branch` in row `index` and closes its list. The observer then asks for a plan.
-    pub(crate) fn choose_workspace_branch(
+    /// Takes `line` for row `index`: a branch, or a remote branch to mirror, goes in the row and
+    /// the list closes, and the observer then asks for a plan; **Mirror a remote branch…** shows
+    /// the remote branches instead. A branch held elsewhere with no remote branch does nothing.
+    pub(crate) fn choose_workspace_line(
         &mut self,
         index: usize,
-        branch: String,
+        line: &Line,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(dialog) = self.workspace_dialog.as_mut() {
-            if let Some(row) = dialog.rows.get_mut(index) {
-                row.branch = branch;
+        let Some(dialog) = self.workspace_dialog.as_mut() else {
+            return;
+        };
+        let (branch, mirror) = match line {
+            Line::Held { .. } => return,
+            Line::MirrorMode => {
+                dialog.mode = Mode::Mirror;
+                dialog.pick = None;
+                dialog.filter.update(cx, TextArea::clear);
+                cx.notify();
+                return;
             }
-            dialog.error = None;
+            Line::Switch { name, .. } | Line::Create(name) => (name.clone(), None),
+            Line::MirrorHeld { remote, .. } | Line::Mirror(remote) => {
+                (String::new(), Some(remote.clone()))
+            }
+        };
+        if let Some(row) = dialog.rows.get_mut(index) {
+            row.branch = branch;
+            row.mirror = mirror;
         }
+        dialog.error = None;
         self.close_branch_list(window, cx);
         self.on_workspace_field(cx);
     }
@@ -1352,7 +1400,7 @@ fn branch_button(
     open: bool,
     cx: &Context<StatusView>,
 ) -> Stateful<Div> {
-    let chosen = !row.branch.trim().is_empty();
+    let chosen = row.mirror.is_some() || !row.branch.trim().is_empty();
     div()
         .id(SharedString::from(format!("workspace-row-branch-{index}")))
         .flex_1()
@@ -1376,10 +1424,10 @@ fn branch_button(
         } else {
             theme::muted()
         })
-        .child(if chosen {
-            row.branch.clone()
-        } else {
-            "Choose a branch".to_owned()
+        .child(match &row.mirror {
+            Some(remote) => format!("mirror {remote}"),
+            None if chosen => row.branch.clone(),
+            None => "Choose a branch".to_owned(),
         })
         .on_mouse_down(
             MouseButton::Left,
@@ -1509,33 +1557,31 @@ fn branch_list_view(index: usize, list: &BranchList, cx: &Context<StatusView>) -
                 .border_1()
                 .border_color(theme::hairline())
                 .children(
-                    list.choices.iter().enumerate().map(|(at, choice)| {
-                        branch_choice(index, at, choice, at == highlighted, cx)
-                    }),
+                    list.lines
+                        .iter()
+                        .enumerate()
+                        .map(|(at, line)| branch_choice(index, at, line, at == highlighted, cx)),
                 ),
         )
 }
 
-/// One choice of a branch list: a branch, a remote-only branch marked as such, or the new name.
+/// One line of a branch list: a branch, marked when it is only on a remote, a new name, a remote
+/// branch to mirror, or a branch held elsewhere, dimmed, that cannot be picked.
 fn branch_choice(
     index: usize,
     at: usize,
-    choice: &Choice,
+    line: &Line,
     highlighted: bool,
     cx: &Context<StatusView>,
 ) -> Stateful<Div> {
-    let (label, marker) = match choice {
-        Choice::Branch {
-            name,
-            remote_only: false,
-        } => (name.clone(), None),
-        Choice::Branch {
-            name,
-            remote_only: true,
-        } => (name.clone(), Some("remote only")),
-        Choice::Create(name) => (format!("Create branch '{name}'"), None),
+    // A new branch is created from the base branch here, not at a member's HEAD.
+    let label = match line {
+        Line::Create(name) => format!("Create branch '{name}'"),
+        _ => line.label(),
     };
-    let value = choice.fills().to_owned();
+    let note = line.note();
+    let pickable = line.pickable();
+    let line = line.clone();
     div()
         .id(SharedString::from(format!("workspace-branch-{index}-{at}")))
         .h(px(24.))
@@ -1544,23 +1590,31 @@ fn branch_choice(
         .items_center()
         .gap_2()
         .text_sm()
-        .cursor_pointer()
-        .text_color(theme::text())
-        .when(highlighted, |this| {
+        .text_color(if pickable {
+            theme::text()
+        } else {
+            theme::faint()
+        })
+        .when(pickable, gpui::Styled::cursor_pointer)
+        .when(highlighted && pickable, |this| {
             this.bg(theme::selection()).text_color(theme::accent())
         })
         .child(
+            div()
+                .flex_none()
+                .max_w(px(220.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(label),
+        )
+        .children(note.map(|text| {
             div()
                 .flex_1()
                 .min_w(px(0.))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(label),
-        )
-        .children(marker.map(|text| {
-            div()
-                .flex_none()
                 .text_xs()
                 .text_color(theme::muted())
                 .child(text)
@@ -1568,7 +1622,7 @@ fn branch_choice(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.choose_workspace_branch(index, value.clone(), window, cx);
+                this.choose_workspace_line(index, &line, window, cx);
             }),
         )
 }
@@ -1746,6 +1800,7 @@ mod tests {
         Member {
             repo: repo.to_owned(),
             branch: branch.to_owned(),
+            mirror: None,
         }
     }
 
@@ -1834,6 +1889,44 @@ mod tests {
         let mut form = form("checkout", vec![member("/a", "old"), member("/b", "")]);
         form.set_branch_for_all("feat/pay");
         assert!(form.members.iter().all(|m| m.branch == "feat/pay"));
+    }
+
+    #[test]
+    fn a_row_that_mirrors_needs_no_branch_keeps_its_mirror_and_gets_the_mirror_plan() {
+        let mirrors = Member {
+            mirror: Some("origin/main".to_owned()),
+            ..member("/a", "")
+        };
+        let mut form = form("checkout", vec![mirrors, member("/b", "")]);
+        assert!(!form.complete(), "the second row has no branch");
+        form.set_branch_for_all("feat/pay");
+        assert!(form.complete());
+        assert_eq!(form.members[0].branch, "", "Branch for all skips a mirror");
+        let requests = form.requests();
+        assert_eq!(requests[0].mirror.as_deref(), Some("origin/main"));
+        assert_eq!(requests[1].mirror, None);
+
+        let mirror = BranchHow::Mirror {
+            remote: "origin/main".to_owned(),
+        };
+        let checks_out = BranchHow::CreateFrom {
+            base: "main".to_owned(),
+        };
+        let answer = answer(
+            vec![
+                plan("/a", "a", "main", mirror.clone()),
+                plan("/b", "b", "feat/pay", checks_out),
+            ],
+            Vec::new(),
+        );
+        let (rows, rest) = outcomes(&form.members, &answer);
+        assert!(rest.is_empty());
+        let Some(Outcome::Plan(first)) = &rows[0] else {
+            panic!("{rows:?}")
+        };
+        assert_eq!(first.how, mirror);
+        assert_eq!(describe(first), "mirrors origin/main");
+        assert!(matches!(&rows[1], Some(Outcome::Plan(plan)) if plan.branch == "feat/pay"));
     }
 
     #[test]
