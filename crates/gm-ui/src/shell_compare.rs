@@ -414,7 +414,7 @@ impl StatusView {
 
     /// The diff of the file picked, read-only, in the main area of the two tabs.
     /// The pane stays in the tree while the diff loads, so it keeps the keys.
-    pub(crate) fn compare_diff_area(&self) -> Div {
+    pub(crate) fn compare_diff_area(&self, cx: &Context<Self>) -> Div {
         let stack = &self.model.compare_stack;
         let loading = !stack.is_shown();
         // With no range on screen there is no file to pick, so "Select a file" would mislead.
@@ -449,6 +449,7 @@ impl StatusView {
             .flex_col()
             .children(notice.map(|(color, text)| div().px_4().py_3().text_color(color).child(text)))
             .child(pane)
+            .children(self.review_box_panel(cx))
     }
 
     /// Asks the Base picker to open or close. It opens with the branches read again, so

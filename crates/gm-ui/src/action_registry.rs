@@ -10,12 +10,13 @@
 use std::path::PathBuf;
 
 use gm_schema::{
-    CommandKind, DiffSide, HunkId, StageTarget, StashEntry, StatusEntry, WorkspaceRow,
-    WorktreeEntry,
+    CommandKind, DiffSide, HunkId, PlacedThread, ReviewStatus, StageTarget, StashEntry,
+    StatusEntry, WorkspaceRow, WorktreeEntry,
 };
 
 use crate::compare::ChangesTab;
 use crate::move_file::{DropTarget, FOLDER_REASON, MISSING_FOLDER, SAME_BRANCH, SAME_WORKTREE};
+use crate::review::Purpose;
 use crate::stashes;
 use crate::submodule::Submodules;
 
@@ -33,6 +34,7 @@ pub enum Category {
     Workspaces,
     Repository,
     Workflows,
+    Review,
 }
 
 impl Category {
@@ -46,6 +48,7 @@ impl Category {
             Category::Workspaces => "Workspaces",
             Category::Repository => "Repository",
             Category::Workflows => "Workflows",
+            Category::Review => "Review",
         }
     }
 }
@@ -65,6 +68,10 @@ pub enum ArgKind {
     Commit,
     /// A stash of the Stashes page's list.
     Stash,
+    /// Lines of the working tree, picked in a diff.
+    Lines,
+    /// A review comment, by its id.
+    Thread,
 }
 
 /// The target of one run. Its kind must match the action's `ArgKind`.
@@ -93,6 +100,15 @@ pub enum Args {
         oid: String,
         label: String,
     },
+    /// Lines `start..=end` (1-based) of the working tree's `path`, and their text.
+    Lines {
+        path: String,
+        start: u32,
+        end: u32,
+        quote: Vec<String>,
+    },
+    /// The review comment with this id.
+    Thread(u64),
 }
 
 /// Static description of an action.
@@ -119,6 +135,8 @@ pub enum Effect {
     /// A path on disk, for the system file manager.
     Reveal(PathBuf),
     FocusCommitMessage,
+    /// Opens the comment box for a review comment, a reply or a reopen.
+    OpenReviewComposer(Purpose),
     /// Opens the create-worktree dialog, with `branch` chosen as the branch
     /// to check out when there is one. Without it the dialog starts empty and
     /// the branch is typed or picked there.
@@ -243,10 +261,12 @@ pub struct Context<'a> {
     /// The members of the workspace the window shows, by folder name; empty in a plain
     /// repository and until the engine answered.
     pub members: &'a [String],
+    /// The review comments of the repository.
+    pub review: &'a [PlacedThread],
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 68] = [
+const SPECS: [Spec; 72] = [
     spec(
         "file.stage",
         "Stage File",
@@ -717,6 +737,34 @@ const SPECS: [Spec; 68] = [
         ArgKind::File,
         Category::Workspaces,
     ),
+    spec(
+        "review.comment",
+        "Comment on Lines",
+        Some("⇧⌘C"),
+        ArgKind::Lines,
+        Category::Review,
+    ),
+    spec(
+        "review.reply",
+        "Reply to Comment",
+        None,
+        ArgKind::Thread,
+        Category::Review,
+    ),
+    spec(
+        "review.resolve",
+        "Resolve Comment",
+        None,
+        ArgKind::Thread,
+        Category::Review,
+    ),
+    spec(
+        "review.reopen",
+        "Reopen Comment",
+        None,
+        ArgKind::Thread,
+        Category::Review,
+    ),
 ];
 
 const fn spec(
@@ -825,6 +873,14 @@ pub enum Action {
     ShowMembers,
     /// Opens the branch picker of a member of the workspace the window shows.
     SwitchMemberBranch,
+    /// Opens the comment box on lines of the working tree picked in a diff.
+    CommentOnLines,
+    /// Opens the comment box to reply on a review comment.
+    ReplyToComment,
+    /// Resolves a review comment.
+    ResolveComment,
+    /// Opens the comment box to reopen a resolved review comment.
+    ReopenComment,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -1147,7 +1203,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 68] = [
+    pub const ALL: [Action; 72] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1216,6 +1272,10 @@ impl Action {
         Action::OpenSubmoduleNewWindow,
         Action::ShowMembers,
         Action::SwitchMemberBranch,
+        Action::CommentOnLines,
+        Action::ReplyToComment,
+        Action::ResolveComment,
+        Action::ReopenComment,
     ];
 
     #[must_use]
@@ -1459,6 +1519,10 @@ impl Action {
             }
             _ if self.is_stash_rule() => stash_rule(self, ctx),
             Action::ResolveConflict => resolve_conflict_rule(args, ctx),
+            Action::CommentOnLines
+            | Action::ReplyToComment
+            | Action::ResolveComment
+            | Action::ReopenComment => review_rule(self, args, ctx),
             // The New Workspace dialog needs no repository.
             Action::NewWorkspace => Ok(()),
             // An action with no rule is refused.
@@ -1498,6 +1562,13 @@ impl Action {
                 Effect::Reveal(PathBuf::from(ctx.root.unwrap_or_default()).join(path))
             }
             (Action::FocusCommitMessage, _) => Effect::FocusCommitMessage,
+            (
+                Action::CommentOnLines
+                | Action::ReplyToComment
+                | Action::ResolveComment
+                | Action::ReopenComment,
+                _,
+            ) => review_effect(self, args)?,
             (Action::CreateWorktree, Args::Branch(name)) => Effect::OpenWorktreeDialog {
                 branch: Some(name.clone()),
             },
@@ -1572,8 +1643,59 @@ impl Action {
                 | (ArgKind::Workspace, Args::Workspace(_))
                 | (ArgKind::Commit, Args::Commit(_))
                 | (ArgKind::Stash, Args::Stash { .. })
+                | (ArgKind::Lines, Args::Lines { .. })
+                | (ArgKind::Thread, Args::Thread(_))
         )
     }
+}
+
+/// Whether a review action may run on its target: a repository is open, the comment exists,
+/// and it is in the state the action leaves. Only the person resolves and reopens.
+fn review_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Reason> {
+    repository_open(ctx)?;
+    let Args::Thread(id) = args else {
+        return Ok(());
+    };
+    let Some(placed) = gm_view::review::find(ctx.review, *id) else {
+        return Err("This comment is gone.");
+    };
+    let resolved = placed.thread.status == ReviewStatus::Resolved;
+    match action {
+        Action::ReplyToComment if resolved => Err("Reopen the comment to reply."),
+        Action::ResolveComment if resolved => Err("This comment is already resolved."),
+        Action::ReopenComment if !resolved => Err("This comment is not resolved."),
+        _ => Ok(()),
+    }
+}
+
+/// What a review action does: open the comment box, or resolve at once.
+fn review_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
+    Ok(match (action, args) {
+        (
+            Action::CommentOnLines,
+            Args::Lines {
+                path,
+                start,
+                end,
+                quote,
+            },
+        ) => Effect::OpenReviewComposer(Purpose::Comment {
+            path: path.clone(),
+            start: *start,
+            end: *end,
+            quote: quote.clone(),
+        }),
+        (Action::ReplyToComment, Args::Thread(thread)) => {
+            Effect::OpenReviewComposer(Purpose::Reply { thread: *thread })
+        }
+        (Action::ReopenComment, Args::Thread(thread)) => {
+            Effect::OpenReviewComposer(Purpose::Reopen { thread: *thread })
+        }
+        (Action::ResolveComment, Args::Thread(thread)) => {
+            Effect::Send(vec![CommandKind::ResolveReviewComment { thread: *thread }])
+        }
+        _ => return Err(NOT_AVAILABLE),
+    })
 }
 
 /// What New Branch… opens: the dialog, starting from the branch it was run on, if any.
@@ -2106,6 +2228,7 @@ mod tests {
             repo_open: true,
             selected_file: None,
             members: &[],
+            review: &[],
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
@@ -2120,6 +2243,96 @@ mod tests {
             stashes: None,
             submodules: None,
         }
+    }
+
+    fn review_thread(id: u64, status: ReviewStatus) -> PlacedThread {
+        PlacedThread {
+            thread: gm_schema::ReviewThread {
+                id,
+                anchor: gm_schema::ReviewAnchor {
+                    path: "a.txt".into(),
+                    start_line: 1,
+                    end_line: 1,
+                    lines: vec!["x".into()],
+                    before: Vec::new(),
+                    after: Vec::new(),
+                    commit: None,
+                    branch: None,
+                },
+                status,
+                author: "human".into(),
+                body: "why?".into(),
+                created_at: 0,
+                replies: Vec::new(),
+            },
+            placement: gm_schema::ReviewPlacement::At { start: 1, end: 1 },
+            now: vec!["x".into()],
+        }
+    }
+
+    #[test]
+    fn only_a_resolved_comment_reopens_and_only_an_unresolved_one_takes_a_reply() {
+        let threads = [
+            review_thread(1, ReviewStatus::Open),
+            review_thread(2, ReviewStatus::Resolved),
+        ];
+        let context = Context {
+            review: &threads,
+            ..ctx(&[], "")
+        };
+        let open = Args::Thread(1);
+        let resolved = Args::Thread(2);
+        assert_eq!(
+            Action::ResolveComment.plan(&open, &context),
+            Ok(Effect::Send(vec![CommandKind::ResolveReviewComment {
+                thread: 1
+            }]))
+        );
+        assert_eq!(
+            Action::ReplyToComment.plan(&open, &context),
+            Ok(Effect::OpenReviewComposer(Purpose::Reply { thread: 1 }))
+        );
+        assert!(Action::ReopenComment.enabled(&open, &context).is_err());
+        assert!(Action::ReplyToComment.enabled(&resolved, &context).is_err());
+        assert!(Action::ResolveComment.enabled(&resolved, &context).is_err());
+        assert_eq!(
+            Action::ReopenComment.plan(&resolved, &context),
+            Ok(Effect::OpenReviewComposer(Purpose::Reopen { thread: 2 }))
+        );
+        assert_eq!(
+            Action::ResolveComment.enabled(&Args::Thread(9), &context),
+            Err("This comment is gone.")
+        );
+    }
+
+    #[test]
+    fn comment_on_lines_opens_the_box_on_those_lines() {
+        let context = ctx(&[], "");
+        let lines = Args::Lines {
+            path: "a.txt".into(),
+            start: 2,
+            end: 3,
+            quote: vec!["b".into(), "c".into()],
+        };
+        assert_eq!(
+            Action::CommentOnLines.plan(&lines, &context),
+            Ok(Effect::OpenReviewComposer(Purpose::Comment {
+                path: "a.txt".into(),
+                start: 2,
+                end: 3,
+                quote: vec!["b".into(), "c".into()],
+            }))
+        );
+        let closed = Context {
+            repo_open: false,
+            ..ctx(&[], "")
+        };
+        assert!(Action::CommentOnLines.enabled(&lines, &closed).is_err());
+        assert!(
+            Action::CommentOnLines
+                .enabled(&Args::None, &context)
+                .is_err()
+        );
     }
 
     fn chunk(side: DiffSide) -> Args {
@@ -2251,6 +2464,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&entries, "")
         };
         assert_eq!(
@@ -2323,6 +2537,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -2380,6 +2595,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -2554,6 +2770,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -2624,6 +2841,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             root: None,
             ..ctx(&entries, "")
         };
@@ -2656,6 +2874,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             root: None,
             ..ctx(&entries, "")
         };
@@ -2706,6 +2925,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -2915,6 +3135,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3045,6 +3266,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&modified, "")
         };
         for action in [Action::DiscardFile, Action::DiscardAllChanges] {
@@ -3108,6 +3330,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3156,6 +3379,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3179,6 +3403,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3214,6 +3439,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3243,6 +3469,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(
@@ -3298,6 +3525,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&modified, "")
         };
         assert_eq!(
@@ -3418,6 +3646,7 @@ mod tests {
                 repo_open: false,
                 selected_file: None,
                 members: &[],
+                review: &[],
                 root: None,
                 ..with_stashes(&stashes)
             };
@@ -3520,6 +3749,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             ..ctx(&[], "")
         };
         assert_eq!(

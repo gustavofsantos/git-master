@@ -180,6 +180,8 @@ pub struct StatusView {
     pub(crate) history_scope_menu: bool,
     /// The stash dialog, while it is open (B2).
     pub(crate) new_stash_dialog: Option<NewStashDialog>,
+    /// The comment box under the diff, while it is open.
+    pub(crate) review_box: Option<crate::shell_review::ReviewBox>,
     /// The Result pane of the conflict resolver; its text is the resolver's result (C3b).
     pub(crate) conflict_result: Entity<TextArea>,
     /// The delete-branch dialog, while it is open.
@@ -446,6 +448,7 @@ impl StatusView {
             new_branch_dialog: None,
             history_scope_menu: false,
             new_stash_dialog: None,
+            review_box: None,
             conflict_result,
             delete_dialog: None,
             discard_dialog: None,
@@ -562,6 +565,7 @@ impl StatusView {
         let failed_start = self.take_settled_startup(&event);
         // A member's files come after the workspace's status; a selection they move is shown.
         let members_loaded = matches!(event, Event::MemberStatusesLoaded { .. });
+        self.settle_review_box(&event, window, cx);
         let selected_before = self.model.selected_path().map(str::to_owned);
         let shown = self.model.apply(event);
         if members_loaded && self.model.selected_path() != selected_before.as_deref() {
@@ -607,6 +611,7 @@ impl StatusView {
         if let Some(diffs) = shown {
             self.show_diffs(diffs.unstaged, diffs.staged, cx);
         }
+        self.sync_review(cx);
         // The palette's offers come from the status and the branch listings.
         if self.palette.open && (reload || listed || stashes_listed) {
             self.refresh_palette(cx);
@@ -774,7 +779,15 @@ impl StatusView {
                             if self.model.selected_submodule().is_some() {
                                 self.submodule_pane(cx).into_any_element()
                             } else {
-                                self.diff_pane.clone().into_any_element()
+                                div()
+                                    .size_full()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div().flex_1().min_h(px(0.)).child(self.diff_pane.clone()),
+                                    )
+                                    .children(self.review_box_panel(cx))
+                                    .into_any_element()
                             },
                         )
                     }),
@@ -782,7 +795,7 @@ impl StatusView {
             .children(
                 (self.screen == Screen::WorkingCopy
                     && self.model.compare.tab != ChangesTab::Uncommitted)
-                    .then(|| self.compare_diff_area()),
+                    .then(|| self.compare_diff_area(cx)),
             )
             .children((self.screen == Screen::History).then(|| self.history_page(cx)))
             .children((self.screen == Screen::Code).then(|| self.code_page(cx)))
@@ -813,6 +826,9 @@ impl StatusView {
     /// (the tree marks the new branch), and the diff.
     fn after_status(&mut self, head_before: Option<&str>, cx: &mut Context<Self>) {
         self.request_submodules();
+        // Review comments are placed in the working tree, and an agent writes them from its
+        // shell: the watcher's refresh after either brings them here.
+        self.engine.dispatch(CommandKind::ListReviewComments);
         if self.head_name().as_deref() != head_before {
             self.request_branch_list();
         }
@@ -1047,7 +1063,7 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         match event {
-            DiffPaneEvent::Chunk { action, args } => {
+            DiffPaneEvent::Chunk { action, args } | DiffPaneEvent::Run { action, args } => {
                 self.run_action(*action, args, window, cx);
             }
             DiffPaneEvent::Stage(target) => self.send_line_command(
@@ -1184,6 +1200,9 @@ impl StatusView {
             Ok(Effect::CopyMessage(text)) => self.copy_text(text, "Copied commit message", cx),
             Ok(Effect::Reveal(path)) => Self::reveal(&path, cx),
             Ok(Effect::FocusCommitMessage) => self.focus_commit_message(window, cx),
+            Ok(Effect::OpenReviewComposer(purpose)) => {
+                self.open_review_composer(purpose, window, cx);
+            }
             Ok(Effect::OpenWorktree(path)) => self.open_worktree(&path, cx),
             Ok(Effect::OpenInNewWindow(path)) => self.open_in_new_window(&path, cx),
             Ok(
@@ -1246,6 +1265,7 @@ impl StatusView {
             let detached = reflog::checkout_target(&kind).map(str::to_owned);
             let checkout = matches!(kind, CommandKind::Checkout { .. });
             let refresh = matches!(kind, CommandKind::RefreshStatus);
+            let review = matches!(kind, CommandKind::ResolveReviewComment { .. });
             let remote = matches!(
                 kind,
                 CommandKind::Fetch | CommandKind::Pull | CommandKind::PushWithLease
@@ -1265,6 +1285,9 @@ impl StatusView {
             }
             if refresh {
                 self.start_refresh_indicator(id, cx);
+            }
+            if review {
+                self.model.review.wrote(id);
             }
         }
     }
@@ -1291,6 +1314,7 @@ impl StatusView {
         ActionContext {
             repo_open: self.model.status().is_some(),
             members: self.model.members.listed(),
+            review: self.model.review.threads(),
             selected_file: self.model.selected_path(),
             submodules: Some(&self.model.submodules),
             busy: self.busy_reason(),

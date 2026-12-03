@@ -48,6 +48,10 @@ const ICONS: &[(&str, &[u8])] = icons![
     "x-fill",
     "terminal",
     "terminal-fill",
+    "chat-circle",
+    "chat-circle-fill",
+    "question",
+    "question-fill",
 ];
 
 /// The app icon in both themes, as the PNG sizes the welcome screen draws.

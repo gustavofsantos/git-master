@@ -67,7 +67,7 @@ Both tabs show the changed files the way a commit's file list does, and the diff
 
 The same two limits apply: a file with more than 5,000 lines shows `and N more lines, not shown.`, and after the first 200 files the last line reads `and N more files, not shown.`
 
-The diff is read-only. Select a file and right-click it to open its menu and choose **Copy File Path**.
+The diff is read-only. Select a file and right-click it to open its menu and choose **Copy File Path**. When the diff ends at the commit you have checked out, you can write [review comments](diff-and-staging.md#review-comments) on the files you have not changed since, and the comments already written show under their lines.
 
 ## Staying current
 

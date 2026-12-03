@@ -4,13 +4,15 @@
 //! rows and the selection rules live in `diff_rows`; this file draws them and
 //! maps keys and clicks onto them.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
-use gm_schema::{Change, CommitFile, FileDiff, LineKind, StageTarget};
+use gm_schema::{Change, CommitFile, FileDiff, LineKind, PlacedThread, ReviewStatus, StageTarget};
+use gm_view::review::{ThreadPart, Turn};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla, IntoElement,
-    KeyBinding, Render, ScrollStrategy, ScrollWheelEvent, UniformListScrollHandle, Window, actions,
-    div, prelude::*, px, uniform_list,
+    AnyElement, App, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla,
+    IntoElement, KeyBinding, Pixels, Render, ScrollStrategy, ScrollWheelEvent,
+    UniformListScrollHandle, Window, actions, div, font, prelude::*, px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
@@ -52,7 +54,7 @@ struct KeyRow {
 /// hunk. The letters avoid the registry's shortcuts (⇧⌘R restack, ⇧⌘P push), the
 /// text area's redo (⇧⌘Z), the palette and quit (⌘K, ⌘Q), and Ctrl+Shift+U, which
 /// is the Unicode entry of `IBus` on GNOME: that key never reaches the app there.
-const WORKING_KEYS: [KeyRow; 11] = [
+const WORKING_KEYS: [KeyRow; 12] = [
     KeyRow {
         keys: "up",
         action: "PrevChangedLine",
@@ -107,6 +109,11 @@ const WORKING_KEYS: [KeyRow; 11] = [
         keys: "secondary-shift-o",
         action: "OpenFileAtTop",
         what: "Open the file at the first line in view",
+    },
+    KeyRow {
+        keys: "secondary-shift-c",
+        action: "CommentOnLines",
+        what: "Comment on the selected lines, or the line under the cursor",
     },
 ];
 
@@ -208,6 +215,7 @@ actions!(
         ScrollLineDown,
         ScrollPageUp,
         ScrollPageDown,
+        CommentOnLines,
     ]
 );
 
@@ -232,7 +240,38 @@ pub enum DiffPaneEvent {
     },
     /// The user chose a layout in the header; the shell saves it.
     LayoutChosen(Layout),
+    /// A review action on lines or on a comment, run through the action registry.
+    Run {
+        action: Action,
+        args: Args,
+    },
 }
+
+/// Which lines of a pane are lines of the working tree as it is, so review comments show under
+/// them and are written on them. Other lines are not, or not yet, in the working tree.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ReviewScope {
+    #[default]
+    Off,
+    /// The Working Copy: the unstaged side, and the staged side of a file with nothing unstaged.
+    Working,
+    /// A stack whose new side is `HEAD`: these files have no change in the working tree.
+    Files(HashSet<String>),
+}
+
+/// One row of the list as drawn: a row of the diff (an index into the rows of the layout), or a
+/// row of the review thread `thread` (an index into `review`) under the line it ends on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    Base(usize),
+    Thread { thread: usize, part: ThreadPart },
+}
+
+/// How far a thread is set in from the left of the list, and the padding inside it.
+const THREAD_INSET: f32 = 28.;
+const THREAD_PADDING: f32 = 10.;
+/// The width the text of a thread is cut to before the list was ever measured.
+const FALLBACK_WRAP: f32 = 640.;
 
 /// Visual mode: where it started, and the selection made before it.
 struct Visual {
@@ -273,6 +312,20 @@ pub struct DiffPane {
     /// The working copy's file is not on disk (its diff deletes it), so Open File
     /// is refused. Set with the diffs.
     deleted: bool,
+    /// The review threads of the repository, and which lines here are the working tree's.
+    review: Vec<PlacedThread>,
+    review_scope: ReviewScope,
+    /// The threads folded or unfolded by hand, against `starts_folded`.
+    toggled: HashSet<u64>,
+    /// The rows as drawn when a thread shows; empty when none does, and the rows of the layout
+    /// are drawn as they are. `slot_of_base` and `base_of_slot` map one onto the other.
+    slots: Vec<Slot>,
+    slot_of_base: Vec<usize>,
+    base_of_slot: Vec<usize>,
+    /// The file of each hunk of a stack, by hunk index.
+    hunk_file: Vec<usize>,
+    /// The width the threads' text was cut to: the list's, when it was last drawn.
+    wrap_width: Pixels,
 }
 
 impl EventEmitter<DiffPaneEvent> for DiffPane {}
@@ -317,6 +370,14 @@ impl DiffPane {
             unified_starts: Vec::new(),
             split_starts: Vec::new(),
             deleted: false,
+            review: Vec::new(),
+            review_scope: ReviewScope::Off,
+            toggled: HashSet::new(),
+            slots: Vec::new(),
+            slot_of_base: Vec::new(),
+            base_of_slot: Vec::new(),
+            hunk_file: Vec::new(),
+            wrap_width: px(0.),
         }
     }
 
@@ -358,7 +419,7 @@ impl DiffPane {
                 hunks_of(self.staged.as_ref()),
             );
         }
-        self.rebuild_rows();
+        self.rebuild_rows(cx);
         self.selection = kept;
         self.visual = None;
         self.pending = None;
@@ -387,6 +448,11 @@ impl DiffPane {
         cx: &mut Context<Self>,
     ) {
         let (hunks, ranges) = concat_hunks(diffs);
+        self.hunk_file = ranges
+            .iter()
+            .enumerate()
+            .flat_map(|(file, range)| range.clone().map(move |_| file))
+            .collect();
         let spec: Vec<StackFile> = files
             .iter()
             .zip(ranges)
@@ -420,6 +486,7 @@ impl DiffPane {
         self.pending = None;
         self.discard_armed = None;
         self.cursor = 0;
+        self.rebuild_slots(cx);
         self.scroll_to_file(focus);
         // The list measures its rows on the frame after its rows change, and a
         // scroll asked for on the first frame can be lost. Asking again on the
@@ -482,7 +549,7 @@ impl DiffPane {
         let target = open_target(
             self.starts_for(self.layout),
             &self.new_lines(),
-            self.top_row(),
+            self.top_base(),
         );
         self.emit_open_file(target.file, target.line, cx);
     }
@@ -493,7 +560,7 @@ impl DiffPane {
         let line = file_open_line(
             self.starts_for(self.layout),
             &self.new_lines(),
-            self.top_row(),
+            self.top_base(),
             file,
         );
         self.emit_open_file(file, line, cx);
@@ -526,7 +593,7 @@ impl DiffPane {
     fn scroll_to_file(&self, file: usize) {
         if let Some(&start) = self.starts_for(self.layout).get(file) {
             self.scroll
-                .scroll_to_item_strict(start, ScrollStrategy::Top);
+                .scroll_to_item_strict(self.slot_of(start), ScrollStrategy::Top);
         }
     }
 
@@ -536,7 +603,7 @@ impl DiffPane {
         if self.mode != Mode::ReadOnly {
             return;
         }
-        if let Some(file) = step_from_top(self.starts_for(self.layout), self.top_row(), forward) {
+        if let Some(file) = step_from_top(self.starts_for(self.layout), self.top_base(), forward) {
             self.scroll_to_file(file);
             cx.notify();
         }
@@ -567,7 +634,7 @@ impl DiffPane {
             return 0;
         };
         let visible = (f32::from(window.viewport_size().height) / ROW_HEIGHT).floor() as usize;
-        scroll_padding(self.row_count().saturating_sub(last), visible)
+        scroll_padding(self.row_count().saturating_sub(self.slot_of(last)), visible)
     }
 
     /// The number of rows a page of the list shows, at least one.
@@ -586,7 +653,7 @@ impl DiffPane {
             return;
         }
         self.side = side;
-        self.rebuild_rows();
+        self.rebuild_rows(cx);
         self.scroll_columns = 0;
         self.selection.clear();
         self.visual = None;
@@ -598,19 +665,21 @@ impl DiffPane {
     }
 
     /// Rebuilds the unified rows and their split pairing for the shown side.
-    fn rebuild_rows(&mut self) {
+    fn rebuild_rows(&mut self, cx: &App) {
         self.rows = build_rows(self.diffs(), self.side);
         self.split = split_rows(self.diffs(), self.side);
+        self.rebuild_slots(cx);
     }
 
     /// The row the cursor is on, as an index into the list being drawn. The
     /// cursor walks the unified rows, so in the split view it is mapped to the
     /// split row that holds it.
     fn cursor_ix(&self) -> usize {
-        match self.layout {
+        let base = match self.layout {
             Layout::Unified => self.cursor,
             Layout::Split => self.split.of_unified.get(self.cursor).copied().unwrap_or(0),
-        }
+        };
+        self.slot_of(base)
     }
 
     /// The line the cursor is on, or `None` on a hunk header.
@@ -625,12 +694,50 @@ impl DiffPane {
         }
     }
 
-    /// The rows drawn in the current layout.
-    fn row_count(&self) -> usize {
+    /// The rows of the diff in the current layout, before any thread is put among them.
+    fn base_count(&self) -> usize {
         match self.layout {
             Layout::Unified => self.rows.len(),
             Layout::Split => self.split.rows.len(),
         }
+    }
+
+    /// The rows drawn: the diff's, and the threads' among them.
+    fn row_count(&self) -> usize {
+        if self.slots.is_empty() {
+            self.base_count()
+        } else {
+            self.slots.len()
+        }
+    }
+
+    /// Where diff row `base` is drawn.
+    fn slot_of(&self, base: usize) -> usize {
+        if self.slots.is_empty() {
+            base
+        } else {
+            self.slot_of_base
+                .get(base)
+                .copied()
+                .unwrap_or(self.slots.len() + base.saturating_sub(self.slot_of_base.len()))
+        }
+    }
+
+    /// The diff row drawn at `slot`, or the one a thread drawn there is under.
+    fn base_of(&self, slot: usize) -> usize {
+        if self.slots.is_empty() {
+            slot
+        } else {
+            self.base_of_slot
+                .get(slot)
+                .copied()
+                .unwrap_or_else(|| self.base_count() + slot.saturating_sub(self.base_of_slot.len()))
+        }
+    }
+
+    /// The diff row at the top of the list.
+    fn top_base(&self) -> usize {
+        self.base_of(self.top_row())
     }
 
     /// Shows the layout `layout` without saying so to the shell: used
@@ -641,11 +748,13 @@ impl DiffPane {
         }
         if self.mode == Mode::ReadOnly {
             // The stack keeps the file at the top: its header is where it starts in the new layout.
-            let file = file_at_row(self.starts_for(self.layout), self.top_row());
+            let file = file_at_row(self.starts_for(self.layout), self.top_base());
             self.layout = layout;
+            self.rebuild_slots(cx);
             self.scroll_to_file(file);
         } else {
             self.layout = layout;
+            self.rebuild_slots(cx);
             self.scroll
                 .scroll_to_item(self.cursor_ix(), ScrollStrategy::Center);
         }
@@ -713,19 +822,24 @@ impl DiffPane {
         )
     }
 
-    /// One row of the split list: a hunk header, or a pair of cells.
+    /// One row of the list: a row of the diff, or of a thread under it.
     fn render_ix(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         if ix >= self.row_count() {
             // Padding past the last row (see `padding_rows`): blank, one row high.
             return div().h(px(ROW_HEIGHT)).w_full().into_any_element();
         }
+        let base = match self.slots.get(ix).copied() {
+            None => ix,
+            Some(Slot::Base(base)) => base,
+            Some(Slot::Thread { thread, part }) => return self.thread_row(ix, thread, part, cx),
+        };
         match self.layout {
-            Layout::Unified => self.render_row(ix, ix, cx),
-            Layout::Split => match self.split.rows.get(ix).copied() {
+            Layout::Unified => self.render_row(ix, base, cx),
+            Layout::Split => match self.split.rows.get(base).copied() {
                 Some(SplitRow::HunkHeader { side, hunk_index }) => {
                     self.hunk_row(ix, side, hunk_index, cx)
                 }
-                Some(SplitRow::Pair { old, new }) => self.pair_row(ix, old, new, cx),
+                Some(SplitRow::Pair { old, new }) => self.pair_row(ix, base, old, new, cx),
                 Some(SplitRow::Banner(row)) => self.banner_row(row, cx),
                 None => div().into_any_element(),
             },
@@ -737,17 +851,21 @@ impl DiffPane {
     fn pair_row(
         &self,
         ix: usize,
+        base: usize,
         old: Option<Cell>,
         new: Option<Cell>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // Only the cell of the cursor's own line is on the cursor (a −/+ pair has two).
         let cursor = self.cursor_line();
+        let marked = new.is_some_and(|cell| self.in_open_thread(cell.key));
         div()
+            .group("diff-line")
             .h(px(ROW_HEIGHT))
             .w_full()
             .flex()
             .flex_row()
+            .child(self.comment_gutter(ix, base, marked, cx))
             .child(self.split_cell(ix, 0, old, split_cell_on_cursor(old, cursor), cx))
             .child(self.split_cell(ix, 1, new, split_cell_on_cursor(new, cursor), cx))
             .into_any_element()
@@ -1323,14 +1441,8 @@ impl DiffPane {
             .into_any_element()
     }
 
-    fn line_row(
-        &self,
-        ix: usize,
-        side: Side,
-        hunk_index: usize,
-        line_index: usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn line_row(&self, ix: usize, base: usize, key: LineKey, cx: &mut Context<Self>) -> AnyElement {
+        let (side, hunk_index, line_index) = key;
         let Some(line) = self
             .diffs()
             .hunk(side, hunk_index)
@@ -1377,7 +1489,9 @@ impl DiffPane {
         } else {
             div().w(icon::SMALL).mx_1().flex_none().into_any_element()
         };
+        let marked = self.in_open_thread(key);
         div()
+            .group("diff-line")
             .h(px(ROW_HEIGHT))
             .w_full()
             .flex()
@@ -1385,6 +1499,7 @@ impl DiffPane {
             .items_center()
             .bg(background)
             .font_family(theme::code_font())
+            .child(self.comment_gutter(ix, base, marked, cx))
             .child(number(line.old_no))
             .child(number(line.new_no))
             .child(checkbox)
@@ -1418,7 +1533,7 @@ impl DiffPane {
                 side,
                 hunk_index,
                 line_index,
-            }) => self.line_row(ix, side, hunk_index, line_index, cx),
+            }) => self.line_row(ix, row, (side, hunk_index, line_index), cx),
             Some(row @ (Row::FileHeader { .. } | Row::Notice { .. } | Row::MoreFiles { .. })) => {
                 self.banner_row(row, cx)
             }
@@ -1573,6 +1688,566 @@ impl DiffPane {
     }
 }
 
+/// Review comments in the pane: the threads under the lines they end on, and the lines a
+/// comment can be written on.
+impl DiffPane {
+    /// The threads of the repository, and which lines here are the working tree's. The rows are
+    /// laid out again.
+    pub fn set_review(
+        &mut self,
+        review: &[PlacedThread],
+        scope: ReviewScope,
+        cx: &mut Context<Self>,
+    ) {
+        if self.review == review && self.review_scope == scope {
+            return;
+        }
+        let top = self.top_base();
+        self.review = review.to_vec();
+        self.review_scope = scope;
+        self.rebuild_slots(cx);
+        // The row at the top stays at the top: a thread written above it does not move it.
+        if self.row_count() > 0 {
+            self.scroll
+                .scroll_to_item_strict(self.slot_of(top), ScrollStrategy::Top);
+        }
+        cx.notify();
+    }
+
+    /// The working tree's file, line number and text of diff row `base` of the layout, when the
+    /// row is a line of the working tree as it is (see `ReviewScope`). A removed line is not.
+    fn base_line(&self, base: usize) -> Option<(String, u32, &str)> {
+        let key = match self.layout {
+            Layout::Unified => match self.rows.get(base).copied()? {
+                Row::Line {
+                    side,
+                    hunk_index,
+                    line_index,
+                } => (side, hunk_index, line_index),
+                _ => return None,
+            },
+            Layout::Split => match self.split.rows.get(base).copied()? {
+                SplitRow::Pair {
+                    new: Some(cell), ..
+                } => cell.key,
+                _ => return None,
+            },
+        };
+        self.key_line(key)
+    }
+
+    /// The working tree's file, line number and text of line `key`, as `base_line` says.
+    fn key_line(&self, key: LineKey) -> Option<(String, u32, &str)> {
+        let (side, hunk_index, line_index) = key;
+        let line = self.diffs().hunk(side, hunk_index)?.lines.get(line_index)?;
+        if line.kind == LineKind::Removed {
+            return None;
+        }
+        let path = self.worktree_path(side, hunk_index)?;
+        Some((path, line.new_no?, line.text.as_str()))
+    }
+
+    /// The path of the file hunk `hunk_index` of `side` is in, when its new side is the working
+    /// tree's.
+    fn worktree_path(&self, side: Side, hunk_index: usize) -> Option<String> {
+        match (&self.review_scope, self.mode) {
+            (ReviewScope::Working, Mode::Working) => {
+                let in_worktree =
+                    side == Side::Unstaged || hunks_of(self.unstaged.as_ref()).is_empty();
+                in_worktree.then(|| self.path()).flatten()
+            }
+            (ReviewScope::Files(paths), Mode::ReadOnly) => {
+                let file = *self.hunk_file.get(hunk_index)?;
+                let path = &self.stack_files.get(file)?.path;
+                paths.contains(path).then(|| path.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Lays the rows out again: each thread right under the line it ends on, folded to its
+    /// header when it is folded, its text cut to the width of the list.
+    fn rebuild_slots(&mut self, cx: &App) {
+        self.slots.clear();
+        self.slot_of_base.clear();
+        self.base_of_slot.clear();
+        if self.review.is_empty() || self.review_scope == ReviewScope::Off {
+            return;
+        }
+        let width = if self.wrap_width > px(0.) {
+            self.wrap_width
+        } else {
+            px(FALLBACK_WRAP)
+        };
+        let text_width = (width - px(THREAD_INSET + 2. * THREAD_PADDING + 16.)).max(px(120.));
+        let mut wrapper = cx
+            .text_system()
+            .line_wrapper(font(theme::ui_font()), px(TEXT_SIZE));
+        let mut wrap = |line: &str| -> Vec<usize> {
+            wrapper
+                .wrap_line(&[gpui::LineFragment::text(line)], text_width)
+                .map(|boundary| boundary.ix)
+                .collect()
+        };
+        let mut slots = Vec::new();
+        let mut slot_of_base = Vec::with_capacity(self.base_count());
+        let mut base_of_slot = Vec::new();
+        let mut any = false;
+        for base in 0..self.base_count() {
+            slot_of_base.push(slots.len());
+            base_of_slot.push(base);
+            slots.push(Slot::Base(base));
+            let Some((path, line, text)) = self.base_line(base) else {
+                continue;
+            };
+            let ending: Vec<u64> =
+                gm_view::review::ending_on(&self.review, &path, line, text, true)
+                    .iter()
+                    .map(|placed| placed.thread.id)
+                    .collect();
+            for id in ending {
+                let Some(index) = self.review.iter().position(|p| p.thread.id == id) else {
+                    continue;
+                };
+                let placed = &self.review[index];
+                let folded = gm_view::review::starts_folded(placed) != self.toggled.contains(&id);
+                for part in gm_view::review::thread_parts(placed, folded, &mut wrap) {
+                    base_of_slot.push(base);
+                    slots.push(Slot::Thread {
+                        thread: index,
+                        part,
+                    });
+                    any = true;
+                }
+            }
+        }
+        if any {
+            self.slots = slots;
+            self.slot_of_base = slot_of_base;
+            self.base_of_slot = base_of_slot;
+        }
+    }
+
+    /// The list was drawn at `width`: the threads' text is cut to it again when it changed.
+    fn follow_width(&mut self, cx: &mut Context<Self>) {
+        let width = self.scroll.0.borrow().base_handle.bounds().size.width;
+        if width <= px(0.) || (width - self.wrap_width).abs() < px(1.) {
+            return;
+        }
+        self.wrap_width = width;
+        if !self.review.is_empty() && self.review_scope != ReviewScope::Off {
+            self.rebuild_slots(cx);
+            cx.notify();
+        }
+    }
+
+    /// Folds or unfolds a thread's rows under its header.
+    fn toggle_thread(&mut self, id: u64, cx: &mut Context<Self>) {
+        if !self.toggled.remove(&id) {
+            self.toggled.insert(id);
+        }
+        self.rebuild_slots(cx);
+        cx.notify();
+    }
+
+    /// The lines a new comment goes on, from the Working Copy's keys: the working tree's lines
+    /// among the selected ones, else the line under the cursor. A removed line comments on the
+    /// line after it that is still in the file, else the one before it.
+    fn comment_target(&self) -> Option<Args> {
+        let mut keys: Vec<LineKey> = self.selection.keys().collect();
+        if keys.is_empty() {
+            keys.extend(self.cursor_line());
+        }
+        let numbers: Vec<(String, u32)> = keys
+            .into_iter()
+            .filter_map(|key| self.nearest_line(key))
+            .collect();
+        let (path, _) = numbers.first()?.clone();
+        let start = numbers.iter().map(|(_, n)| *n).min()?;
+        let end = numbers.iter().map(|(_, n)| *n).max()?;
+        Some(self.lines_args(&path, start, end))
+    }
+
+    /// The working tree's line `key` is, or the nearest one in its hunk for a removed line.
+    fn nearest_line(&self, key: LineKey) -> Option<(String, u32)> {
+        let (side, hunk_index, line_index) = key;
+        let hunk = self.diffs().hunk(side, hunk_index)?;
+        let after = (line_index..hunk.lines.len()).map(|i| (side, hunk_index, i));
+        let before = (0..line_index).rev().map(|i| (side, hunk_index, i));
+        after
+            .chain(before)
+            .find_map(|candidate| self.key_line(candidate))
+            .map(|(path, number, _)| (path, number))
+    }
+
+    /// The target of a comment on lines `start..=end` of `path`, with their text as the diff
+    /// shows it.
+    fn lines_args(&self, path: &str, start: u32, end: u32) -> Args {
+        let diffs = self.diffs();
+        let mut quote: Vec<(u32, String)> = [Side::Unstaged, Side::Staged]
+            .into_iter()
+            .flat_map(|side| diffs.hunks(side).iter().enumerate().map(move |h| (side, h)))
+            .filter(|(side, (hunk_index, _))| {
+                self.worktree_path(*side, *hunk_index).as_deref() == Some(path)
+            })
+            .flat_map(|(_, (_, hunk))| hunk.lines.iter())
+            .filter(|line| line.kind != LineKind::Removed)
+            .filter_map(|line| {
+                let number = line.new_no?;
+                (start..=end)
+                    .contains(&number)
+                    .then(|| (number, line.text.clone()))
+            })
+            .collect();
+        quote.sort_by_key(|(number, _)| *number);
+        quote.dedup_by_key(|(number, _)| *number);
+        Args::Lines {
+            path: path.to_owned(),
+            start,
+            end,
+            quote: quote.into_iter().map(|(_, text)| text).collect(),
+        }
+    }
+
+    /// The comment key: the box opens on the selected lines or the cursor's.
+    fn comment_at_cursor(&mut self, cx: &mut Context<Self>) {
+        if let Some(args) = self.comment_target() {
+            cx.emit(DiffPaneEvent::Run {
+                action: Action::CommentOnLines,
+                args,
+            });
+        }
+    }
+
+    /// The comment button of diff row `base`: the box opens on its line.
+    fn comment_on_base(&mut self, base: usize, cx: &mut Context<Self>) {
+        if let Some((path, line, _)) = self.base_line(base) {
+            let args = self.lines_args(&path, line, line);
+            cx.emit(DiffPaneEvent::Run {
+                action: Action::CommentOnLines,
+                args,
+            });
+        }
+    }
+
+    /// Whether line `key` is in a thread that is not resolved: its row is marked.
+    fn in_open_thread(&self, key: LineKey) -> bool {
+        if self.review.is_empty() {
+            return false;
+        }
+        self.key_line(key).is_some_and(|(path, number, _)| {
+            gm_view::review::on_line(&self.review, &path, number, false)
+                .next()
+                .is_some()
+        })
+    }
+
+    /// The narrow column before a line's numbers when comments show here: a bar on a line a
+    /// thread that is not resolved is on, and a comment button, shown under the pointer, on a
+    /// line of the working tree.
+    fn comment_gutter(
+        &self,
+        ix: usize,
+        base: usize,
+        marked: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.review_scope == ReviewScope::Off {
+            return div().into_any_element();
+        }
+        let slot = div()
+            .w(px(18.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(marked, |slot| {
+                slot.border_l_2().border_color(theme::accent())
+            });
+        if self.base_line(base).is_none() {
+            return slot.into_any_element();
+        }
+        slot.child(
+            div()
+                .id(("diff-comment", ix))
+                .invisible()
+                .group_hover("diff-line", gpui::Styled::visible)
+                .cursor_pointer()
+                .child(icon::view(Icon::Comment, icon::SMALL, theme::accent()))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.comment_on_base(base, cx);
+                })),
+        )
+        .into_any_element()
+    }
+
+    /// One row of thread `thread` (an index into `review`).
+    fn thread_row(
+        &self,
+        ix: usize,
+        thread: usize,
+        part: ThreadPart,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(placed) = self.review.get(thread) else {
+            return div().h(px(ROW_HEIGHT)).into_any_element();
+        };
+        let content = match part {
+            ThreadPart::Header => return self.thread_header(ix, placed, cx),
+            ThreadPart::Changed => div()
+                .text_color(theme::muted())
+                .child("Its lines changed since the comment was written:"),
+            ThreadPart::Was(index) => code_line(
+                "−",
+                placed.thread.anchor.lines.get(index),
+                theme::removed_fg(),
+            ),
+            ThreadPart::Now(index) => code_line("+", placed.now.get(index), theme::added_fg()),
+            ThreadPart::Author(message) => {
+                let Some((author, at, _)) = gm_view::review::message(placed, message) else {
+                    return div().h(px(ROW_HEIGHT)).into_any_element();
+                };
+                let agent = gm_view::review::is_agent(author);
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(capitalised(gm_view::review::who(author))),
+                    )
+                    .children(agent.then(|| tag("Agent", theme::muted())))
+                    .child(
+                        div()
+                            .text_color(theme::muted())
+                            .child(gm_view::time::relative_time(unix_now(), at)),
+                    )
+            }
+            ThreadPart::Text {
+                message,
+                start,
+                end,
+            } => {
+                let text = gm_view::review::message(placed, message)
+                    .and_then(|(_, _, body)| body.get(start..end))
+                    .unwrap_or_default();
+                div().child(text.to_owned())
+            }
+        };
+        thread_card(
+            state_colour(placed),
+            content
+                .flex_1()
+                .min_w(px(0.))
+                .overflow_hidden()
+                .whitespace_nowrap(),
+        )
+        .into_any_element()
+    }
+
+    /// A thread's header: its state, the lines it is on, how many messages, and its actions.
+    fn thread_header(
+        &self,
+        ix: usize,
+        placed: &PlacedThread,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = placed.thread.id;
+        let folded = gm_view::review::starts_folded(placed) != self.toggled.contains(&id);
+        let resolved = placed.thread.status == ReviewStatus::Resolved;
+        let lines = match placed.placement.lines() {
+            Some((start, end)) if start == end => format!("Line {start}"),
+            Some((start, end)) => format!("Lines {start}–{end}"),
+            None => "Outdated".to_owned(),
+        };
+        let messages = placed.thread.replies.len() + 1;
+        let count = if messages == 1 {
+            "1 comment".to_owned()
+        } else {
+            format!("{messages} comments")
+        };
+        let run = |action: Action, label: &'static str, key: &'static str| {
+            chunk_button((key, ix), label, true, theme::text()).on_click(cx.listener(
+                move |_, _: &ClickEvent, _, cx| {
+                    cx.emit(DiffPaneEvent::Run {
+                        action,
+                        args: Args::Thread(id),
+                    });
+                },
+            ))
+        };
+        let actions = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .when(!resolved, |row| {
+                row.child(run(Action::ReplyToComment, "Reply", "thread-reply"))
+                    .child(run(Action::ResolveComment, "Resolve", "thread-resolve"))
+            })
+            .when(resolved, |row| {
+                row.child(run(Action::ReopenComment, "Reopen", "thread-reopen"))
+            });
+        let caret = if folded {
+            Icon::CaretRight
+        } else {
+            Icon::CaretDown
+        };
+        let fold = div()
+            .id(("thread-fold", ix))
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .cursor_pointer()
+            .child(icon::view(caret, icon::SMALL, theme::muted()))
+            .child(icon::view(
+                state_icon(placed),
+                icon::SMALL,
+                state_colour(placed),
+            ))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(lines))
+            .child(div().text_color(theme::muted()).child(format!("· {count}")))
+            .child(tag(state_label(placed), state_colour(placed)))
+            .when(folded, |row| {
+                row.child(
+                    div()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .text_color(theme::muted())
+                        .child(first_line(&placed.thread.body)),
+                )
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.toggle_thread(id, cx);
+            }));
+        let row = div()
+            .flex_1()
+            .min_w(px(0.))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(fold)
+            .child(actions);
+        thread_card(state_colour(placed), row).into_any_element()
+    }
+}
+
+/// The frame of one row of a thread: set in from the left, on the panel colour, with a bar in
+/// the colour of its state. The row's content goes in it.
+fn thread_card(colour: Hsla, content: impl IntoElement) -> Div {
+    div()
+        .h(px(ROW_HEIGHT))
+        .w_full()
+        .pl(px(THREAD_INSET))
+        .pr(px(16.))
+        .child(
+            div()
+                .size_full()
+                .px(px(THREAD_PADDING))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .overflow_hidden()
+                .bg(theme::panel())
+                .border_l_2()
+                .border_color(colour)
+                .font_family(theme::ui_font())
+                .child(content),
+        )
+}
+
+/// The text size of the pane (`text_sm`), which a thread's text is cut to fit.
+const TEXT_SIZE: f32 = 14.;
+
+/// Now, in Unix seconds, for the relative time of a message.
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_secs()).ok())
+        .unwrap_or(0)
+}
+
+/// The word with its first letter in capitals: `You`, `Claude`.
+fn capitalised(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+/// The first line of a text, for a folded thread.
+fn first_line(text: &str) -> String {
+    text.lines().next().unwrap_or_default().to_owned()
+}
+
+/// The state of a thread as its header says it.
+fn state_label(placed: &PlacedThread) -> &'static str {
+    match gm_view::review::state_word(placed) {
+        "asked" => "Asked",
+        "handled" => "Handled",
+        "resolved" => "Resolved",
+        _ => "Open",
+    }
+}
+
+/// The colour of a thread's state: what waits for the person stands out, resolved is quiet.
+fn state_colour(placed: &PlacedThread) -> Hsla {
+    match (placed.thread.status, gm_view::review::turn(placed)) {
+        (ReviewStatus::Resolved, _) => theme::muted(),
+        (ReviewStatus::Handled, _) => theme::added_fg(),
+        (_, Turn::Waiting) => theme::warn_fg(),
+        _ => theme::accent(),
+    }
+}
+
+/// The icon of a thread's state, as the terminal companion has it.
+fn state_icon(placed: &PlacedThread) -> Icon {
+    match gm_view::review::state_word(placed) {
+        "asked" => Icon::Question,
+        "handled" => Icon::Check,
+        "resolved" => Icon::CheckCircle,
+        _ => Icon::Comment,
+    }
+}
+
+/// A small word in a rounded outline: a thread's state, or `Agent`.
+fn tag(text: &'static str, colour: Hsla) -> Div {
+    div()
+        .flex_none()
+        .px_1()
+        .rounded_sm()
+        .border_1()
+        .border_color(colour)
+        .text_xs()
+        .text_color(colour)
+        .child(text)
+}
+
+/// A line of code a thread quotes, with its sign.
+fn code_line(sign: &'static str, text: Option<&String>, colour: Hsla) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .gap_2()
+        .font_family(theme::code_font())
+        .text_color(colour)
+        .child(sign)
+        .child(text.cloned().unwrap_or_default())
+}
+
 /// A list row of plain text, one row high.
 fn text_row(text: &str, colour: Hsla) -> AnyElement {
     div()
@@ -1706,12 +2381,14 @@ fn binding(action: &str, keys: &str, context: &'static str) -> KeyBinding {
         "ScrollPageUp" => KeyBinding::new(keys, ScrollPageUp, context),
         "ScrollPageDown" => KeyBinding::new(keys, ScrollPageDown, context),
         "LeaveCommit" => KeyBinding::new(keys, LeaveCommit, context),
+        "CommentOnLines" => KeyBinding::new(keys, CommentOnLines, context),
         other => panic!("no diff pane action named {other}"),
     }
 }
 
 impl Render for DiffPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_width(cx);
         let body = match self.placeholder() {
             Some(message) => div()
                 .flex_1()
@@ -1759,6 +2436,7 @@ impl Render for DiffPane {
             }))
             .on_action(cx.listener(|this, _: &ClearSelection, _, cx| this.escape(cx)))
             .on_action(cx.listener(|this, _: &ToggleVisual, _, cx| this.toggle_visual(cx)))
+            .on_action(cx.listener(|this, _: &CommentOnLines, _, cx| this.comment_at_cursor(cx)))
             .size_full()
             .flex()
             .flex_col()
@@ -1845,10 +2523,15 @@ mod tests {
         // The commit's previous file is the one exception: ⇧⌘P is Push With Lease's
         // label. Nothing binds that label, and its key is not chosen yet.
         // The chunk actions are this pane's own: their label is the key bound here.
-        // The comment key's label is this key too (B4c), as the chunk actions' are.
+        // Comment on Lines is this pane's own too: its label is the key bound here.
         let registry: Vec<&str> = Action::ALL
             .iter()
-            .filter(|action| !matches!(action, Action::StageChunk | Action::UnstageChunk))
+            .filter(|action| {
+                !matches!(
+                    action,
+                    Action::StageChunk | Action::UnstageChunk | Action::CommentOnLines
+                )
+            })
             .filter_map(|action| action.spec().shortcut)
             .collect();
         for row in WORKING_KEYS.iter().chain(COMMIT_KEYS.iter()) {

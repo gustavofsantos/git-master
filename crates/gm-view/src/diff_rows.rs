@@ -764,6 +764,11 @@ impl Selection {
         self.keys.len()
     }
 
+    /// The selected lines, in order.
+    pub fn keys(&self) -> impl Iterator<Item = LineKey> + '_ {
+        self.keys.iter().copied()
+    }
+
     pub fn clear(&mut self) {
         self.keys.clear();
     }

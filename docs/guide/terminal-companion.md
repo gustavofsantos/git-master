@@ -193,7 +193,7 @@ In a [workspace](workspaces.md), started at the workspace's folder, the command 
 
 ## Review comments
 
-A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The companion writes and reads the same comments as [`gitmaster review`](../reference/cli.md#review): an agent lists them in its shell, changes the code, and marks each one handled with a summary; you read what it did here, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree.
+A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The companion writes and reads the same comments as [`gitmaster review`](../reference/cli.md#review) and the [window](diff-and-staging.md#review-comments): an agent lists them in its shell, changes the code, and marks each one handled with a summary; you read what it did here, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree.
 
 ### Write a comment
 

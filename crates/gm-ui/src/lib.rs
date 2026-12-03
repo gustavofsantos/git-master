@@ -47,6 +47,7 @@ mod reflog;
 mod remote_op;
 mod resize;
 mod resize_handle;
+mod review;
 mod shell_code;
 mod shell_commit;
 mod shell_compare;
@@ -55,6 +56,7 @@ mod shell_history;
 mod shell_list;
 mod shell_members;
 mod shell_reflog;
+mod shell_review;
 mod shell_search;
 mod shell_sidebar;
 mod shell_stashes;
@@ -211,6 +213,7 @@ fn bind_keys(cx: &mut App) {
     ]);
     composer::bind_keys(cx);
     diff_pane::bind_keys(cx);
+    shell_review::bind_keys(cx);
 }
 
 /// The window is the app: closing it quits, and so does ⌘Q from the app menu.

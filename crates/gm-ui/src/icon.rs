@@ -27,6 +27,10 @@ pub enum Icon {
     Restore,
     Close,
     Terminal,
+    /// A review comment.
+    Comment,
+    /// A review comment whose last word is an agent's question.
+    Question,
 }
 
 impl Icon {
@@ -48,6 +52,8 @@ impl Icon {
         Self::Restore,
         Self::Close,
         Self::Terminal,
+        Self::Comment,
+        Self::Question,
     ];
 
     fn name(self) -> &'static str {
@@ -66,6 +72,8 @@ impl Icon {
             Self::Restore => "copy",
             Self::Close => "x",
             Self::Terminal => "terminal",
+            Self::Comment => "chat-circle",
+            Self::Question => "question",
         }
     }
 

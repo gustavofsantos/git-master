@@ -670,6 +670,7 @@ mod tests {
             repo_open: true,
             selected_file: None,
             members: &[],
+            review: &[],
             busy: None,
             entries,
             staged_count: 0,
@@ -1020,6 +1021,7 @@ mod tests {
             repo_open: false,
             selected_file: None,
             members: &[],
+            review: &[],
             root: None,
             ..ctx(&[])
         };

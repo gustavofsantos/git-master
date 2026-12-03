@@ -20,6 +20,8 @@ use crate::worktree_list;
 const NO_BRANCH: Reason = "No branch to choose from.";
 const NO_FILE: Reason = "No file in the working copy.";
 const NEEDS_CHUNK: Reason = "Pick a chunk in the diff first.";
+const NEEDS_LINES: Reason = "Pick lines in a diff first.";
+const NEEDS_COMMENT: Reason = "Pick a comment in a diff first.";
 const NEEDS_COMMIT: Reason = "Pick a commit in the history first.";
 const NEEDS_REFLOG_COMMIT: Reason = "Pick a commit on the Reflog page first.";
 const NO_WORKTREE: Reason = "No worktree to choose from.";
@@ -541,6 +543,9 @@ fn action_row(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry])
         ),
         // A chunk exists only in the diff pane, so the palette lists it disabled.
         ArgKind::Chunk => disabled_run(action, NEEDS_CHUNK),
+        // Lines and comments are picked in a diff, so the palette lists these disabled.
+        ArgKind::Lines => disabled_run(action, NEEDS_LINES),
+        ArgKind::Thread => disabled_run(action, NEEDS_COMMENT),
         // A commit is named by the panel it is shown in (the history's or the Reflog's), so
         // the palette lists it disabled. The palette has no picker of commits to offer.
         ArgKind::Commit => disabled_run(action, commit_reason(action)),
@@ -697,7 +702,12 @@ fn pick(action: Action, ctx: &ActionContext<'_>, branches: &[BranchEntry]) -> Ve
                 target_row(action, Section::Stashes, label, stash_args(entry), ctx)
             })
             .collect(),
-        ArgKind::None | ArgKind::OptionalBranch | ArgKind::Chunk | ArgKind::Commit => Vec::new(),
+        ArgKind::None
+        | ArgKind::OptionalBranch
+        | ArgKind::Chunk
+        | ArgKind::Commit
+        | ArgKind::Lines
+        | ArgKind::Thread => Vec::new(),
     }
 }
 
@@ -801,6 +811,7 @@ mod tests {
             remote_running: false,
             stashes: None,
             members: &[],
+            review: &[],
         }
     }
 

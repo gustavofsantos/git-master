@@ -22,6 +22,7 @@ use crate::new_stash::StashCreate;
 use crate::quick_open::QuickOpen;
 use crate::reflog::{DetachedCheckout, ReflogList};
 use crate::remote_op::{Outcome, RemoteOp};
+use crate::review::ReviewState;
 use crate::stash_apply::Applying;
 use crate::stash_drop::Dropping;
 use crate::stashes::StashList;
@@ -162,6 +163,8 @@ pub struct Model {
     /// Moving a changed file to a branch or a worktree: the drag, the hover check,
     /// the popover and the move in flight.
     pub move_file: MoveFile,
+    /// The review comments of the repository, placed in its working tree.
+    pub review: ReviewState,
 }
 
 /// The page a commit read belongs to: the history (H3, H4), the Stashes page
@@ -600,6 +603,22 @@ impl Model {
             && state.is_terminal()
         {
             self.end_refresh(*id);
+        }
+        // A review write the engine refused says why on the status bar.
+        if let Event::OperationChanged {
+            id, state, detail, ..
+        } = &event
+            && state.is_terminal()
+            && self.review.is_write(*id)
+        {
+            self.review.ended(*id);
+            if *state == OperationState::Failed {
+                self.error = Some(
+                    detail
+                        .clone()
+                        .unwrap_or_else(|| "The review comment was not written.".to_owned()),
+                );
+            }
         }
         match event {
             Event::StatusLoaded { id, status } => {
@@ -1132,9 +1151,12 @@ impl Model {
         // not ask.
         | Event::ChangeStatsLoaded { .. }
         | Event::BlameLoaded { .. }
-        // Review comments are shown by the terminal companion; the window does not ask yet.
-        | Event::ReviewCommentsListed { .. }
+        // The new thread's id says nothing the listing after it does not.
         | Event::ReviewCommentAdded { .. } => None,
+            Event::ReviewCommentsListed { id, threads } => {
+                self.review.listed(id, threads);
+                None
+            }
             // The read opens the resolver; the staged note is the resolver's own.
             Event::ConflictRead { id, read } => {
                 // A read after a forget keeps the note that says so.
@@ -1249,6 +1271,7 @@ impl Model {
         self.notice_icon = None;
         self.notice_open = None;
         self.move_file = MoveFile::default();
+        self.review.reset();
         self.history = HistoryList::default();
         self.commit = CommitPane::Empty;
         self.history_scope.reset();
