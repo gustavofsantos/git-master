@@ -1074,6 +1074,7 @@ impl Model {
             // dialog (W6), not here yet.
             // The app does not start Update Workspace yet.
             | Event::WorkspaceUpdated { .. }
+            | Event::MemberStatusesLoaded { .. }
             | Event::WorktreeInspected { .. }
             | Event::PrunableListed { .. }
             | Event::MergedBranchesListed { .. }
@@ -1458,6 +1459,7 @@ fn checkout_message(detail: Option<&str>) -> String {
 fn event_id(event: &Event) -> OperationId {
     match event {
         Event::StatusLoaded { id, .. }
+        | Event::MemberStatusesLoaded { id, .. }
         | Event::OperationChanged { id, .. }
         | Event::DiffLoaded { id, .. }
         | Event::ChangeStatsLoaded { id, .. }

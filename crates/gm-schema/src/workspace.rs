@@ -5,6 +5,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::status::RepoStatus;
+
 /// One workspace under the root, as `gitmaster workspace list` prints it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WorkspaceRow {
@@ -109,4 +111,28 @@ pub struct MemberUpdate {
     pub from: Option<String>,
     pub to: Option<String>,
     pub reason: Option<String>,
+}
+
+/// One member of the open workspace with its own status, for the window's Members page and the
+/// member groups of the Working Copy. The paths of `status` are relative to the member's folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MemberStatus {
+    /// The member's folder, relative to the workspace.
+    pub member: String,
+    /// The main checkout of the repository the member is a worktree of.
+    pub repo: String,
+    /// The branch `.gitmodules` records for the member; `None` for a following member.
+    pub branch: Option<String>,
+    /// The remote branch a following member follows.
+    pub follow: Option<String>,
+    /// The commit the workspace's `HEAD` records for the member, when it records one.
+    pub recorded: Option<String>,
+    /// The commits of the member's `HEAD` that the workspace does not record.
+    pub new_commits: u32,
+    /// The member's folder is gone.
+    pub missing: bool,
+    /// The member's status; `None` when the folder is gone or Git failed.
+    pub status: Option<RepoStatus>,
+    /// Git's message when reading the member failed.
+    pub error: Option<String>,
 }

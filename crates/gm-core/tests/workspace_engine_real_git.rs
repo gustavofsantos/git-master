@@ -8,8 +8,9 @@ use std::process::Command as Process;
 use gm_core::Engine;
 use gm_core::git::SubprocessGit;
 use gm_schema::{
-    BranchHow, Command, CommandKind, Event, MemberPlan, MemberRequest, OperationId, OperationState,
-    RemovalBlocker, RemovalBlockerKind, WorkspaceProblem, WorkspaceRow,
+    BranchHow, Command, CommandKind, DiffSide, Event, MemberPlan, MemberRequest, MemberStatus,
+    OperationId, OperationState, RemovalBlocker, RemovalBlockerKind, StageTarget, WorkspaceProblem,
+    WorkspaceRow,
 };
 
 fn git_in(dir: &Path, args: &[&str]) -> String {
@@ -731,6 +732,117 @@ fn switch_member_branch_shows_git_refusal_and_writes_nothing() {
     assert!(refusal(&held).is_some(), "{held:?}");
     assert_eq!(git_in(&member, &["branch", "--show-current"]), "feat/c");
     assert_eq!(recorded_branch(&ws), "feat/c");
+}
+
+/// The members' statuses an event list carries, if any.
+fn member_statuses(events: &[Event]) -> Option<Vec<MemberStatus>> {
+    events.iter().find_map(|event| match event {
+        Event::MemberStatusesLoaded { members, .. } => Some(members.clone()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_workspace_status_carries_each_member_status_and_a_repository_none() {
+    let scratch = Scratch::new();
+    let c = scratch.repo("c");
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "st");
+    std::fs::write(member.join("new.txt"), "x\n").unwrap();
+
+    let events = harness.human(CommandKind::RefreshStatus);
+
+    let members = member_statuses(&events).expect("a workspace answers its members");
+    assert_eq!(members.len(), 1);
+    let row = &members[0];
+    assert_eq!(row.member, "c");
+    assert_eq!(row.branch.as_deref(), Some("feat/c"));
+    assert!(!row.missing);
+    let status = row.status.as_ref().expect("the member's status");
+    assert_eq!(status.branch.head.as_deref(), Some("feat/c"));
+    assert!(
+        status
+            .entries
+            .iter()
+            .any(|entry| entry.path == "new.txt" && entry.untracked),
+        "{status:?}"
+    );
+
+    harness.open(&c);
+    let plain = harness.human(CommandKind::RefreshStatus);
+    assert!(member_statuses(&plain).is_none(), "{plain:?}");
+}
+
+#[test]
+fn a_member_path_is_diffed_staged_and_committed_in_the_member() {
+    let scratch = Scratch::new();
+    let c = scratch.repo("c");
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "rt");
+    let ws = scratch.ws("rt");
+    let ws_head = git_in(&ws, &["rev-parse", "HEAD"]);
+    std::fs::write(member.join("a.txt"), "one\ntwo\n").unwrap();
+
+    let diff = harness.human(CommandKind::LoadDiff {
+        path: "c/a.txt".into(),
+        side: DiffSide::Unstaged,
+    });
+    let loaded = diff
+        .iter()
+        .find_map(|event| match event {
+            Event::DiffLoaded { diff, .. } => Some(diff.clone()),
+            _ => None,
+        })
+        .expect("the member's diff");
+    assert_eq!(loaded.path, "c/a.txt", "named as the window asked");
+    assert_eq!(loaded.hunks.len(), 1);
+
+    let hunk = loaded.hunks[0].id.clone();
+    let staged = harness.human(CommandKind::Stage {
+        target: StageTarget::Hunk {
+            path: "c/a.txt".into(),
+            hunk,
+        },
+    });
+    assert!(done(&staged), "{staged:?}");
+    assert_eq!(
+        git_in(&member, &["diff", "--cached", "--name-only"]),
+        "a.txt"
+    );
+    let entry = member_statuses(&staged).unwrap()[0]
+        .status
+        .clone()
+        .unwrap()
+        .entries
+        .into_iter()
+        .find(|entry| entry.path == "a.txt")
+        .unwrap();
+    assert!(entry.staged.is_some(), "{entry:?}");
+
+    let committed = harness.human(CommandKind::Commit {
+        message: "Second line".into(),
+        member: Some("c".into()),
+    });
+    assert!(done(&committed), "{committed:?}");
+    assert_eq!(
+        git_in(&member, &["log", "-1", "--format=%s"]),
+        "Second line"
+    );
+    assert_eq!(
+        git_in(&ws, &["rev-parse", "HEAD"]),
+        ws_head,
+        "the workspace is not committed"
+    );
+    assert_eq!(member_statuses(&committed).unwrap()[0].new_commits, 1);
+
+    let unknown = harness.human(CommandKind::Commit {
+        message: "x".into(),
+        member: Some("nope".into()),
+    });
+    assert!(
+        refusal(&unknown).is_some_and(|reason| reason.contains("there is no member nope")),
+        "{unknown:?}"
+    );
 }
 
 #[test]

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use gm_schema::{
-    BranchEntry, BranchHow, MemberPlan, MemberRequest, MemberUpdate, RemovalBlocker,
+    BranchEntry, BranchHow, MemberPlan, MemberRequest, MemberStatus, MemberUpdate, RemovalBlocker,
     RemovalBlockerKind, StatusEntry, UpdateResult, WorkspaceProblem, WorkspaceRow, WorktreeEntry,
     WorktreeMode,
 };
@@ -680,6 +680,65 @@ impl<'a> Workspaces<'a> {
             .and_then(|count| count.trim().parse().ok())
             .unwrap_or(0);
         Ok(row)
+    }
+
+    /// Every member of the workspace at `ws` with its own status, in the order of `.gitmodules`.
+    /// A member whose folder is gone, or whose status Git cannot read, is listed with no
+    /// status; the second carries Git's message.
+    pub fn member_statuses(&self, ws: &Path) -> Result<Vec<MemberStatus>, Error> {
+        Ok(self
+            .members(ws)?
+            .into_iter()
+            .map(|member| self.member_status(ws, member))
+            .collect())
+    }
+
+    fn member_status(&self, ws: &Path, member: Member) -> MemberStatus {
+        let recorded = self.recorded(ws, &member.path);
+        let dir = ws.join(&member.path);
+        let mut row = MemberStatus {
+            member: member.path,
+            repo: member.url,
+            branch: member.branch,
+            follow: member.follow,
+            recorded,
+            new_commits: 0,
+            missing: !dir.exists(),
+            status: None,
+            error: None,
+        };
+        if row.missing {
+            return row;
+        }
+        match self.git.status(&dir) {
+            Ok(status) => row.status = Some(status),
+            Err(error) => {
+                row.error = Some(error.0);
+                return row;
+            }
+        }
+        let range = match &row.recorded {
+            Some(sha) => format!("{sha}..HEAD"),
+            None => "HEAD".to_owned(),
+        };
+        row.new_commits = self
+            .sub
+            .text_if(&dir, &["rev-list", "--count", &range])
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or(0);
+        row
+    }
+
+    /// The member of the workspace at `ws` that `path`, relative to the workspace, lies in, and
+    /// the path relative to that member. `None` for a path of the workspace's own files, and for
+    /// a member whose folder is gone.
+    pub fn member_of_path(&self, ws: &Path, path: &str) -> Option<(String, String)> {
+        let members = self.members(ws).ok()?;
+        members.into_iter().find_map(|member| {
+            let inner = path.strip_prefix(&member.path)?.strip_prefix('/')?;
+            (!inner.is_empty() && ws.join(&member.path).is_dir())
+                .then(|| (member.path, inner.to_owned()))
+        })
     }
 
     /// The commit the workspace's committed `HEAD` records for the member at `path`, when it has one.

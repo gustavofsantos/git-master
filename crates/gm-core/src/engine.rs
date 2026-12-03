@@ -864,26 +864,33 @@ impl Engine {
             CommandKind::LoadChangeStats => self.load_change_stats(id),
             CommandKind::Stage { target } => {
                 let root = self.open_root()?;
-                self.git.stage(&root, target).map_err(|e| e.0)?;
+                let (repo, target) = self.routed_target(&root, target);
+                self.git.stage(&repo, &target).map_err(|e| e.0)?;
                 self.reload_status(id, &root)
             }
             CommandKind::Unstage { target } => {
                 let root = self.open_root()?;
-                self.git.unstage(&root, target).map_err(|e| e.0)?;
+                let (repo, target) = self.routed_target(&root, target);
+                self.git.unstage(&repo, &target).map_err(|e| e.0)?;
                 self.reload_status(id, &root)
             }
             CommandKind::DiscardHunk { path, hunk } => {
                 let root = self.open_root()?;
-                self.git.discard_hunk(&root, path, hunk).map_err(|e| e.0)?;
+                let (repo, path) = self.routed(&root, path);
+                self.git.discard_hunk(&repo, &path, hunk).map_err(|e| e.0)?;
                 self.reload_status(id, &root)
             }
             CommandKind::DiscardFile { .. } => self.discard_file(id, kind),
-            CommandKind::Commit { message } => {
+            CommandKind::Commit { message, member } => {
                 if message.trim().is_empty() {
                     return Err("the commit message is empty".to_owned());
                 }
                 let root = self.open_root()?;
-                let oid = self.git.commit(&root, message).map_err(|e| e.0)?;
+                let repo = match member {
+                    Some(name) => self.member_target(&root, name)?.root,
+                    None => root.clone(),
+                };
+                let oid = self.git.commit(&repo, message).map_err(|e| e.0)?;
                 self.committed(id, &root, oid)
             }
             CommandKind::RecordCombination => self.record_combination(id),
@@ -2122,7 +2129,14 @@ impl Engine {
         side: gm_schema::DiffSide,
     ) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
-        let diff = self.git.diff(&root, path, side).map_err(|e| e.0)?;
+        let (repo, inner) = self.routed(&root, path);
+        let mut diff = self.git.diff(&repo, &inner, side).map_err(|e| e.0)?;
+        if inner != path {
+            // Name the member's file as the front end asked for it: by its path in the workspace.
+            let member = &path[..path.len() - inner.len()];
+            path.clone_into(&mut diff.path);
+            diff.old_path = diff.old_path.map(|old| format!("{member}{old}"));
+        }
         Ok(vec![Event::DiffLoaded { id, side, diff }])
     }
 
@@ -2265,8 +2279,9 @@ impl Engine {
             return Err("not a discard command".to_owned());
         };
         let root = self.open_root()?;
+        let (repo, path) = self.routed(&root, path);
         self.git
-            .discard_file(&root, path, *include_staged)
+            .discard_file(&repo, &path, *include_staged)
             .map_err(|e| e.0)?;
         self.reload_status(id, &root)
     }
@@ -2280,15 +2295,67 @@ impl Engine {
         status: gm_schema::RepoStatus,
     ) -> Result<Vec<Event>, String> {
         let worktrees = self.git.worktrees(root).map_err(|e| e.0)?;
-        Ok(vec![
-            Event::StatusLoaded { id, status },
-            Event::WorktreesLoaded { id, worktrees },
-        ])
+        let mut events = vec![Event::StatusLoaded { id, status }];
+        events.extend(self.member_statuses(id, root));
+        events.push(Event::WorktreesLoaded { id, worktrees });
+        Ok(events)
     }
 
     fn reload_status(&self, id: OperationId, root: &std::path::Path) -> Result<Vec<Event>, String> {
         let status = self.git.status(root).map_err(|e| e.0)?;
-        Ok(vec![Event::StatusLoaded { id, status }])
+        let mut events = vec![Event::StatusLoaded { id, status }];
+        events.extend(self.member_statuses(id, root));
+        Ok(events)
+    }
+
+    /// The members' own statuses, after the status of a workspace with members; nothing for any
+    /// other repository. A workspace whose members cannot be listed answers nothing too: its
+    /// own status already says what Git could read.
+    fn member_statuses(&self, id: OperationId, root: &Path) -> Option<Event> {
+        if !root.join(".gitmodules").is_file() || !self.is_workspace(root) {
+            return None;
+        }
+        let members = Workspaces::new(self.git.as_ref(), self.workspace_config.clone())
+            .member_statuses(root)
+            .ok()?;
+        (!members.is_empty()).then_some(Event::MemberStatusesLoaded { id, members })
+    }
+
+    /// The repository a working copy command on `path` runs in, and the path there: in a
+    /// workspace, a path inside a member's folder is the member's file; any other path is the
+    /// open repository's.
+    fn routed(&self, root: &Path, path: &str) -> (PathBuf, String) {
+        if root.join(".gitmodules").is_file()
+            && self.is_workspace(root)
+            && let Some((member, inner)) =
+                Workspaces::new(self.git.as_ref(), self.workspace_config.clone())
+                    .member_of_path(root, path)
+        {
+            return (root.join(member), inner);
+        }
+        (root.to_path_buf(), path.to_owned())
+    }
+
+    /// `routed` for a stage target: the repository, and the target with the path there.
+    fn routed_target(
+        &self,
+        root: &Path,
+        target: &gm_schema::StageTarget,
+    ) -> (PathBuf, gm_schema::StageTarget) {
+        use gm_schema::StageTarget;
+        let path = match target {
+            StageTarget::File { path }
+            | StageTarget::Hunk { path, .. }
+            | StageTarget::Lines { path, .. } => path,
+        };
+        let (repo, inner) = self.routed(root, path);
+        let mut target = target.clone();
+        match &mut target {
+            StageTarget::File { path }
+            | StageTarget::Hunk { path, .. }
+            | StageTarget::Lines { path, .. } => *path = inner,
+        }
+        (repo, target)
     }
 
     /// The workspace commands. The reads answer with the listing, the plan and the removal

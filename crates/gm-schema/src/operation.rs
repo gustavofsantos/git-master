@@ -18,7 +18,8 @@ use crate::status::{
 use crate::submodule::SubmoduleDetail;
 use crate::syntax::HighlightSpan;
 use crate::workspace::{
-    MemberPlan, MemberRequest, MemberUpdate, RemovalBlocker, WorkspaceProblem, WorkspaceRow,
+    MemberPlan, MemberRequest, MemberStatus, MemberUpdate, RemovalBlocker, WorkspaceProblem,
+    WorkspaceRow,
 };
 
 /// The refusal of `DeleteMergedBranches` when the merged list no longer matches
@@ -55,6 +56,8 @@ pub enum CommandKind {
         path: String,
     },
     RefreshStatus,
+    /// In a workspace, a path inside a member's folder is a file of that member: the command
+    /// runs in the member's repository, and its events name the path as given.
     LoadDiff {
         path: String,
         side: DiffSide,
@@ -63,14 +66,17 @@ pub enum CommandKind {
     /// (`git diff --numstat`). Answers `ChangeStatsLoaded`. A read: never recorded
     ///.
     LoadChangeStats,
+    /// A member's path runs in the member, as for `LoadDiff`.
     Stage {
         target: StageTarget,
     },
+    /// A member's path runs in the member, as for `LoadDiff`.
     Unstage {
         target: StageTarget,
     },
     /// Reverts one unstaged hunk in the working tree. Destructive: the
-    /// hunk's changes are lost, and the id must name a current unstaged hunk.
+    /// hunk's changes are lost, and the id must name a current unstaged hunk. A member's path
+    /// runs in the member, as for `LoadDiff`.
     DiscardHunk {
         path: String,
         hunk: HunkId,
@@ -80,15 +86,19 @@ pub enum CommandKind {
     /// tracked file goes back to its index content and what is staged stays;
     /// with it, the file goes back to HEAD in the index and the worktree, and
     /// an added file is removed. An untracked file is deleted either way. Human
-    /// only, and the command is logged.
+    /// only, and the command is logged. A member's path runs in the member, as for `LoadDiff`.
     DiscardFile {
         path: String,
         include_staged: bool,
     },
     /// Stages every change of the working tree (`git add -A`). Never commits.
     StageAll,
+    /// Commits what is staged. In a workspace, `member` names the member to commit in, by
+    /// its folder; `None` commits in the open repository.
     Commit {
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member: Option<String>,
     },
     /// Records the combination of the workspace's members: stages the gitlink of
     /// each checked-out member whose commit the workspace does not record, and commits those
@@ -605,6 +615,12 @@ pub enum Event {
         id: OperationId,
         side: DiffSide,
         diff: FileDiff,
+    },
+    /// Follows `StatusLoaded` when the open repository is a workspace with members: each
+    /// member with its own status, in the order of `.gitmodules`.
+    MemberStatusesLoaded {
+        id: OperationId,
+        members: Vec<MemberStatus>,
     },
     /// Answers `LoadChangeStats`.
     ChangeStatsLoaded {

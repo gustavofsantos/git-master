@@ -100,7 +100,10 @@ impl Composer {
         // Git strips the trailing blank lines; the leading ones would make an empty subject.
         let text = self.text.trim().to_owned();
         Some(match &self.purpose {
-            Purpose::Commit => CommandKind::Commit { message: text },
+            Purpose::Commit => CommandKind::Commit {
+                message: text,
+                member: None,
+            },
             Purpose::Comment {
                 path, start, end, ..
             } => CommandKind::AddReviewComment {
@@ -134,6 +137,7 @@ mod tests {
             composer.save(),
             Some(CommandKind::Commit {
                 message: "fix: keep the cursor\n\nBody.".to_owned(),
+                member: None,
             })
         );
         assert_eq!(composer.save_label(), "commit");

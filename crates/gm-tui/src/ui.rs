@@ -2625,7 +2625,8 @@ pub(crate) mod tests {
         assert_eq!(
             sent,
             [CommandKind::Commit {
-                message: "fix: keep the cursor".to_owned()
+                message: "fix: keep the cursor".to_owned(),
+                member: None,
             }]
         );
         app.sent(OperationId(40), &sent[0]);

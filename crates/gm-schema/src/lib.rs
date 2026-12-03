@@ -52,6 +52,6 @@ pub use status::{
 pub use submodule::{SUBMODULE_COMMIT_LIMIT, SubmoduleCommit, SubmoduleDetail};
 pub use syntax::{HighlightSpan, SyntaxRole};
 pub use workspace::{
-    BranchHow, MemberPlan, MemberRequest, MemberUpdate, RemovalBlocker, RemovalBlockerKind,
-    UpdateResult, WorkspaceProblem, WorkspaceRow,
+    BranchHow, MemberPlan, MemberRequest, MemberStatus, MemberUpdate, RemovalBlocker,
+    RemovalBlockerKind, UpdateResult, WorkspaceProblem, WorkspaceRow,
 };

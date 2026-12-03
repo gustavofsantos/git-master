@@ -1886,6 +1886,7 @@ fn change_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effec
         }
         (Action::Commit, _) => Effect::Send(vec![CommandKind::Commit {
             message: ctx.message.to_owned(),
+            member: None,
         }]),
         _ => return Err(NOT_AVAILABLE),
     })
@@ -2455,7 +2456,8 @@ mod tests {
         assert_eq!(
             effect,
             Effect::Send(vec![CommandKind::Commit {
-                message: "Fix it\n\nBody".into()
+                message: "Fix it\n\nBody".into(),
+                member: None,
             }])
         );
     }
