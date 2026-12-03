@@ -320,7 +320,7 @@ impl StatusView {
         let enabled = running.is_none() && row.branch.opens_picker();
         let tone = match row.branch {
             BranchCell::On(_) => theme::text(),
-            BranchCell::Follows(_) | BranchCell::Detached(_) => theme::muted(),
+            BranchCell::Mirrors(_) | BranchCell::Detached(_) => theme::muted(),
             BranchCell::Missing | BranchCell::Unreadable => theme::error(),
         };
         let member = row.member.clone();

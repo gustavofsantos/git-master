@@ -12,8 +12,8 @@ use gm_schema::{MemberStatus, OperationId, OperationState};
 pub(crate) enum BranchCell {
     /// The member is on this branch.
     On(String),
-    /// The member follows this remote branch, on a detached HEAD by design.
-    Follows(String),
+    /// The member mirrors this remote branch, on a detached HEAD by design.
+    Mirrors(String),
     /// The member should be on a branch and is on a detached HEAD at this short commit.
     Detached(String),
     /// The member's folder is gone.
@@ -28,7 +28,7 @@ impl BranchCell {
     pub(crate) fn label(&self) -> String {
         match self {
             Self::On(branch) => branch.clone(),
-            Self::Follows(remote) => format!("follows {remote}"),
+            Self::Mirrors(remote) => format!("mirrors {remote}"),
             Self::Detached(short) => format!("detached · {short}"),
             Self::Missing => "missing".to_owned(),
             Self::Unreadable => "unreadable".to_owned(),
@@ -96,9 +96,9 @@ fn branch_cell(member: &MemberStatus) -> BranchCell {
     let Some(status) = &member.status else {
         return BranchCell::Unreadable;
     };
-    match (&status.branch.head, &member.follow) {
+    match (&status.branch.head, &member.mirror) {
         (Some(branch), _) => BranchCell::On(branch.clone()),
-        (None, Some(follow)) => BranchCell::Follows(follow.clone()),
+        (None, Some(mirror)) => BranchCell::Mirrors(mirror.clone()),
         (None, None) => BranchCell::Detached(short(status.branch.oid.as_deref().unwrap_or(""))),
     }
 }
@@ -108,16 +108,16 @@ fn short(oid: &str) -> String {
     oid.chars().take(7).collect()
 }
 
-/// The member against what it keeps up with. A following member is compared with the remote
-/// branch it follows only by what the engine read, which is its upstream when it has one.
+/// The member against what it keeps up with. A mirror member is compared with the remote
+/// branch it mirrors only by what the engine read, which is its upstream when it has one.
 fn upstream(member: &MemberStatus) -> String {
     let Some(status) = &member.status else {
         return String::new();
     };
     let branch = &status.branch;
     if branch.head.is_none() {
-        return match &member.follow {
-            Some(follow) => format!("On {follow}"),
+        return match &member.mirror {
+            Some(mirror) => format!("On {mirror}"),
             None => String::new(),
         };
     }
@@ -143,7 +143,7 @@ fn records(member: &MemberStatus) -> String {
     }
 }
 
-/// The line under the page's title: how many members, and how many follow a remote branch.
+/// The line under the page's title: how many members, and how many mirror a remote branch.
 #[must_use]
 pub(crate) fn summary(members: &[MemberStatus]) -> String {
     let count = members.len();
@@ -152,12 +152,12 @@ pub(crate) fn summary(members: &[MemberStatus]) -> String {
     } else {
         format!("{count} members")
     };
-    let following = members
+    let mirroring = members
         .iter()
-        .filter(|member| member.follow.is_some())
+        .filter(|member| member.mirror.is_some())
         .count();
-    if following > 0 {
-        let _ = write!(text, " · {following} following");
+    if mirroring > 0 {
+        let _ = write!(text, " · {mirroring} mirroring");
     }
     let changed: usize = rows(members).iter().filter(|row| row.changed > 0).count();
     if changed > 0 {
@@ -289,7 +289,7 @@ mod tests {
             member: name.into(),
             repo: format!("/src/{name}"),
             branch: Some("feat/x".into()),
-            follow: None,
+            mirror: None,
             recorded: Some("4f2a9c1".into()),
             new_commits: 0,
             missing: false,
@@ -343,17 +343,17 @@ mod tests {
     }
 
     #[test]
-    fn following_detached_missing_and_unreadable_members_say_so() {
-        let mut follows = member("lib", Some(status(None, None, 0, 0)));
-        follows.follow = Some("origin/main".into());
-        follows.branch = None;
+    fn mirroring_detached_missing_and_unreadable_members_say_so() {
+        let mut mirrors = member("lib", Some(status(None, None, 0, 0)));
+        mirrors.mirror = Some("origin/main".into());
+        mirrors.branch = None;
         let detached = member("api", Some(status(None, None, 0, 0)));
         let mut missing = member("gone", None);
         missing.missing = true;
         let mut broken = member("odd", None);
         broken.error = Some("fatal: not a git repository".into());
-        let rows = rows(&[follows, detached, missing, broken]);
-        assert_eq!(rows[0].branch.label(), "follows origin/main");
+        let rows = rows(&[mirrors, detached, missing, broken]);
+        assert_eq!(rows[0].branch.label(), "mirrors origin/main");
         assert_eq!(rows[0].upstream, "On origin/main");
         assert_eq!(rows[1].branch.label(), "detached · 4f2a9c1");
         assert_eq!(rows[2].branch, BranchCell::Missing);
@@ -375,14 +375,14 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_counts_members_followers_and_changes() {
-        let mut follows = member("lib", Some(status(None, None, 0, 0)));
-        follows.follow = Some("origin/main".into());
+    fn the_summary_counts_members_mirrors_and_changes() {
+        let mut mirrors = member("lib", Some(status(None, None, 0, 0)));
+        mirrors.mirror = Some("origin/main".into());
         let mut dirty = member("api", Some(status(Some("b"), None, 0, 0)));
         dirty.status.as_mut().unwrap().entries = vec![changed("x")];
         assert_eq!(
-            summary(&[follows, dirty]),
-            "2 members · 1 following · 1 with changes"
+            summary(&[mirrors, dirty]),
+            "2 members · 1 mirroring · 1 with changes"
         );
         assert_eq!(summary(&[member("a", None)]), "1 member");
     }

@@ -177,7 +177,7 @@ The branch's remote is one key away, in the **Remote** group of the menu:
 
 These run as the app's own [Fetch, Pull and Push with lease](branches.md#fetch-pull-and-push-with-lease) do, without asking for a password: use a credential helper or an SSH agent. The hint line says what runs (`Pushing…`), after a small animation drawn in Braille dots that moves for as long as Git works, then how it ended, with Git's reason when it failed. Each operation picks one of several animations at random; every one is four columns wide, so the text after it never moves. **Merge** on Status follows: how far ahead and behind the upstream the branch is.
 
-In a [workspace](workspaces.md), started at the workspace's folder, the command list also has **Update every member of the workspace**. It runs [Update every member](workspaces.md#update-every-member): it fetches each repository once and fast-forwards each member to its target, a following member and a member on a branch alike, and leaves every member that cannot move as it was. The hint line says how it ended, such as `Updated 2 · up to date 1 · skipped 1: billing has changes`.
+In a [workspace](workspaces.md), started at the workspace's folder, the command list also has **Update every member of the workspace**. It runs [Update every member](workspaces.md#update-every-member): it fetches each repository once and fast-forwards each member to its target, a mirror member and a member on a branch alike, and leaves every member that cannot move as it was. The hint line says how it ended, such as `Updated 2 · up to date 1 · skipped 1: billing has changes`.
 
 ## Review comments
 

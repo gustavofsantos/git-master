@@ -16,12 +16,12 @@ use crate::worktree_cli::{self, Args, Env, Failure};
 
 const USAGE: &str = "usage: gitmaster workspace create <name> [--root <dir>] [--branch <branch> --repos-from <file|-> [--base <rev>] [--existing]]
        gitmaster workspace add <repo|url> <branch> [<base>] [--workspace <name|dir>] [--root <dir>] [--as <member>] [--include symlink|reflink|none] [--clone-to <dir>]
-       gitmaster workspace add <repo|url> --follow <remote>/<branch> [--workspace <name|dir>] [--root <dir>] [--as <member>] [--include symlink|reflink|none] [--clone-to <dir>]
+       gitmaster workspace add <repo|url> --mirror <remote>/<branch> [--workspace <name|dir>] [--root <dir>] [--as <member>] [--include symlink|reflink|none] [--clone-to <dir>]
        gitmaster workspace remove-member <member> [--workspace <name|dir>] [--root <dir>] [--force]
        gitmaster workspace update [--workspace <name|dir>] [--root <dir>] [--format tsv|json]
        gitmaster workspace start-branch <member> <branch> [--workspace <name|dir>] [--root <dir>]
        gitmaster workspace switch <member> <branch> [--create <base>] [--workspace <name|dir>] [--root <dir>]
-       gitmaster workspace follow <member> <remote>/<branch> [--workspace <name|dir>] [--root <dir>]
+       gitmaster workspace mirror <member> <remote>/<branch> [--workspace <name|dir>] [--root <dir>]
        gitmaster workspace list [--format paths|names|tsv|json] [--root <dir>]
        gitmaster workspace path <name> [--root <dir>]
        gitmaster workspace status [--workspace <name|dir>] [--root <dir>] [--format tsv|json]
@@ -90,7 +90,7 @@ pub fn run_with(
         "update" => update(rest, &ctx, out),
         "start-branch" => start_branch(rest, &ctx, out),
         "switch" => switch(rest, &ctx, out),
-        "follow" => follow(rest, &ctx, out),
+        "mirror" => mirror(rest, &ctx, out),
         _ => Err(Failure::Usage(format!("unknown subcommand '{name}'"))),
     };
     match result {
@@ -271,12 +271,12 @@ fn add(
 ) -> Result<(), Failure> {
     let args = Args::parse(
         words,
-        &["workspace", "as", "include", "root", "clone-to", "follow"],
+        &["workspace", "as", "include", "root", "clone-to", "mirror"],
         &[],
     )?;
-    let follow = args.option("follow");
-    if follow.is_some() {
-        args.exactly(1, "a repository, and no branch with --follow")?;
+    let mirror = args.option("mirror");
+    if mirror.is_some() {
+        args.exactly(1, "a repository, and no branch with --mirror")?;
     } else if args.positional.len() < 2 || args.positional.len() > 3 {
         return Err(Failure::Usage(
             "expected a repository, a branch and an optional base".into(),
@@ -311,7 +311,7 @@ fn add(
         base: args.positional.get(2).cloned(),
         member: args.option("as").map(str::to_owned),
         include: args.option("include").map(str::to_owned),
-        follow: follow.map(str::to_owned),
+        mirror: mirror.map(str::to_owned),
     };
     let kept = |message: &str| {
         if is_url {
@@ -538,12 +538,12 @@ fn switch(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failur
     Ok(())
 }
 
-/// `follow <member> <remote>/<branch>`.
-fn follow(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
+/// `mirror <member> <remote>/<branch>`.
+fn mirror(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
     let args = Args::parse(words, &["workspace", "root"], &[])?;
     args.exactly(2, "a member and a remote branch")?;
     let ws = target(ctx, args.option("workspace"), args.option("root"))?;
-    let dir = ctx.ws.follow(
+    let dir = ctx.ws.mirror(
         &ws,
         args.positional[0].trim_end_matches('/'),
         &args.positional[1],

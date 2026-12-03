@@ -1610,7 +1610,7 @@ mod tests {
                 member: "billing".into(),
                 repo: "/src/billing".into(),
                 branch: Some("feat".into()),
-                follow: None,
+                mirror: None,
                 recorded: None,
                 new_commits: 0,
                 missing: false,

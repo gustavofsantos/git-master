@@ -1064,18 +1064,24 @@ impl GitPort for SubprocessGit {
             let recorded = String::from_utf8_lossy(&Self::run_allowing(recorded, &[0, 1])?)
                 .trim()
                 .to_owned();
-            // What a following member follows, from the workspace's `.gitmodules`.
-            let mut follow = self.git(root);
-            follow
-                .args(["config", "--file", ".gitmodules", "--get"])
-                .arg(format!("submodule.{path}.follow"));
-            let follow = String::from_utf8_lossy(&Self::run_allowing(follow, &[0, 1])?)
-                .trim()
-                .to_owned();
+            // What a mirror member mirrors, from the workspace's `.gitmodules`: `mirror`, or
+            // `follow`, the name the key had before.
+            let mut mirror = String::new();
+            for var in ["mirror", "follow"] {
+                let mut read = self.git(root);
+                read.args(["config", "--file", ".gitmodules", "--get"])
+                    .arg(format!("submodule.{path}.{var}"));
+                String::from_utf8_lossy(&Self::run_allowing(read, &[0, 1])?)
+                    .trim()
+                    .clone_into(&mut mirror);
+                if !mirror.is_empty() {
+                    break;
+                }
+            }
             members.push(Member {
                 path,
                 branch: (!name.is_empty()).then_some(name),
-                follow: (!follow.is_empty()).then_some(follow),
+                mirror: (!mirror.is_empty()).then_some(mirror),
                 head: (!head.is_empty()).then_some(head),
                 recorded: (!recorded.is_empty()).then_some(recorded),
             });

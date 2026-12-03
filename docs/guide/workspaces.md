@@ -16,13 +16,13 @@ A workspace is a Git repository of its own. Each repository in it is a submodule
   service-a/                   worktree of ~/src/service-a, on feat/checkout-v2
   service-b/                   worktree of ~/src/service-b, on feat/checkout-v2
   service-c/                   worktree of ~/src/service-c, on feat/new-pricing
-  shared-lib/                  worktree of ~/src/shared-lib, following origin/main
+  shared-lib/                  worktree of ~/src/shared-lib, mirroring origin/main
 ```
 
 | Part | What it is |
 |---|---|
 | The workspace repository | A Git repository that GitMaster creates. It records which commit of each repository the workspace points to, and it holds your own files for the integration: notes, scripts, the configuration of a local environment. |
-| A member | One repository of the workspace. Its folder is a linked worktree of your clone, registered in the workspace repository as a submodule. A member is either **on a branch**, which you change in the workspace, or **following** a branch of a remote, such as `origin/main`, which it keeps up with and does not change. |
+| A member | One repository of the workspace. Its folder is a linked worktree of your clone, registered in the workspace repository as a submodule. A member is either **on a branch**, which you change in the workspace, or **mirroring** a branch of a remote, such as `origin/main`, which it keeps up with and does not change. |
 
 The workspace repository is yours to write in. Your service repositories are not touched: GitMaster writes nothing into their working trees, and adds nothing to them but the worktree records Git keeps in their `.git` folder.
 
@@ -51,7 +51,7 @@ Opening a workspace switches the window to it, like a worktree; switching back t
 
 - [Code navigation](code-navigation.md) searches every member: Quick Open lists the files of all members, and text search looks inside them.
 - The diff of a member shows the commits it gained, as a list, and opens each one.
-- Each member on a branch keeps its branch checked out. When a Git command leaves such a member on a detached HEAD, its row is marked **detached**, and **Check Out Branch** puts it back on its branch. A following member is on a detached HEAD by design: its row says what it follows, such as **follows origin/main**, and is not marked detached.
+- Each member on a branch keeps its branch checked out. When a Git command leaves such a member on a detached HEAD, its row is marked **detached**, and **Check Out Branch** puts it back on its branch. A mirror member is on a detached HEAD by design: its row says what it mirrors, such as **mirrors origin/main**, and is not marked detached.
 
 When the detached HEAD holds commits that no local or remote branch has, **Check Out Branch** refuses and says how many, so they are not left behind: put them on a branch first, from the member's own view.
 
@@ -72,7 +72,7 @@ billing   feat/pay-v2  4f2a9c1
 checkout  feat/pay-v2  9be03d7
 ```
 
-Your own files in the workspace repository, such as notes or scripts, are not staged by it: commit them as in any repository. **Record Combination** is not available when no member has a new commit, or when a member that should be on a branch is on a detached HEAD. A following member is recorded at the commit it is on.
+Your own files in the workspace repository, such as notes or scripts, are not staged by it: commit them as in any repository. **Record Combination** is not available when no member has a new commit, or when a member that should be on a branch is on a detached HEAD. A mirror member is recorded at the commit it is on.
 
 The combinations follow each other on one branch, `main`. The workspace's [History](history.md) is the list of the combinations you recorded, and each one opens to the commits of each member.
 
@@ -83,7 +83,7 @@ While the window is on a workspace, the sidebar lists a **Members** page under *
 | Column | What it says |
 |---|---|
 | Member | The member's folder, with the clone it is a worktree of under it. |
-| Branch | The branch the member is on, **follows origin/main** for a following member, **detached** with the commit for a member that should be on a branch, or **missing** when its folder is gone. |
+| Branch | The branch the member is on, **mirrors origin/main** for a mirror member, **detached** with the commit for a member that should be on a branch, or **missing** when its folder is gone. |
 | Upstream | The member against its upstream: **Up to date**, **Pull ↓2**, **Push ↑1**, or **No upstream**. |
 | Changes | How many files of the member have changes, or **Clean**. |
 | Recorded | Whether the workspace points to the member's commit: **Recorded**, **2 new commits** since the last [combination](#record-a-combination), or **Not recorded**. |
@@ -94,7 +94,7 @@ The page reads every member again each time the workspace's status refreshes.
 
 Each member's branch button opens a list of its branches under the row: local branches first, then the remote branches that have no local branch, marked **remote only**. Type to filter the list; a name that matches no branch offers **Create branch '…' here** with that name, which starts the branch at the commit the member is on. Use Up, Down and Enter, or click a branch. Escape clears the filter, then closes the list. **Switch Member Branch…** in the command palette opens the same list for the member you choose.
 
-Picking a branch switches that member at once, with nothing to confirm: change several members with one pick each. While Git runs, the button reads **Switching to** and the branch, and when it is done the status line says so. The workspace records the member's new branch in its `.gitmodules` and commits that change, so a following member that you switch stops following and is on a branch from then on.
+Picking a branch switches that member at once, with nothing to confirm: change several members with one pick each. While Git runs, the button reads **Switching to** and the branch, and when it is done the status line says so. The workspace records the member's new branch in its `.gitmodules` and commits that change, so a mirror member that you switch stops mirroring and is on a branch from then on.
 
 When Git refuses, for example because the member's changes would be overwritten, its message stays under the member's row, as Git wrote it. **Show in Changes** opens the Working Copy, and **×** closes the message. The member stays where it was. A member with commits that no branch holds refuses to switch for the same reason as [Check Out Branch](#work-in-a-workspace).
 
@@ -130,44 +130,44 @@ On the command line, `gitmaster workspace add` adds a repository, from a folder 
 
 ## Share a repository between workspaces
 
-Some repositories are part of every change without being changed: a shared library, a contract, a key service that other services build against. Two workspaces can both hold such a repository, each with the latest version, by **following** a branch of its remote instead of checking out a branch.
+Some repositories are part of every change without being changed: a shared library, a contract, a key service that other services build against. Two workspaces can both hold such a repository, each with the latest version, by **mirroring** a branch of its remote instead of checking out a branch.
 
-Git lets a branch be checked out in only one worktree at a time, so two workspaces cannot both hold `main` of the same clone. A following member holds no branch: it is checked out at the commit of a remote branch, such as `origin/main`, on a detached HEAD. Any number of workspaces can follow the same remote branch of the same repository at once, and your clone stays on whatever branch you have checked out there.
+Git lets a branch be checked out in only one worktree at a time, so two workspaces cannot both hold `main` of the same clone. A mirror member holds no branch: it is checked out at the commit of a remote branch, such as `origin/main`, on a detached HEAD. Any number of workspaces can mirror the same remote branch of the same repository at once, and your clone stays on whatever branch you have checked out there.
 
 ```text
 shared-lib  ─●───●───●   origin/main
-                     ├── checkout-v2/shared-lib     following origin/main
-                     └── ledger-split/shared-lib    following origin/main
+                     ├── checkout-v2/shared-lib     mirroring origin/main
+                     └── ledger-split/shared-lib    mirroring origin/main
 ~/src/shared-lib on main, untouched
 ```
 
-### Add a following member
+### Add a mirror member
 
-Add a following member from the command line: `gitmaster workspace add <repo> --follow origin/main` (see [Command line](../reference/cli.md#add-a-member)). The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member follows, so the workspace's history says it too.
+Add a mirror member from the command line: `gitmaster workspace add <repo> --mirror origin/main` (see [Command line](../reference/cli.md#add-a-member)). The member is checked out at that branch's commit. The workspace's `.gitmodules` records what the member mirrors, so the workspace's history says it too.
 
-A following member is updated with the others; see [Update every member](#update-every-member).
+A mirror member is updated with the others; see [Update every member](#update-every-member).
 
-### Start a branch in a following member
+### Start a branch in a mirror member
 
-When you need to change the repository a member follows, start a branch in it with `gitmaster workspace start-branch <member> <branch>` (see [Command line](../reference/cli.md#change-what-a-member-follows)). The branch starts at the commit the member is on, and the member becomes a member on that branch: it is no longer updated from the remote branch it followed, and you commit and push in it as in any other member.
+When you need to change the repository a member mirrors, start a branch in it with `gitmaster workspace start-branch <member> <branch>` (see [Command line](../reference/cli.md#change-what-a-member-mirrors)). The branch starts at the commit the member is on, and the member becomes a member on that branch: it is no longer updated from the remote branch it mirrored, and you commit and push in it as in any other member.
 
 - Files you changed in the member stay changed, on the new branch.
 - The branch name must be free in that repository: a branch that exists already is refused, and so is a branch checked out in another worktree.
-- The other workspaces that follow the same remote branch are not affected.
+- The other workspaces that mirror the same remote branch are not affected.
 - The workspace repository commits the change of `.gitmodules`.
 
-### Follow again
+### Mirror again
 
-When the change is merged, make the member follow its remote branch again with `gitmaster workspace follow <member> <remote>/<branch>` (see [Command line](../reference/cli.md#change-what-a-member-follows)). The member goes to the commit of the remote branch, on a detached HEAD, and the branch it was on stays in the repository with its commits.
+When the change is merged, make the member mirror its remote branch again with `gitmaster workspace mirror <member> <remote>/<branch>` (see [Command line](../reference/cli.md#change-what-a-member-mirrors)). The member goes to the commit of the remote branch, on a detached HEAD, and the branch it was on stays in the repository with its commits.
 
-GitMaster refuses to follow while the member has staged, unstaged or untracked files, so nothing is left behind.
+GitMaster refuses to mirror while the member has staged, unstaged or untracked files, so nothing is left behind.
 
 ## Update every member
 
 `gitmaster workspace update` (see [Command line](../reference/cli.md#update-a-workspace)), or the update command of the [terminal companion](terminal-companion.md#the-command-list), brings every member up to date with its remote, with one rule that is the same for every member and every run:
 
 1. **Fetch.** Each repository the members belong to is fetched once, from every remote, as **Fetch** does.
-2. **Target.** Each member has a target: for a member on a branch, the branch's upstream, such as `origin/feat/checkout-v2`; for a following member, the remote branch it follows.
+2. **Target.** Each member has a target: for a member on a branch, the branch's upstream, such as `origin/feat/checkout-v2`; for a mirror member, the remote branch it mirrors.
 3. **Move.** Each member, in the order of the workspace, moves to its target only when that is a fast-forward and the member has no staged, unstaged or untracked files. The move is the same Git command for both kinds of member, `git merge --ff-only`.
 
 Nothing else happens: no merge commit, no rebase, no stash, no push, and no combination is recorded. A member that cannot move stays exactly as it was, and the result says why:
@@ -179,7 +179,7 @@ Nothing else happens: no merge commit, no rebase, no stash, no push, and no comb
 | **skipped: no upstream** | The member is on a branch that has no upstream, such as a branch not pushed yet. |
 | **skipped: changes** | The member has staged, unstaged or untracked files. |
 | **skipped: diverged** | The member has commits its target does not, so moving would need a merge or a rebase. |
-| **skipped: not on its branch** | The member should be on a branch and is on a detached HEAD or another branch, or it should follow and is on a branch. |
+| **skipped: not on its branch** | The member should be on a branch and is on a detached HEAD or another branch, or it should mirror and is on a branch. |
 | **skipped: missing** | The member's folder is gone. |
 | **failed** | Git failed, for example when a remote cannot be reached. Git's message is shown. |
 

@@ -1,4 +1,4 @@
-//! Following members and Update Workspace (docs/guide/workspaces.md, "Share a repository
+//! Mirror members and Update Workspace (docs/guide/workspaces.md, "Share a repository
 //! between workspaces" and "Update every member"; docs/reference/cli.md, "Workspaces") against
 //! real repositories in temporary directories.
 
@@ -138,12 +138,12 @@ impl Scratch {
         PathBuf::from(out.trim_end())
     }
 
-    fn follow(&self, ws: &Path, repo: &Path, follow: &str) -> PathBuf {
+    fn mirror(&self, ws: &Path, repo: &Path, mirror: &str) -> PathBuf {
         let out = self.ok(&[
             "add",
             repo.to_str().unwrap(),
-            "--follow",
-            follow,
+            "--mirror",
+            mirror,
             "--workspace",
             ws.to_str().unwrap(),
         ]);
@@ -161,14 +161,14 @@ fn short(oid: &str) -> &str {
 }
 
 #[test]
-fn two_workspaces_follow_one_remote_branch_while_the_clone_keeps_main() {
+fn two_workspaces_mirror_one_remote_branch_while_the_clone_keeps_main() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let one = s.create("one");
     let two = s.create("two");
 
-    let first = s.follow(&one, &shared, "origin/main");
-    let second = s.follow(&two, &shared, "origin/main");
+    let first = s.mirror(&one, &shared, "origin/main");
+    let second = s.mirror(&two, &shared, "origin/main");
 
     let tip = git_in(&shared, &["rev-parse", "origin/main"]);
     for member in [&first, &second] {
@@ -178,13 +178,13 @@ fn two_workspaces_follow_one_remote_branch_while_the_clone_keeps_main() {
             .current_dir(member)
             .status()
             .unwrap();
-        assert!(!head.success(), "a following member holds no branch");
+        assert!(!head.success(), "a mirror member holds no branch");
     }
     assert_eq!(git_in(&shared, &["branch", "--show-current"]), "main");
     assert_eq!(
         git_in(
             &one,
-            &["config", "--file", ".gitmodules", "submodule.shared.follow"]
+            &["config", "--file", ".gitmodules", "submodule.shared.mirror"]
         ),
         "origin/main"
     );
@@ -195,7 +195,7 @@ fn two_workspaces_follow_one_remote_branch_while_the_clone_keeps_main() {
         .unwrap();
     assert!(
         !branch.status.success(),
-        "a following member records no branch"
+        "a mirror member records no branch"
     );
     assert_eq!(
         git_in(&one, &["status", "--porcelain"]),
@@ -204,12 +204,12 @@ fn two_workspaces_follow_one_remote_branch_while_the_clone_keeps_main() {
     );
     assert_eq!(
         git_in(&one, &["log", "-1", "--format=%s"]),
-        "Add shared following origin/main"
+        "Add shared mirroring origin/main"
     );
 
     let status = s.ok(&["status", "--workspace", one.to_str().unwrap()]);
     let fields: Vec<&str> = status.trim_end().split('\t').collect();
-    assert_eq!(fields[1], "(follows origin/main)", "{status}");
+    assert_eq!(fields[1], "(mirrors origin/main)", "{status}");
     let json = s.ok(&[
         "status",
         "--workspace",
@@ -217,11 +217,11 @@ fn two_workspaces_follow_one_remote_branch_while_the_clone_keeps_main() {
         "--format",
         "json",
     ]);
-    assert!(json.contains("\"follow\":\"origin/main\""), "{json}");
+    assert!(json.contains("\"mirror\":\"origin/main\""), "{json}");
 }
 
 #[test]
-fn add_follow_refuses_what_is_not_a_remote_branch_and_takes_no_branch() {
+fn add_mirror_refuses_what_is_not_a_remote_branch_and_takes_no_branch() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let ws = s.create("one");
@@ -229,7 +229,7 @@ fn add_follow_refuses_what_is_not_a_remote_branch_and_takes_no_branch() {
     let (code, _, err) = s.run(&[
         "add",
         shared.to_str().unwrap(),
-        "--follow",
+        "--mirror",
         "origin/nope",
         "--workspace",
         ws.to_str().unwrap(),
@@ -245,7 +245,7 @@ fn add_follow_refuses_what_is_not_a_remote_branch_and_takes_no_branch() {
         "add",
         shared.to_str().unwrap(),
         "main",
-        "--follow",
+        "--mirror",
         "origin/main",
         "--workspace",
         ws.to_str().unwrap(),
@@ -254,7 +254,7 @@ fn add_follow_refuses_what_is_not_a_remote_branch_and_takes_no_branch() {
 }
 
 #[test]
-fn update_moves_followers_and_branches_by_one_rule_and_a_second_run_changes_nothing() {
+fn update_moves_mirrors_and_branches_by_one_rule_and_a_second_run_changes_nothing() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let app = s.repo_with_origin("app");
@@ -264,8 +264,8 @@ fn update_moves_followers_and_branches_by_one_rule_and_a_second_run_changes_noth
     git_in(&app, &["branch", "-q", "local-only"]);
     let one = s.create("one");
     let two = s.create("two");
-    let first = s.follow(&one, &shared, "origin/main");
-    let second = s.follow(&two, &shared, "origin/main");
+    let first = s.mirror(&one, &shared, "origin/main");
+    let second = s.mirror(&two, &shared, "origin/main");
     s.ok(&[
         "add",
         app.to_str().unwrap(),
@@ -344,7 +344,7 @@ fn update_skips_what_cannot_fast_forward_and_leaves_it_as_it_was() {
     git_in(&app, &["branch", "-q", "solo"]);
     let other = s.repo_with_origin("other");
     let ws = s.create("one");
-    let member = s.follow(&ws, &shared, "origin/main");
+    let member = s.mirror(&ws, &shared, "origin/main");
     s.ok(&[
         "add",
         app.to_str().unwrap(),
@@ -352,11 +352,11 @@ fn update_skips_what_cannot_fast_forward_and_leaves_it_as_it_was() {
         "--workspace",
         ws.to_str().unwrap(),
     ]);
-    let diverged = s.follow(&ws, &other, "origin/main");
+    let diverged = s.mirror(&ws, &other, "origin/main");
     s.push_upstream("shared", "main", "b.txt");
     s.push_upstream("other", "main", "b.txt");
 
-    // A change in the follower holds it; a local commit in the other makes it diverge.
+    // A change in the mirror member holds it; a local commit in the other makes it diverge.
     std::fs::write(member.join("a.txt"), "edited\n").unwrap();
     std::fs::write(diverged.join("local.txt"), "x\n").unwrap();
     git_in(&diverged, &["add", "local.txt"]);
@@ -385,13 +385,13 @@ fn update_skips_what_cannot_fast_forward_and_leaves_it_as_it_was() {
 }
 
 #[test]
-fn start_branch_carries_the_changes_and_leaves_the_other_followers_alone() {
+fn start_branch_carries_the_changes_and_leaves_the_other_mirrors_alone() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let one = s.create("one");
     let two = s.create("two");
-    let first = s.follow(&one, &shared, "origin/main");
-    let second = s.follow(&two, &shared, "origin/main");
+    let first = s.mirror(&one, &shared, "origin/main");
+    let second = s.mirror(&two, &shared, "origin/main");
     std::fs::write(first.join("a.txt"), "edited\n").unwrap();
 
     let (code, _, err) = s.run(&[
@@ -439,7 +439,7 @@ fn start_branch_carries_the_changes_and_leaves_the_other_followers_alone() {
 
     let other = s.ok(&["status", "--workspace", two.to_str().unwrap()]);
     assert!(
-        other.starts_with("shared\t(follows origin/main)"),
+        other.starts_with("shared\t(mirrors origin/main)"),
         "{other}"
     );
     let head = Process::new("git")
@@ -457,20 +457,20 @@ fn start_branch_carries_the_changes_and_leaves_the_other_followers_alone() {
         one.to_str().unwrap(),
     ]);
     assert_eq!(code, 1);
-    assert!(err.contains("follows nothing"), "{err}");
+    assert!(err.contains("mirrors nothing"), "{err}");
 }
 
 #[test]
-fn switch_puts_a_following_member_on_a_branch_and_records_it() {
+fn switch_puts_a_mirror_member_on_a_branch_and_records_it() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let ws = s.create("one");
-    let member = s.follow(&ws, &shared, "origin/main");
+    let member = s.mirror(&ws, &shared, "origin/main");
 
     let out = s.ok(&[
         "switch",
         "shared",
-        "feat/from-follow",
+        "feat/from-mirror",
         "--create",
         "origin/main",
         "--workspace",
@@ -480,33 +480,33 @@ fn switch_puts_a_following_member_on_a_branch_and_records_it() {
     assert_eq!(out.trim_end(), member.display().to_string());
     assert_eq!(
         git_in(&member, &["branch", "--show-current"]),
-        "feat/from-follow"
+        "feat/from-mirror"
     );
     assert_eq!(
         git_in(
             &ws,
             &["config", "--file", ".gitmodules", "submodule.shared.branch"]
         ),
-        "feat/from-follow"
+        "feat/from-mirror"
     );
-    let follows = Process::new("git")
-        .args(["config", "--file", ".gitmodules", "submodule.shared.follow"])
+    let mirrors = Process::new("git")
+        .args(["config", "--file", ".gitmodules", "submodule.shared.mirror"])
         .current_dir(&ws)
         .status()
         .unwrap();
-    assert!(!follows.success(), "the member follows nothing any more");
+    assert!(!mirrors.success(), "the member mirrors nothing any more");
     assert_eq!(
         git_in(&ws, &["log", "-1", "--format=%s"]),
-        "Switch shared to feat/from-follow"
+        "Switch shared to feat/from-mirror"
     );
 }
 
 #[test]
-fn follow_again_refuses_changes_then_keeps_the_branch() {
+fn mirror_again_refuses_changes_then_keeps_the_branch() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");
     let ws = s.create("one");
-    let member = s.follow(&ws, &shared, "origin/main");
+    let member = s.mirror(&ws, &shared, "origin/main");
     s.ok(&[
         "start-branch",
         "shared",
@@ -516,7 +516,7 @@ fn follow_again_refuses_changes_then_keeps_the_branch() {
     ]);
     std::fs::write(member.join("b.txt"), "x\n").unwrap();
     let words = [
-        "follow",
+        "mirror",
         "shared",
         "origin/main",
         "--workspace",
@@ -543,13 +543,13 @@ fn follow_again_refuses_changes_then_keeps_the_branch() {
     assert_eq!(
         git_in(
             &ws,
-            &["config", "--file", ".gitmodules", "submodule.shared.follow"]
+            &["config", "--file", ".gitmodules", "submodule.shared.mirror"]
         ),
         "origin/main"
     );
     assert_eq!(
         git_in(&ws, &["log", "-1", "--format=%s"]),
-        "Follow origin/main in shared"
+        "Mirror origin/main in shared"
     );
     assert_eq!(git_in(&ws, &["status", "--porcelain"]), "");
 }
@@ -562,11 +562,59 @@ fn a_remote_named_by_a_relative_path_is_fetched_from_the_clone() {
     // resolve: the fetch runs in the clone, as Fetch does there.
     git_in(&shared, &["remote", "set-url", "origin", "../shared.git"]);
     let ws = s.create("one");
-    let member = s.follow(&ws, &shared, "origin/main");
+    let member = s.mirror(&ws, &shared, "origin/main");
     let tip = s.push_upstream("shared", "main", "b.txt");
 
     let (code, rows) = s.update(&ws);
     assert_eq!(code, 0, "{rows:?}");
     assert!(rows[0].starts_with("shared\tupdated\t"), "{rows:?}");
     assert_eq!(git_in(&member, &["rev-parse", "HEAD"]), tip);
+}
+
+#[test]
+fn a_member_recorded_with_the_old_follow_key_is_a_mirror_until_it_starts_a_branch() {
+    let s = Scratch::new();
+    let shared = s.repo_with_origin("shared");
+    let ws = s.create("old");
+    s.mirror(&ws, &shared, "origin/main");
+    // A workspace made before the key was named `mirror`.
+    git_in(
+        &ws,
+        &[
+            "config",
+            "--file",
+            ".gitmodules",
+            "--unset",
+            "submodule.shared.mirror",
+        ],
+    );
+    git_in(
+        &ws,
+        &[
+            "config",
+            "--file",
+            ".gitmodules",
+            "submodule.shared.follow",
+            "origin/main",
+        ],
+    );
+    git_in(&ws, &["commit", "-q", "-m", "old key", "--", ".gitmodules"]);
+
+    let status = s.ok(&["status", "--workspace", ws.to_str().unwrap()]);
+    assert!(
+        status.starts_with("shared\t(mirrors origin/main)"),
+        "{status}"
+    );
+
+    s.ok(&[
+        "start-branch",
+        "shared",
+        "feat/x",
+        "--workspace",
+        ws.to_str().unwrap(),
+    ]);
+    let modules = std::fs::read_to_string(ws.join(".gitmodules")).unwrap();
+    assert!(!modules.contains("follow"), "{modules}");
+    assert!(!modules.contains("mirror"), "{modules}");
+    assert!(modules.contains("branch = feat/x"), "{modules}");
 }

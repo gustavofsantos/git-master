@@ -1386,7 +1386,7 @@ fn cli(scratch: &Scratch, words: &[&str]) -> String {
 }
 
 #[test]
-fn update_workspace_fetches_off_the_engine_thread_and_moves_a_following_member() {
+fn update_workspace_fetches_off_the_engine_thread_and_moves_a_mirror_member() {
     let scratch = Scratch::new();
     let shared = scratch.repo_with_remote_branch("shared", "feat/x");
     let root = text(&scratch.root());
@@ -1397,7 +1397,7 @@ fn update_workspace_fetches_off_the_engine_thread_and_moves_a_following_member()
         &[
             "add",
             &text(&shared),
-            "--follow",
+            "--mirror",
             "origin/main",
             "--workspace",
             &text(&ws),

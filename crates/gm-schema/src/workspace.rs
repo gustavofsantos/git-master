@@ -121,10 +121,10 @@ pub struct MemberStatus {
     pub member: String,
     /// The main checkout of the repository the member is a worktree of.
     pub repo: String,
-    /// The branch `.gitmodules` records for the member; `None` for a following member.
+    /// The branch `.gitmodules` records for the member; `None` for a mirror member.
     pub branch: Option<String>,
-    /// The remote branch a following member follows.
-    pub follow: Option<String>,
+    /// The remote branch a mirror member mirrors.
+    pub mirror: Option<String>,
     /// The commit the workspace's `HEAD` records for the member, when it records one.
     pub recorded: Option<String>,
     /// The commits of the member's `HEAD` that the workspace does not record.

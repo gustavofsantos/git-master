@@ -186,8 +186,8 @@ pub struct Member {
     pub url: String,
     /// The branch the member is checked out on, from `submodule.<name>.branch`.
     pub branch: Option<String>,
-    /// The remote branch a following member follows, from `submodule.<name>.follow`.
-    pub follow: Option<String>,
+    /// The remote branch a mirror member mirrors, from `submodule.<name>.mirror`.
+    pub mirror: Option<String>,
 }
 
 /// One member in a status listing. A member whose folder is gone has `branch` `(missing)`.
@@ -196,8 +196,8 @@ pub struct MemberState {
     pub member: String,
     pub branch: Option<String>,
     pub detached: bool,
-    /// The remote branch a following member follows; `None` for a member on a branch.
-    pub follow: Option<String>,
+    /// The remote branch a mirror member mirrors; `None` for a member on a branch.
+    pub mirror: Option<String>,
     pub dirty: bool,
     pub new_commits: usize,
     pub recorded: Option<String>,
@@ -211,9 +211,9 @@ pub struct MemberState {
 impl MemberState {
     /// The branch column of the `tsv` format.
     pub fn branch_label(&self) -> String {
-        match (&self.branch, &self.follow, self.detached) {
+        match (&self.branch, &self.mirror, self.detached) {
             (Some(branch), _, _) => branch.clone(),
-            (None, Some(follow), true) => format!("(follows {follow})"),
+            (None, Some(mirror), true) => format!("(mirrors {mirror})"),
             (None, _, true) => "(detached)".to_owned(),
             (None, _, false) => "(missing)".to_owned(),
         }
@@ -245,9 +245,9 @@ pub struct AddRequest {
     pub member: Option<String>,
     /// The `--include` mode of `.worktreeinclude`, from the configuration when `None`.
     pub include: Option<String>,
-    /// The remote branch the member follows instead of a branch (`--follow`); `branch`
+    /// The remote branch the member mirrors instead of a branch (`--mirror`); `branch`
     /// and `base` are not used then.
-    pub follow: Option<String>,
+    pub mirror: Option<String>,
 }
 
 /// Where a member's branch comes from.
@@ -312,8 +312,8 @@ struct Plan {
     /// The folder the repository's Git commands run in.
     root: PathBuf,
     branch: String,
-    /// The remote branch a following member follows; `branch` is empty then.
-    follow: Option<String>,
+    /// The remote branch a mirror member mirrors; `branch` is empty then.
+    mirror: Option<String>,
     mode: WorktreeMode,
     branch_how: BranchHow,
     /// The report's words for the branch, after `added <dir> on <branch>:`.
@@ -430,8 +430,8 @@ struct Choice<'a> {
     base: Option<&'a str>,
     member: Option<&'a str>,
     include: Option<&'a str>,
-    /// Follow this remote branch instead of checking out `branch`.
-    follow: Option<&'a str>,
+    /// Mirror this remote branch instead of checking out `branch`.
+    mirror: Option<&'a str>,
 }
 
 /// The workspace operations over `git`, the port for the member worktrees, and the superproject's
@@ -614,7 +614,7 @@ impl<'a> Workspaces<'a> {
                             path: String::new(),
                             url: String::new(),
                             branch: None,
-                            follow: None,
+                            mirror: None,
                         },
                     ));
                     found.len() - 1
@@ -624,7 +624,11 @@ impl<'a> Workspaces<'a> {
                 "path" => value.clone_into(&mut member.path),
                 "url" => value.clone_into(&mut member.url),
                 "branch" => member.branch = Some(value.to_owned()),
-                "follow" => member.follow = Some(value.to_owned()),
+                "mirror" => member.mirror = Some(value.to_owned()),
+                // The name the key had before it was `mirror`; `mirror` wins when both are set.
+                "follow" => {
+                    member.mirror.get_or_insert_with(|| value.to_owned());
+                }
                 _ => {}
             }
         }
@@ -651,7 +655,7 @@ impl<'a> Workspaces<'a> {
             member: member.path.clone(),
             branch: None,
             detached: false,
-            follow: member.follow.clone(),
+            mirror: member.mirror.clone(),
             dirty: false,
             new_commits: 0,
             recorded: recorded.clone(),
@@ -700,7 +704,7 @@ impl<'a> Workspaces<'a> {
             member: member.path,
             repo: member.url,
             branch: member.branch,
-            follow: member.follow,
+            mirror: member.mirror,
             recorded,
             new_commits: 0,
             missing: !dir.exists(),
@@ -835,7 +839,7 @@ impl<'a> Workspaces<'a> {
                 base,
                 member: None,
                 include: None,
-                follow: None,
+                mirror: None,
             };
             match self.plan_member(&dir, &root, &entries, &known, &choice) {
                 Ok(plan) => plans.push(plan),
@@ -970,7 +974,7 @@ impl<'a> Workspaces<'a> {
             base: request.base.as_deref(),
             member: request.member.as_deref(),
             include: request.include.as_deref(),
-            follow: request.follow.as_deref(),
+            mirror: request.mirror.as_deref(),
         };
         let plan = self
             .plan_member(ws, &root, &entries, &known, &choice)
@@ -989,7 +993,7 @@ impl<'a> Workspaces<'a> {
         choice: &Choice,
     ) -> Result<Plan, Refusal> {
         let branch = choice.branch;
-        if choice.follow.is_none() {
+        if choice.mirror.is_none() {
             check_branch(branch)?;
         }
         let main = PathBuf::from(&entries[0].path);
@@ -1003,7 +1007,7 @@ impl<'a> Workspaces<'a> {
         if !valid_name(&member) {
             return Err(Error::Run(format!("'{member}' is not a folder name for a member")).into());
         }
-        if choice.follow.is_none()
+        if choice.mirror.is_none()
             && let Some(entry) = worktree_cli::holder(entries, branch)
         {
             return Err(Refusal {
@@ -1031,21 +1035,21 @@ impl<'a> Workspaces<'a> {
 
         let include =
             worktree_cli::include_mode(self.git, root, choice.include).map_err(Error::from)?;
-        if let Some(follow) = choice.follow {
-            self.check_remote_branch(&main, follow)?;
+        if let Some(mirror) = choice.mirror {
+            self.check_remote_branch(&main, mirror)?;
             return Ok(Plan {
                 member,
                 dir,
                 main,
                 root: root.to_path_buf(),
                 branch: String::new(),
-                follow: Some(follow.to_owned()),
+                mirror: Some(mirror.to_owned()),
                 mode: WorktreeMode::Detached {
-                    commit: format!("refs/remotes/{follow}"),
+                    commit: format!("refs/remotes/{mirror}"),
                 },
-                // Not read for a following member: only `create` plans report a branch.
+                // Not read for a mirror member: only `create` plans report a branch.
                 branch_how: BranchHow::CheckOut,
-                how: format!("following {follow}"),
+                how: format!("mirroring {mirror}"),
                 include,
             });
         }
@@ -1056,7 +1060,7 @@ impl<'a> Workspaces<'a> {
             main,
             root: root.to_path_buf(),
             branch: branch.to_owned(),
-            follow: None,
+            mirror: None,
             mode: source.mode(branch),
             branch_how: source.branch_how(),
             how: source.how(choice.base.is_some()),
@@ -1119,18 +1123,18 @@ impl<'a> Workspaces<'a> {
         ))
     }
 
-    /// Fails unless `follow` names a remote branch, `<remote>/<branch>`, of the repository whose
+    /// Fails unless `mirror` names a remote branch, `<remote>/<branch>`, of the repository whose
     /// main checkout is `main`.
-    fn check_remote_branch(&self, main: &Path, follow: &str) -> Result<(), Error> {
-        let spec = format!("refs/remotes/{follow}^{{commit}}");
-        if follow.is_empty()
+    fn check_remote_branch(&self, main: &Path, mirror: &str) -> Result<(), Error> {
+        let spec = format!("refs/remotes/{mirror}^{{commit}}");
+        if mirror.is_empty()
             || self
                 .sub
                 .text_if(main, &["rev-parse", "--verify", "--quiet", &spec])
                 .is_none()
         {
             return Err(Error::Run(format!(
-                "'{follow}' is not a remote branch of {}; name it as <remote>/<branch>, and fetch first when it is new",
+                "'{mirror}' is not a remote branch of {}; name it as <remote>/<branch>, and fetch first when it is new",
                 main.display()
             )));
         }
@@ -1177,15 +1181,15 @@ impl<'a> Workspaces<'a> {
             .extend(String::from_utf8_lossy(&shared).lines().map(str::to_owned));
 
         // Registers the existing worktree: Git adds it in place, without a clone. A
-        // following member has no branch; `.gitmodules` records what it follows.
+        // mirror member has no branch; `.gitmodules` records what it mirrors.
         let main = plan.main.to_string_lossy();
         let mut args = vec!["submodule", "add"];
-        if plan.follow.is_none() {
+        if plan.mirror.is_none() {
             args.extend(["-b", &plan.branch]);
         }
         args.extend([&*main, &plan.member]);
-        let registered = self.sub.text(ws, &args).and_then(|_| match &plan.follow {
-            Some(follow) => self
+        let registered = self.sub.text(ws, &args).and_then(|_| match &plan.mirror {
+            Some(mirror) => self
                 .sub
                 .text(
                     ws,
@@ -1193,8 +1197,8 @@ impl<'a> Workspaces<'a> {
                         "config",
                         "--file",
                         ".gitmodules",
-                        &format!("submodule.{}.follow", plan.member),
-                        follow,
+                        &format!("submodule.{}.mirror", plan.member),
+                        mirror,
                     ],
                 )
                 .map(drop),
@@ -1214,8 +1218,8 @@ impl<'a> Workspaces<'a> {
             ));
         }
 
-        let on = match &plan.follow {
-            Some(follow) => format!("following {follow}"),
+        let on = match &plan.mirror {
+            Some(mirror) => format!("mirroring {mirror}"),
             None => format!("on {}", plan.branch),
         };
         let message = format!("Add {} {on}", plan.member);
@@ -1240,7 +1244,7 @@ impl<'a> Workspaces<'a> {
             ));
             return added;
         }
-        added.notes.push(match &plan.follow {
+        added.notes.push(match &plan.mirror {
             Some(_) => format!("gitmaster: added {} {on}", dir.display()),
             None => format!(
                 "gitmaster: added {} on {}: {}",
@@ -1601,9 +1605,9 @@ impl<'a> Workspaces<'a> {
                 "'{member}' is not a member of this workspace"
             )));
         };
-        if let Some(follow) = &found.follow {
+        if let Some(mirror) = &found.mirror {
             return Err(Error::Run(format!(
-                "{member} follows {follow} and has no branch to check out; start a branch in it instead"
+                "{member} mirrors {mirror} and has no branch to check out; start a branch in it instead"
             )));
         }
         let Some(branch) = found.branch.as_deref() else {
@@ -1707,15 +1711,12 @@ impl<'a> Workspaces<'a> {
                     .text(&dir, &["switch", "--quiet", "--guess", branch])?;
             }
         }
-        if member.branch.as_deref() == Some(branch) && member.follow.is_none() {
+        if member.branch.as_deref() == Some(branch) && member.mirror.is_none() {
             return Ok(dir);
         }
         let key = |var: &str| format!("submodule.{}.{var}", member.name);
-        if member.follow.is_some() {
-            self.sub.text(
-                ws,
-                &["config", "--file", ".gitmodules", "--unset", &key("follow")],
-            )?;
+        if member.mirror.is_some() {
+            self.unset_mirror(ws, &member.name)?;
         }
         self.sub.text(
             ws,
@@ -1725,7 +1726,7 @@ impl<'a> Workspaces<'a> {
         Ok(dir)
     }
 
-    // ---- Following members and Update Workspace ----
+    // ---- Mirror members and Update Workspace ----
 
     /// The folders to fetch for Update Workspace: one per repository the members belong to, in
     /// the order of `.gitmodules`, skipping members whose folder is gone. The key is the
@@ -1803,15 +1804,15 @@ impl<'a> Workspaces<'a> {
         };
         row.from.clone_from(&state.branch.oid);
         row.to.clone_from(&state.branch.oid);
-        let target = match (&member.follow, &state.branch.head) {
-            (Some(follow), None) => {
-                let spec = format!("refs/remotes/{follow}^{{commit}}");
+        let target = match (&member.mirror, &state.branch.head) {
+            (Some(mirror), None) => {
+                let spec = format!("refs/remotes/{mirror}^{{commit}}");
                 match self
                     .sub
                     .text_if(&dir, &["rev-parse", "--verify", "--quiet", &spec])
                 {
                     Some(oid) => oid.trim().to_owned(),
-                    None => return fail(row, format!("{follow} is not in the repository")),
+                    None => return fail(row, format!("{mirror} is not in the repository")),
                 }
             }
             (None, Some(head)) if member.branch.as_deref().is_none_or(|b| b == head) => {
@@ -1869,15 +1870,15 @@ impl<'a> Workspaces<'a> {
         Ok((found, dir))
     }
 
-    /// Starts `branch` in the following member `name`, at the commit it is on, with its changed
-    /// files carried onto it, and records the branch in place of what it followed.
+    /// Starts `branch` in the mirror member `name`, at the commit it is on, with its changed
+    /// files carried onto it, and records the branch in place of what it mirrored.
     /// Returns the member's folder.
     pub fn start_branch(&self, ws: &Path, name: &str, branch: &str) -> Result<PathBuf, Error> {
         check_branch(branch)?;
         let (member, dir) = self.member_here(ws, name)?;
-        if member.follow.is_none() {
+        if member.mirror.is_none() {
             return Err(Error::Run(format!(
-                "{name} is on a branch and follows nothing; start a branch in a following member"
+                "{name} is on a branch and mirrors nothing; start a branch in a mirror member"
             )));
         }
         let local = format!("refs/heads/{branch}");
@@ -1893,10 +1894,7 @@ impl<'a> Workspaces<'a> {
         }
         self.sub.text(&dir, &["switch", "--quiet", "-c", branch])?;
         let key = |var: &str| format!("submodule.{}.{var}", member.name);
-        self.sub.text(
-            ws,
-            &["config", "--file", ".gitmodules", "--unset", &key("follow")],
-        )?;
+        self.unset_mirror(ws, &member.name)?;
         self.sub.text(
             ws,
             &["config", "--file", ".gitmodules", &key("branch"), branch],
@@ -1905,22 +1903,22 @@ impl<'a> Workspaces<'a> {
         Ok(dir)
     }
 
-    /// Makes the member `name` follow the remote branch `follow`: checks it out there on a
-    /// detached HEAD, without fetching, and records what it follows in place of its branch, which
+    /// Makes the member `name` mirror the remote branch `mirror`: checks it out there on a
+    /// detached HEAD, without fetching, and records what it mirrors in place of its branch, which
     /// stays in the repository. Refused while the member has any change. Returns the
     /// member's folder.
-    pub fn follow(&self, ws: &Path, name: &str, follow: &str) -> Result<PathBuf, Error> {
+    pub fn mirror(&self, ws: &Path, name: &str, mirror: &str) -> Result<PathBuf, Error> {
         let (member, dir) = self.member_here(ws, name)?;
         if self.git.status(&dir)?.entries.iter().any(is_change) {
             return Err(Error::Run(format!(
                 "{name} has staged, unstaged or untracked files; commit or discard them first"
             )));
         }
-        self.check_remote_branch(&dir, follow)?;
-        let remote = format!("refs/remotes/{follow}");
+        self.check_remote_branch(&dir, mirror)?;
+        let remote = format!("refs/remotes/{mirror}");
         self.sub
             .text(&dir, &["checkout", "--quiet", "--detach", &remote])?;
-        if member.follow.as_deref() == Some(follow) {
+        if member.mirror.as_deref() == Some(mirror) {
             return Ok(dir);
         }
         let key = |var: &str| format!("submodule.{}.{var}", member.name);
@@ -1930,12 +1928,32 @@ impl<'a> Workspaces<'a> {
                 &["config", "--file", ".gitmodules", "--unset", &key("branch")],
             )?;
         }
+        if member.mirror.is_some() {
+            self.unset_mirror(ws, &member.name)?;
+        }
         self.sub.text(
             ws,
-            &["config", "--file", ".gitmodules", &key("follow"), follow],
+            &["config", "--file", ".gitmodules", &key("mirror"), mirror],
         )?;
-        self.commit_modules(ws, &format!("Follow {follow} in {name}"))?;
+        self.commit_modules(ws, &format!("Mirror {mirror} in {name}"))?;
         Ok(dir)
+    }
+
+    /// Removes what member `name` mirrors from the workspace's `.gitmodules`: the `mirror` key and
+    /// `follow`, the name it had before, whichever are there.
+    fn unset_mirror(&self, ws: &Path, name: &str) -> Result<(), Error> {
+        for var in ["mirror", "follow"] {
+            let key = format!("submodule.{name}.{var}");
+            if self
+                .sub
+                .text(ws, &["config", "--file", ".gitmodules", "--get", &key])
+                .is_ok()
+            {
+                self.sub
+                    .text(ws, &["config", "--file", ".gitmodules", "--unset", &key])?;
+            }
+        }
+        Ok(())
     }
 
     /// Commits the workspace's `.gitmodules` alone, with `message`.

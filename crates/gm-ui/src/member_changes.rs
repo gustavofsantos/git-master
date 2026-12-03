@@ -92,7 +92,7 @@ mod tests {
             member: name.into(),
             repo: format!("/src/{name}"),
             branch: Some("b".into()),
-            follow: None,
+            mirror: None,
             recorded: None,
             new_commits: 0,
             missing: false,
