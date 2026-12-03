@@ -10,78 +10,8 @@ use crate::data::{Group, Repo};
 use crate::nav::sections::Section;
 use crate::status::{Item, line_of};
 
-/// Whose turn a thread is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Turn {
-    /// Handled by an agent, or asked by one: the person reads it next.
-    Waiting,
-    /// Open, waiting for someone to work on it.
-    Open,
-    Resolved,
-}
-
-impl Turn {
-    pub fn title(self) -> &'static str {
-        match self {
-            Turn::Waiting => "Waiting for you",
-            Turn::Open => "Open",
-            Turn::Resolved => "Resolved",
-        }
-    }
-}
-
-/// Who wrote the last word of a thread: its latest reply, else the comment.
-fn last_author(placed: &PlacedThread) -> &str {
-    placed
-        .thread
-        .replies
-        .last()
-        .map_or(placed.thread.author.as_str(), |reply| reply.author.as_str())
-}
-
-fn is_agent(author: &str) -> bool {
-    author.starts_with("agent:")
-}
-
-/// Whose turn `placed` is: a handled thread waits for the person, and so does an open one whose
-/// last word is an agent's, a question or a comment of its own.
-pub fn turn(placed: &PlacedThread) -> Turn {
-    match placed.thread.status {
-        ReviewStatus::Resolved => Turn::Resolved,
-        ReviewStatus::Handled => Turn::Waiting,
-        ReviewStatus::Open if is_agent(last_author(placed)) => Turn::Waiting,
-        ReviewStatus::Open => Turn::Open,
-    }
-}
-
-/// The word for where a thread stands: `open`, `handled`, `resolved`, or `asked` for an open
-/// thread whose last word is an agent's.
-pub fn state_word(placed: &PlacedThread) -> &'static str {
-    match (placed.thread.status, turn(placed)) {
-        (ReviewStatus::Open, Turn::Waiting) => "asked",
-        (ReviewStatus::Open, _) => "open",
-        (ReviewStatus::Handled, _) => "handled",
-        (ReviewStatus::Resolved, _) => "resolved",
-    }
-}
-
-/// An author as a person reads it: `you`, or the agent's name.
-pub fn who(author: &str) -> &str {
-    match author.strip_prefix("agent:") {
-        Some(name) => name,
-        None => "you",
-    }
-}
-
-/// `path:12`, `path:12–15`, or the path alone when the thread is outdated.
-pub fn place(placed: &PlacedThread) -> String {
-    let path = &placed.thread.anchor.path;
-    match placed.placement.lines() {
-        Some((start, end)) if start == end => format!("{path}:{start}"),
-        Some((start, end)) => format!("{path}:{start}–{end}"),
-        None => path.clone(),
-    }
-}
+use gm_view::review::is_agent;
+pub use gm_view::review::{Turn, place, state_word, turn, who};
 
 /// What agents did since `old` was read, for the hint line: the latest thing, and how many more.
 /// What the person wrote is not news.
@@ -125,18 +55,7 @@ pub fn news(old: &[PlacedThread], new: &[PlacedThread]) -> Option<String> {
 /// The threads of a screen, in the order the Review screen lists them: by file, then by line,
 /// outdated last, then by id.
 fn ordered(repo: &Repo) -> Vec<&PlacedThread> {
-    let mut threads: Vec<&PlacedThread> = repo.review.iter().collect();
-    threads.sort_by_key(|placed| {
-        (
-            placed.thread.anchor.path.clone(),
-            placed
-                .placement
-                .lines()
-                .map_or(u32::MAX, |(start, _)| start),
-            placed.thread.id,
-        )
-    });
-    threads
+    gm_view::review::ordered(&repo.review)
 }
 
 /// The threads that wait for the person, in the Review screen's order.
@@ -150,12 +69,11 @@ pub fn waiting(repo: &Repo) -> Vec<u64> {
 
 /// How many threads wait, are open and are resolved.
 pub fn counts(repo: &Repo) -> (usize, usize, usize) {
-    let of = |wanted| repo.review.iter().filter(|p| turn(p) == wanted).count();
-    (of(Turn::Waiting), of(Turn::Open), of(Turn::Resolved))
+    gm_view::review::counts(&repo.review)
 }
 
 pub fn find(repo: &Repo, id: u64) -> Option<&PlacedThread> {
-    repo.review.iter().find(|placed| placed.thread.id == id)
+    gm_view::review::find(&repo.review, id)
 }
 
 /// The working tree's file, line number and text that a row shows, when the row is a line of
@@ -198,41 +116,13 @@ pub fn worktree_line<'a>(repo: &'a Repo, item: &'a Item) -> Option<(&'a str, u32
 
 /// The threads shown on a line: those whose lines hold `line` of `path`, resolved ones only when
 /// `resolved` is on.
-pub fn on_line<'a>(
+pub fn on_line<'a, 'p>(
     repo: &'a Repo,
-    path: &str,
+    path: &'p str,
     line: u32,
     resolved: bool,
-) -> impl Iterator<Item = &'a PlacedThread> {
-    repo.review.iter().filter(move |placed| {
-        placed.thread.anchor.path == path
-            && (resolved || placed.thread.status != ReviewStatus::Resolved)
-            && placed
-                .placement
-                .lines()
-                .is_some_and(|(start, end)| (start..=end).contains(&line))
-    })
-}
-
-/// The threads that end on `line` of `path`, whose last line there reads `text`: each shows under
-/// that line. A thread whose lines were all removed sits on the line above, which is not its own
-/// text, so it is not checked.
-fn ending_on<'a>(
-    repo: &'a Repo,
-    path: &str,
-    line: u32,
-    text: &str,
-    resolved: bool,
-) -> Vec<&'a PlacedThread> {
-    on_line(repo, path, line, resolved)
-        .filter(|placed| {
-            placed.placement.lines().is_some_and(|(_, end)| end == line)
-                && placed
-                    .now
-                    .last()
-                    .is_none_or(|last| last.trim_end() == text.trim_end())
-        })
-        .collect()
+) -> impl Iterator<Item = &'a PlacedThread> + use<'a, 'p> {
+    gm_view::review::on_line(&repo.review, path, line, resolved)
 }
 
 /// Puts each thread's section right under the line it ends on, wherever that line is among
@@ -266,7 +156,7 @@ fn attach_in(
         };
         let threads = if path.is_some_and(|path| paths.contains(path)) {
             worktree_line(repo, &section.item).map_or_else(Vec::new, |(path, line, text)| {
-                ending_on(repo, path, line, text, resolved)
+                gm_view::review::ending_on(&repo.review, path, line, text, resolved)
             })
         } else {
             Vec::new()
@@ -426,23 +316,6 @@ mod tests {
             placement: ReviewPlacement::At { start: 2, end: 2 },
             now: vec!["    one();".into()],
         }
-    }
-
-    #[test]
-    fn a_handled_thread_or_an_agents_question_waits_for_the_person() {
-        let handled = placed(1, ReviewStatus::Handled, &["agent:claude"]);
-        let asked = placed(2, ReviewStatus::Open, &["agent:claude"]);
-        let answered = placed(3, ReviewStatus::Open, &["agent:claude", "human"]);
-        assert_eq!(turn(&handled), Turn::Waiting);
-        assert_eq!((turn(&asked), state_word(&asked)), (Turn::Waiting, "asked"));
-        assert_eq!(
-            (turn(&answered), state_word(&answered)),
-            (Turn::Open, "open")
-        );
-        assert_eq!(
-            turn(&placed(4, ReviewStatus::Resolved, &[])),
-            Turn::Resolved
-        );
     }
 
     #[test]
