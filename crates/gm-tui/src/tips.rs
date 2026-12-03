@@ -66,7 +66,7 @@ mod tests {
         );
         assert_eq!(
             render("{go.branch} explains.", &normal()).as_deref(),
-            Some("Space d b explains.")
+            Some("g d explains.")
         );
     }
 

@@ -930,7 +930,7 @@ pub(crate) mod tests {
     fn next_file_opens_the_next_conflicted_file_without_applying() {
         let mut app = app_with(&["a.rs", "b.rs"]);
         open(&mut app, "a.rs", TWO);
-        pick(&mut app, "] f");
+        pick(&mut app, "<space> m n");
         let sent = app.take_commands();
         assert!(
             !sent

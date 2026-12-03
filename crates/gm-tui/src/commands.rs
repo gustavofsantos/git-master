@@ -9,7 +9,7 @@ use crate::nav::action::Spec;
 
 /// The registry groups whose actions are listed in a list of their own, with the description of
 /// the row that opens it.
-pub const SUBLISTS: &[(&str, &str)] = &[("Diff", "Diffs and long lines")];
+pub const SUBLISTS: &[(&str, &str)] = &[("View", "Diffs and long lines")];
 
 /// What a row runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,8 +225,8 @@ mod tests {
         vec![
             spec("cursor.down", "Move", "Move the cursor down a row."),
             spec("stage", "Stage", "Stage what is under the cursor."),
-            spec("diff.layout", "Diff", "Lay the diffs out Split or Unified."),
-            spec("view.wrap", "Diff", "Wrap or cut long lines."),
+            spec("diff.layout", "View", "Lay the diffs out Split or Unified."),
+            spec("view.wrap", "View", "Wrap or cut long lines."),
             spec("remote.fetch", "Remote", "Fetch every remote."),
             spec("commands.open", "Help", "Find a command by what it does."),
         ]
@@ -256,13 +256,13 @@ mod tests {
                 ("", "Fetch every remote"),
             ]
         );
-        assert_eq!(list.rows[1].target, Target::List("Diff"));
+        assert_eq!(list.rows[1].target, Target::List("View"));
         assert_eq!(list.title(), "Commands");
     }
 
     #[test]
     fn a_stacked_list_holds_the_actions_of_its_group_that_apply() {
-        let list = CommandList::build(&specs(), Some("Diff"), |name| name != "view.wrap", key);
+        let list = CommandList::build(&specs(), Some("View"), |name| name != "view.wrap", key);
         assert_eq!(list.rows.len(), 1);
         assert_eq!(list.rows[0].target, Target::Action("diff.layout"));
         assert_eq!(list.title(), "Diffs and long lines");
@@ -279,7 +279,7 @@ mod tests {
         assert!(
             list.rows
                 .iter()
-                .all(|row| row.target != Target::List("Diff"))
+                .all(|row| row.target != Target::List("View"))
         );
     }
 
@@ -290,7 +290,7 @@ mod tests {
         assert_eq!(list.shown(), [1]);
         assert_eq!(
             list.chosen(None).map(|row| row.target),
-            Some(Target::List("Diff"))
+            Some(Target::List("View"))
         );
         list.backspace();
         list.backspace();

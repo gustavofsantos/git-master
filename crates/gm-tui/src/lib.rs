@@ -595,7 +595,7 @@ mod remote_real_git {
         let mut app = App::new(opened.status.clone());
         let later = || Instant::now() + Duration::from_secs(2);
 
-        press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE, later());
+        press(&mut app, KeyCode::Char('g'), KeyModifiers::NONE, later());
         press(&mut app, KeyCode::Char('o'), KeyModifiers::NONE, later());
         app.on_paste("lexer");
         pump(&mut app, &opened, |app| picked(app) == ["src/lexer.rs"]);
@@ -635,7 +635,7 @@ mod remote_real_git {
         let later = || Instant::now() + Duration::from_secs(2);
 
         press(&mut app, KeyCode::Char(' '), KeyModifiers::NONE, later());
-        press(&mut app, KeyCode::Char('C'), KeyModifiers::SHIFT, later());
+        press(&mut app, KeyCode::Char('c'), KeyModifiers::NONE, later());
         app.on_paste("second");
         press(
             &mut app,

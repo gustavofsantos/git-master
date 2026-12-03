@@ -2095,7 +2095,7 @@ pub(crate) mod tests {
         let shown = screen(&mut app);
         assert!(!shown.contains("clean"), "files are listed: {shown}");
         assert!(
-            shown.contains("Diff…") && !shown.contains("Diff……"),
+            shown.contains("View…") && !shown.contains("View……"),
             "{shown}"
         );
         assert!(shown.contains("s  stage"), "{shown}");

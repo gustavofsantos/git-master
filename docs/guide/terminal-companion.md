@@ -42,7 +42,7 @@ The companion is a stack of screens. It opens on **Status**. Opening something, 
 | **History** | The commits of every branch, tag and remote, with a graph of how they connect. |
 | **Merge** | The two sides of a conflicted file over the Result, to resolve it |
 | **Review** | Every review comment, by whose turn it is (`g r`). |
-| **Comment** | One review comment that waits for you, whole, with the code it is on (`Space r n`). |
+| **Comment** | One review comment that waits for you, whole, with the code it is on (`g c`). |
 | **Keys** | Every key, grouped, with what it does (`?`). |
 
 Every screen is made of sections you can fold. `Tab` folds or unfolds the section at the cursor; a click on a section's title does the same. `/` searches the screen, as in less: type the text and press `Enter`, then `n` and `N` go to the next and the previous match. `Enter` opens what is at the cursor: a commit, a file at that line in your editor.
@@ -66,7 +66,7 @@ Each file shows its status, an icon for its type and `+a -r`.
 
 The merge screen resolves conflicts the way the app's [conflict resolver](conflicts.md) does.
 
-When a merge, rebase, cherry-pick or revert stops on conflicts, Status marks the conflicted files. `Enter` on one opens the **Merge** screen. The left and the right side of the file sit side by side on top, each titled by role, with its branch, its role such as **new parent** and the subject of its commit; the names *ours* and *theirs* do not appear. The **Result** spans the full width below. The three panes keep the same rows: the shorter panes get filler rows, drawn hatched and dim so they are not read as code, and one scroll moves all three, with the keys and the wheel. Long lines wrap inside each pane; `Space d w` cuts them at the edge instead. Code is colored by its language. The screen needs no more than the companion's 80 columns.
+When a merge, rebase, cherry-pick or revert stops on conflicts, Status marks the conflicted files. `Enter` or `g m` on one opens the **Merge** screen. The left and the right side of the file sit side by side on top, each titled by role, with its branch, its role such as **new parent** and the subject of its commit; the names *ours* and *theirs* do not appear. The **Result** spans the full width below. The three panes keep the same rows: the shorter panes get filler rows, drawn hatched and dim so they are not read as code, and one scroll moves all three, with the keys and the wheel. Long lines wrap inside each pane; `Space v w` cuts them at the edge instead. Code is colored by its language. The screen needs no more than the companion's 80 columns.
 
 In the Result, a conflict you have not resolved shows as a band as tall as the conflict that names it and says it is unresolved. A resolved conflict shows its chosen text. The Result's title shows **N of M conflicts resolved**.
 
@@ -80,9 +80,9 @@ For the conflict under the cursor, the **Merge** group of the menu (`Space m`) o
 | `Space m x` | **Clear** the choice, so the band returns. |
 | `Space m e` | Write the conflict in your editor: `$VISUAL`, else `$EDITOR`, else `vi` opens a temporary file holding the conflict's current choice, or both sides between conflict markers when it is unresolved. Wait for the editor to close the file (for example `code -w`). Saved text replaces the conflict and resolves it; text that still holds a conflict marker leaves it unresolved and the hint line says so. |
 | `Space m a` | **Apply**: write the Result as the file and stage it. While conflicts remain, it writes nothing and names what is left. |
-| `Space m R` `Space m F` | **Review** or **Forget** a recorded resolution. |
+| `Space m R` `Space m f` | **Review** or **Forget** a recorded resolution. |
 | `] c` `[ c` | Go to the next or the previous unresolved conflict. |
-| `] f` | Go to the next conflicted file without applying this one; the choices made here are not kept. |
+| `Space m n` | Go to the next conflicted file without applying this one; the choices made here are not kept. |
 
 Apply replaces the file's current text with the Result. Edits you already made in the file are not shown on this screen, since the screen is built from the two sides Git recorded. After Apply, the screen opens the next conflicted file, or goes back to Status when none is left.
 
@@ -120,42 +120,54 @@ A row ending in `…` opens a list of its own, stacked on the one before. The ne
 
 ## Keys
 
+The keys follow a few rules, so a key you have not used yet is where you would look for it:
+
+- **A single key moves**, as in vim and less: `j` `k`, `G`, `/`, `n` `N`, `V`. It never changes the repository.
+- **`g` goes to a screen**: `g f` File, `g o` a file by its name, `g b` Blame, `g d` Diff, `g h` History, `g m` Merge, `g r` Review, `g c` Comment. `g g` goes to the top, as in vim.
+- **`z` folds**, and **`]` and `[` go to the next and the previous** of something; every `]` key has its `[` twin.
+- **`Space` acts.** What changes the repository or the view is under it, and each group has a letter of its own: `Space v` View, `Space h` History, `Space m` Merge, `Space r` Review.
+- **Lowercase first.** A capital letter is used only when its lowercase letter is taken in the same group, such as `Space p` for pull and `Space P` for push. The vim keys `G`, `N`, `V`, `z R` and `z M` keep their meaning.
+
 | Key | Action |
 |---|---|
 | `↓` `↑`, `j` `k` | Move down or up. |
 | `PgDn` `PgUp`, `Ctrl+D` `Ctrl+U` | Move half a screen. |
 | `Home` `End`, `g g` `G` | Go to the top or the bottom. |
 | `Shift+↓` `Shift+↑`, `V`, a drag | Select lines (VISUAL). |
-| `] c` `[ c` | Go to the next or the previous hunk. |
-| `Tab`, `z a` | Fold or unfold the section at the cursor. |
-| `z o` `z c` | Unfold or fold the section at the cursor. |
-| `z R` `z M` | Unfold or fold every section. |
 | `/`, `n` `N` | Search the screen; the next or the previous match. |
 | `Enter` | Open what is at the cursor: a line in your editor, a commit's diff; on a section, fold or unfold it. |
-| `Space o` | Find a file of the worktree by its name and open it on the **File** screen; see [Open a file](#open-a-file). |
-| `g f` | Open the whole file of the line or file at the cursor on the **File** screen. |
-| `Space d b` | Open the branch's changes on the **Diff** screen. |
-| `Space d s` | Switch the diffs between **Unified** and **Split**. |
-| `Space m` | Open the **Merge** group, on the merge screen; see [Resolve conflicts](#resolve-conflicts). |
-| `Space d w` | Wrap long lines of code, on **File** and in the diffs of **Status** and **Diff**, or cut them at the edge. |
-| `g b` | Open who last changed each line of the file at the cursor on the **Blame** screen. |
-| `g h` | Open the commit graph on the **History** screen. |
-| `g r` | Open the **Review** screen; see [Review comments](#review-comments). |
-| `] r` `[ r` | Go to the next or the previous review comment. |
-| `Space r` | Open the **Review** group: comment, reply, resolve, reopen; see [Review comments](#review-comments). |
-| `Space h s` | On **History**, switch between every ref and the current branch. |
-| `Space h r` | On **History**, read the list again from the top. |
-| `Space C` | Commit the staged changes, with a message written in a text box. |
-| `Space F` | Fetch every remote. |
-| `Space p` | Pull: fast-forward the branch to its upstream. |
-| `Space P` | Push the branch to its upstream, after asking. |
 | `q`, `Esc` | Close the menu, clear the selection, or go back one screen; on **Status**, `q` quits. |
-| `Space` | Open the menu. |
 | `?` | Open the **Keys** screen. |
-| `Space Space` | Open the [command list](#the-command-list). |
 | `Ctrl+Z` | Suspend to the shell; `fg` brings the companion back. |
 | `Ctrl+L` | Redraw the screen. |
 | `Ctrl+C` `Ctrl+C` | Quit: press `Ctrl+C` twice within two seconds. The first press only says how. |
+| `] c` `[ c` | Go to the next or the previous hunk. |
+| `] r` `[ r` | Go to the next or the previous review comment. |
+| `Tab`, `z a` | Fold or unfold the section at the cursor. |
+| `z o` `z c` | Unfold or fold the section at the cursor. |
+| `z R` `z M` | Unfold or fold every section. |
+| `g f` | Open the whole file of the line or file at the cursor on the **File** screen. |
+| `g o` | Find a file of the worktree by its name and open it on the **File** screen; see [Open a file](#open-a-file). |
+| `g b` | Open who last changed each line of the file at the cursor on the **Blame** screen. |
+| `g d` | Open the branch's changes on the **Diff** screen. |
+| `g h` | Open the commit graph on the **History** screen. |
+| `g m` | Open the conflicted file at the cursor on the **Merge** screen; see [Resolve conflicts](#resolve-conflicts). |
+| `g r` | Open the **Review** screen; see [Review comments](#review-comments). |
+| `g c` | Read the review comments that wait for you, one at a time, on the **Comment** screen. |
+| `Space` | Open the menu. |
+| `Space Space` | Open the [command list](#the-command-list). |
+| `Space s` `Space u` | Stage or unstage what is under the cursor or selected; see [Stage and unstage](#stage-and-unstage). |
+| `Space S` | Stage the whole file at the cursor. |
+| `Space c` | Commit the staged changes, with a message written in a text box. |
+| `Space f` | Fetch every remote. |
+| `Space p` | Pull: fast-forward the branch to its upstream. |
+| `Space P` | Push the branch to its upstream, after asking. |
+| `Space v s` | Switch the diffs between **Unified** and **Split**. |
+| `Space v w` | Wrap long lines of code, on **File**, **Merge** and in the diffs of **Status** and **Diff**, or cut them at the edge. |
+| `Space h s` | On **History**, switch between every ref and the current branch. |
+| `Space h r` | On **History**, read the list again from the top. |
+| `Space m` | Open the **Merge** group, on the merge screen; see [Resolve conflicts](#resolve-conflicts). |
+| `Space r` | Open the **Review** group: comment, reply, resolve, reopen; see [Review comments](#review-comments). |
 
 ## Quit
 
@@ -167,11 +179,11 @@ Stage what is under the cursor, at the size you choose: a section, a file, a hun
 
 ## Commit, pull and push
 
-Once you staged what you accept, commit it from Status: open the menu and choose **commit** (`Space C`). A text box opens at the bottom, as for a comment: write the message, the subject on the first line; `Enter` starts a new line, `Ctrl+S` commits and `Esc` cancels, asking first when the box holds text. The commit takes what is staged and nothing else, so **commit** is offered only when something is staged. When Git refuses the commit, the box stays open with Git's reason under your message. When it succeeds, the box closes and the hint line shows the new commit's short id.
+Once you staged what you accept, commit it from Status: open the menu and choose **commit** (`Space c`). A text box opens at the bottom, as for a comment: write the message, the subject on the first line; `Enter` starts a new line, `Ctrl+S` commits and `Esc` cancels, asking first when the box holds text. The commit takes what is staged and nothing else, so **commit** is offered only when something is staged. When Git refuses the commit, the box stays open with Git's reason under your message. When it succeeds, the box closes and the hint line shows the new commit's short id.
 
 The branch's remote is one key away, in the **Remote** group of the menu:
 
-- **fetch** (`Space F`) fetches every remote and removes the remote branches a remote deleted.
+- **fetch** (`Space f`) fetches every remote and removes the remote branches a remote deleted.
 - **pull** (`Space p`) fast-forwards the branch to its upstream. It never makes a merge commit and never rebases: when the branch and its upstream have both moved, it fails and says so. It is offered only when the branch has an upstream.
 - **push** (`Space P`) pushes the branch alone, with a lease: to its upstream, or, when it has none, to the only remote, which becomes its upstream. It asks first, naming the branch and where it goes, since a remote cannot take a push back. Tags and other branches are never pushed.
 
@@ -218,18 +230,17 @@ On a comment, or on a line it is on, the **Review** group (`Space r`) offers:
 | `Space r r` | **reply**: answer in the thread. Your reply on a handled comment opens it again, so the agent sees it. |
 | `Space r R` | **resolve**: you confirm it is done. |
 | `Space r o` | **reopen**: write what is left; your words go in the thread, so the agent knows what to do. |
-| `Space r n` | **review replies**: read the comments that wait for you one at a time. |
 | `Space r h` | **show resolved**: show or hide the resolved comments under their lines. |
 
 Nobody replies on a resolved comment: reopen it first.
 
 ### Review replies one at a time
 
-`Space r n` opens the first comment that waits for you on the **Comment** screen: where it is among those that wait (`1 of 3 waiting for you`), the code it is on, and the whole thread. When its lines changed, the screen shows them as written and what replaced them. The **Review** menu stays open while you work: `R` resolves the comment and opens the next one that waits, and `o` reopens it with what is left, then opens the next. After the last one the companion goes back to the screen you came from and says `Nothing else waits for you.`
+`g c` opens the first comment that waits for you on the **Comment** screen: where it is among those that wait (`1 of 3 waiting for you`), the code it is on, and the whole thread. When its lines changed, the screen shows them as written and what replaced them. The **Review** group (`Space r`) stays open while you work: `R` resolves the comment and opens the next one that waits, and `o` reopens it with what is left, then opens the next. After the last one the companion goes back to the screen you came from and says `Nothing else waits for you.`
 
 ## Open a file
 
-`Space o` opens the file picker at the bottom of the screen, over whatever screen you are on. Type part of a path: the files of the worktree that match it are listed best first, the letters that matched in bold, with how many files matched out of how many there are. The letters only have to appear in order, so `srcpar` finds `src/parser.rs`. Files are ranked as in the app's [Quick Open](code-navigation.md#how-results-are-ranked): a match in the file's name counts for more than one in its folder, and letters typed next to each other or at the start of a name rank higher. Up to 50 files are listed. The list holds tracked files and untracked files that `.gitignore` does not hide, and is read again each time the picker opens, so a file another program just wrote is found.
+`g o` opens the file picker at the bottom of the screen, over whatever screen you are on. Type part of a path: the files of the worktree that match it are listed best first, the letters that matched in bold, with how many files matched out of how many there are. The letters only have to appear in order, so `srcpar` finds `src/parser.rs`. Files are ranked as in the app's [Quick Open](code-navigation.md#how-results-are-ranked): a match in the file's name counts for more than one in its folder, and letters typed next to each other or at the start of a name rank higher. Up to 50 files are listed. The list holds tracked files and untracked files that `.gitignore` does not hide, and is read again each time the picker opens, so a file another program just wrote is found.
 
 `↓` and `↑`, or `Ctrl+N` and `Ctrl+P` (`Ctrl+J` and `Ctrl+K` too), move through the list. `Enter`, or a click on a file, opens it on the **File** screen. End the query with `:` and a line number, such as `parser:120`, to open the file at that line. `Esc` closes the picker and leaves the screen as it was. While the picker is open every key types, so `q` and `Space` go into the query.
 
@@ -239,13 +250,13 @@ Every question the companion asks you, and the text box, waits one second before
 
 ## Diff, File and Blame
 
-**Diff** shows the changes of the branch against its base (from the point it split from the default branch to its tip; `Space d b`) or of one commit (`Enter` on a commit). Each file is unfolded into its hunks. It is read-only. One Diff screen is open at a time: opening another replaces it.
+**Diff** shows the changes of the branch against its base (from the point it split from the default branch to its tip; `g d`) or of one commit (`Enter` on a commit). Each file is unfolded into its hunks. It is read-only. One Diff screen is open at a time: opening another replaces it.
 
-Diffs, on Status and on Diff, have two layouts, as in the app's [diff views](diff-and-staging.md#unified-and-split-layouts). **Unified** shows removed and added lines one after another. **Split** shows the old side on the left and the new side on the right, a removed line next to the added line that replaces it; each side has its own line numbers and its own tint. The companion starts in the layout set by `gitmaster.diffLayout` (see [Configuration](../reference/configuration.md#preferences)), and `Space d s` switches it for as long as it runs; the switch does not change the setting, so the app keeps its own. Split needs a terminal at least 100 columns wide: in a narrower one the diffs are shown Unified, and the hint line says why. The cursor stays on the same line when the layout changes.
+Diffs, on Status and on Diff, have two layouts, as in the app's [diff views](diff-and-staging.md#unified-and-split-layouts). **Unified** shows removed and added lines one after another. **Split** shows the old side on the left and the new side on the right, a removed line next to the added line that replaces it; each side has its own line numbers and its own tint. The companion starts in the layout set by `gitmaster.diffLayout` (see [Configuration](../reference/configuration.md#preferences)), and `Space v s` switches it for as long as it runs; the switch does not change the setting, so the app keeps its own. Split needs a terminal at least 100 columns wide: in a narrower one the diffs are shown Unified, and the hint line says why. The cursor stays on the same line when the layout changes.
 
 In Split, a row holds a line of each side, and selecting rows selects both of their lines: staging a selection stages the removed and the added lines of those rows and no others.
 
-**File** (`g f` on a line or a file, or `Space o` from anywhere) shows a whole file as it is in the working tree, every line of it, colored, at the line you came from. The line at the bottom names the file, so the screen has no header. At the left of each line is a gutter, as in an editor's sign column:
+**File** (`g f` on a line or a file, or `g o` from anywhere) shows a whole file as it is in the working tree, every line of it, colored, at the line you came from. The line at the bottom names the file, so the screen has no header. At the left of each line is a gutter, as in an editor's sign column:
 
 - a sign on a line not yet committed. Its color says what changed: green for an added line, blue for a modified one (a line that replaces a removed one), red for lines removed next to it. Its shape says whether the change is staged: solid while it is not, open once it is, so the background shows through:
 
@@ -257,7 +268,7 @@ In Split, a row holds a line of each side, and selecting rows selects both of th
 
   A line changed again after it was staged shows its unstaged sign. The diffs use the same signs: the staged changes with the open glyph, the unstaged ones and the changes of a commit or of the branch with the solid glyph, and a removed line, which a diff shows, with a red bar;
 - the line's number, in bold on the line under the cursor.
-Long lines wrap: the rest of a line continues on the next rows, under the code, with the gutter's bars carried along. A line breaks between words, so a word is never split across rows unless it is longer than a whole row. The diffs on Status and Diff wrap the same way: the number shows on the first row only, and the change bar runs down every row of the line; in Split, each side wraps within its half, and the row is as tall as its taller side. `Space d w` cuts long lines at the edge instead, everywhere, for this session; set `gitmaster.lineWrap` to `false` to start that way (see [Configuration](../reference/configuration.md)). Move with the usual keys, `/` searches the file, `V` selects lines, and `Space o` opens another file. It follows the file as you or another program edit it. One File screen is open at a time.
+Long lines wrap: the rest of a line continues on the next rows, under the code, with the gutter's bars carried along. A line breaks between words, so a word is never split across rows unless it is longer than a whole row. The diffs on Status and Diff wrap the same way: the number shows on the first row only, and the change bar runs down every row of the line; in Split, each side wraps within its half, and the row is as tall as its taller side. `Space v w` cuts long lines at the edge instead, everywhere, for this session; set `gitmaster.lineWrap` to `false` to start that way (see [Configuration](../reference/configuration.md)). Move with the usual keys, `/` searches the file, `V` selects lines, and `g o` opens another file. It follows the file as you or another program edit it. One File screen is open at a time.
 
 **Images.** An image (PNG, JPEG, GIF, WebP or BMP) shows as a picture where the companion would otherwise say it is a binary file. On **File** it takes the width of the screen, under a caption with its format, its size in pixels and in bytes; a GIF shows its first frame. In a diff, on **Status** and on **Diff**, a changed image shows its before on the left and its after on the right, whatever the layout, each in half the width and at most 16 rows high: on Status, the before of an unstaged image is what is staged, and the before of a staged image is the last commit; on **Diff**, the before is the commit's parent, or the base of the branch. A new image has only an after, and a deleted image only a before. The picture never grows past its own size, keeps its shape, and is redrawn when the image changes on disk. An image larger than 20 MB is named, not shown.
 

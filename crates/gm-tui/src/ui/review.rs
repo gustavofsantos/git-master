@@ -625,7 +625,7 @@ mod tests {
             ]
         );
         // One at a time: resolving the first goes on to the second.
-        key(&mut app, "<space> r n", now);
+        key(&mut app, "g c", now);
         assert!(matches!(app.stack.top(), Screen::Comment { thread: 1, .. }));
         key(&mut app, "<space> r R", now);
         let sent = app.take_commands();

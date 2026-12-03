@@ -317,7 +317,7 @@ const SPECS: &[Spec] = &[
         "view.wrap",
         "wrap long lines",
         "Wrap long lines of code, in files and diffs, or cut them at the edge.",
-        "Diff",
+        "View",
         MOVE,
         OneShot,
     ),
@@ -325,7 +325,7 @@ const SPECS: &[Spec] = &[
         "diff.layout",
         "split / unified",
         "Switch the diffs between Unified and Split.",
-        "Diff",
+        "View",
         MOVE,
         OneShot,
     ),
@@ -333,7 +333,7 @@ const SPECS: &[Spec] = &[
         "go.branch",
         "branch changes",
         "Show the branch's changes against its base.",
-        "Diff",
+        "Go to",
         MOVE,
         OneShot,
     ),
@@ -341,7 +341,7 @@ const SPECS: &[Spec] = &[
         "merge.open",
         "resolve conflict",
         "Open the conflicted file on the Merge screen.",
-        "Merge",
+        "Go to",
         MOVE,
         OneShot,
     ),
@@ -549,7 +549,7 @@ const SPECS: &[Spec] = &[
         "review.walk",
         "review replies",
         "Read the review comments that wait for you, one at a time.",
-        "Review",
+        "Go to",
         MOVE,
         OneShot,
     ),
@@ -606,17 +606,10 @@ const NORMAL: &[(&str, &str)] = &[
     ("g g", "cursor.top"),
     ("<end>", "cursor.bottom"),
     ("G", "cursor.bottom"),
-    ("] c", "hunk.next"),
-    ("[ c", "hunk.previous"),
     ("V", "select.toggle"),
     ("<s-down>", "select.down"),
     ("<s-up>", "select.up"),
     ("<tab>", "fold.toggle"),
-    ("z a", "fold.toggle"),
-    ("z o", "fold.open"),
-    ("z c", "fold.close"),
-    ("z R", "fold.open_all"),
-    ("z M", "fold.close_all"),
     ("<cr>", "open"),
     ("<esc>", "screen.back"),
     ("q", "screen.close"),
@@ -626,43 +619,54 @@ const NORMAL: &[(&str, &str)] = &[
     ("?", "help.keys"),
     ("<c-z>", "terminal.suspend"),
     ("<c-l>", "terminal.redraw"),
+    // Next and previous.
+    ("] c", "hunk.next"),
+    ("[ c", "hunk.previous"),
+    ("] r", "review.next"),
+    ("[ r", "review.previous"),
+    // Fold.
+    ("z a", "fold.toggle"),
+    ("z o", "fold.open"),
+    ("z c", "fold.close"),
+    ("z R", "fold.open_all"),
+    ("z M", "fold.close_all"),
+    // Go to a screen.
+    ("g f", "file.open"),
+    ("g o", "file.find"),
+    ("g b", "blame.open"),
+    ("g d", "go.branch"),
+    ("g h", "history.open"),
+    ("g m", "merge.open"),
+    ("g r", "review.open"),
+    ("g c", "review.walk"),
+    // Act: the leader.
     ("<space> s", "stage"),
     ("<space> u", "unstage"),
     ("<space> S", "stage.file"),
-    ("<space> o", "file.find"),
-    ("<space> C", "commit"),
-    ("<space> F", "remote.fetch"),
+    ("<space> c", "commit"),
+    ("<space> f", "remote.fetch"),
     ("<space> p", "remote.pull"),
     ("<space> P", "remote.push"),
-    ("g f", "file.open"),
-    ("g b", "blame.open"),
-    ("g h", "history.open"),
+    ("<space> ?", "help.keys"),
+    ("<space> <space>", "commands.open"),
+    ("<space> v s", "diff.layout"),
+    ("<space> v w", "view.wrap"),
     ("<space> h s", "history.scope"),
     ("<space> h r", "history.reload"),
-    ("<space> d b", "go.branch"),
-    ("<space> d s", "diff.layout"),
-    ("<space> d w", "view.wrap"),
-    ("<space> m o", "merge.open"),
     ("<space> m l", "merge.left"),
     ("<space> m r", "merge.right"),
     ("<space> m b", "merge.both"),
     ("<space> m x", "merge.clear"),
     ("<space> m e", "merge.edit"),
     ("<space> m a", "merge.apply"),
+    ("<space> m n", "merge.next_file"),
     ("<space> m R", "merge.review"),
-    ("<space> m F", "merge.forget"),
-    ("] f", "merge.next_file"),
+    ("<space> m f", "merge.forget"),
     ("<space> r c", "review.comment"),
     ("<space> r r", "review.reply"),
     ("<space> r R", "review.resolve"),
     ("<space> r o", "review.reopen"),
-    ("<space> r n", "review.walk"),
     ("<space> r h", "review.resolved"),
-    ("g r", "review.open"),
-    ("] r", "review.next"),
-    ("[ r", "review.previous"),
-    ("<space> ?", "help.keys"),
-    ("<space> <space>", "commands.open"),
 ];
 
 const INSERT_KEYS: &[(&str, &str)] = &[
@@ -678,17 +682,93 @@ const INSERT_KEYS: &[(&str, &str)] = &[
     ("<c-k>", "pick.up"),
 ];
 
-const LABELS: &[(&str, &str)] = &[
-    ("<space>", "Actions"),
-    ("<space> d", "Diff"),
-    ("<space> m", "Merge"),
-    ("<space> h", "History"),
-    ("<space> r", "Review"),
-    ("g", "Go"),
-    ("z", "Fold"),
-    ("]", "Next"),
-    ("[", "Previous"),
+/// A prefix of the default map: the name its menu shows and the registry groups whose actions
+/// it holds.
+struct Prefix {
+    keys: &'static str,
+    label: &'static str,
+    /// Read by the tests that hold the map to these rules.
+    #[cfg(test)]
+    groups: &'static [&'static str],
+}
+
+/// Every prefix of the default map. This table is the grammar of the keys, and the tests below
+/// hold every binding to it:
+///
+/// - A single key is a motion or a universal key (vim's, less's, the terminal's). It never
+///   changes the repository.
+/// - `g` goes to a screen, `z` folds, `]` and `[` go to the next and the previous of something.
+///   These only move; they change nothing.
+/// - The leader acts. What changes the repository or the view is under it, in the group the
+///   registry gives the action; a group of its own has a prefix of its own, such as `Space m`.
+/// - An action's group decides its prefix: an action is never under a prefix that does not hold
+///   its group, and it has at most one key outside the single keys.
+/// - `] x` and `[ x` come in pairs: `<thing>.next` and `<thing>.previous`.
+/// - Lowercase first: a capital letter is bound under a prefix only when its lowercase letter is
+///   taken there, so Shift is never a second way to reach a free key.
+///
+/// `VIM` lists the bindings that keep vim's keys against these rules.
+const PREFIXES: &[Prefix] = &[
+    Prefix {
+        keys: "g",
+        label: "Go to",
+        #[cfg(test)]
+        groups: &["Go to"],
+    },
+    Prefix {
+        keys: "z",
+        label: "Fold",
+        #[cfg(test)]
+        groups: &["Fold"],
+    },
+    Prefix {
+        keys: "]",
+        label: "Next",
+        #[cfg(test)]
+        groups: &["Move"],
+    },
+    Prefix {
+        keys: "[",
+        label: "Previous",
+        #[cfg(test)]
+        groups: &["Move"],
+    },
+    Prefix {
+        keys: "<space>",
+        label: "Actions",
+        #[cfg(test)]
+        groups: &["Stage", "Commit", "Remote", "Help"],
+    },
+    Prefix {
+        keys: "<space> v",
+        label: "View",
+        #[cfg(test)]
+        groups: &["View"],
+    },
+    Prefix {
+        keys: "<space> h",
+        label: "History",
+        #[cfg(test)]
+        groups: &["History"],
+    },
+    Prefix {
+        keys: "<space> m",
+        label: "Merge",
+        #[cfg(test)]
+        groups: &["Merge"],
+    },
+    Prefix {
+        keys: "<space> r",
+        label: "Review",
+        #[cfg(test)]
+        groups: &["Review"],
+    },
 ];
+
+/// The bindings kept from vim against the rules of `PREFIXES`: `g g` moves rather than goes to a
+/// screen, and `z R` and `z M` are capitals with no lowercase beside them.
+#[cfg(test)]
+const VIM: &[&str] = &["g g", "z R", "z M"];
 
 /// The default input: the maps of every mode. Visual takes Normal's keys.
 ///
@@ -702,8 +782,10 @@ pub fn input() -> Input {
             .bind(keys, action)
             .expect("the default map does not clash");
     }
-    for (keys, label) in LABELS {
-        normal.label(keys, label).expect("a valid label");
+    for prefix in PREFIXES {
+        normal
+            .label(prefix.keys, prefix.label)
+            .expect("a valid label");
     }
     let mut insert = KeyMap::default();
     for (keys, action) in INSERT_KEYS {
@@ -720,6 +802,7 @@ pub fn input() -> Input {
 
 #[cfg(test)]
 mod tests {
+    use super::super::keys::{Code, Key, parse_sequence, show_sequence};
     use super::*;
 
     #[test]
@@ -736,6 +819,138 @@ mod tests {
                     "{action} bound in {mode:?} by {keys:?}"
                 );
             }
+        }
+    }
+
+    /// The bindings of the Normal map with more than one key, as (prefix, last key, action),
+    /// leaving out the vim ones `VIM` names.
+    fn sequences() -> Vec<(Vec<Key>, Key, &'static str)> {
+        let vim: Vec<Vec<Key>> = VIM.iter().map(|s| parse_sequence(s).unwrap()).collect();
+        input()
+            .map(Mode::Normal)
+            .unwrap()
+            .bindings()
+            .into_iter()
+            .filter(|(keys, _)| keys.len() > 1 && !vim.contains(keys))
+            .map(|(mut keys, action)| {
+                let last = keys.pop().unwrap();
+                (keys, last, action)
+            })
+            .collect()
+    }
+
+    fn prefix(keys: &[Key]) -> Option<&'static Prefix> {
+        PREFIXES
+            .iter()
+            .find(|prefix| parse_sequence(prefix.keys).unwrap() == keys)
+    }
+
+    #[test]
+    fn an_action_sits_under_the_prefix_of_its_group() {
+        let registry = registry();
+        for (keys, last, action) in sequences() {
+            let shown = show_sequence(&[keys.clone(), vec![last]].concat());
+            let prefix = prefix(&keys)
+                .unwrap_or_else(|| panic!("{shown} ({action}) is under a prefix PREFIXES lacks"));
+            let group = registry.get(action).unwrap().group;
+            assert!(
+                prefix.groups.contains(&group),
+                "{shown} binds {action}, of group {group}, under {}, which holds {:?}",
+                prefix.label,
+                prefix.groups
+            );
+        }
+    }
+
+    #[test]
+    fn a_group_has_one_prefix_and_an_action_one_sequence() {
+        let mut homes: BTreeMap<&str, &str> = BTreeMap::new();
+        for prefix in PREFIXES {
+            for group in prefix.groups {
+                // `]` and `[` both hold the moves to the next and the previous.
+                if let Some(other) = homes.insert(group, prefix.keys) {
+                    assert!(
+                        *group == "Move" && matches!((other, prefix.keys), ("]", "[")),
+                        "{group} is under both {other} and {}",
+                        prefix.keys
+                    );
+                }
+            }
+        }
+        let mut seen: BTreeMap<&str, Vec<Key>> = BTreeMap::new();
+        for (keys, last, action) in sequences() {
+            let here = [keys, vec![last]].concat();
+            if let Some(before) = seen.insert(action, here.clone()) {
+                panic!(
+                    "{action} has two keys: {} and {}",
+                    show_sequence(&before),
+                    show_sequence(&here)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn next_and_previous_come_in_pairs() {
+        let all = sequences();
+        let find = |bracket: char, last: Key| {
+            all.iter()
+                .find(|(keys, key, _)| *keys == [Key::char(bracket)] && *key == last)
+                .map(|(_, _, action)| *action)
+        };
+        for (keys, last, action) in &all {
+            let (mine, other, ending, pair) = match keys.as_slice() {
+                [k] if *k == Key::char(']') => (']', '[', ".next", ".previous"),
+                [k] if *k == Key::char('[') => ('[', ']', ".previous", ".next"),
+                _ => continue,
+            };
+            let thing = action
+                .strip_suffix(ending)
+                .unwrap_or_else(|| panic!("{mine} binds {action}, which does not end in {ending}"));
+            assert_eq!(
+                find(other, *last),
+                Some(format!("{thing}{pair}").as_str()),
+                "{mine} {last:?} has no {other} pair"
+            );
+        }
+    }
+
+    #[test]
+    fn a_capital_letter_is_bound_only_when_its_lowercase_is_taken() {
+        let all = sequences();
+        for (keys, last, action) in &all {
+            let Code::Char(c) = last.code else { continue };
+            if !c.is_uppercase() {
+                continue;
+            }
+            let lower = Key::char(c.to_ascii_lowercase());
+            assert!(
+                all.iter().any(|(k, l, _)| k == keys && *l == lower),
+                "{} binds {action} though {} is free",
+                show_sequence(&[keys.clone(), vec![*last]].concat()),
+                show_sequence(&[keys.clone(), vec![lower]].concat())
+            );
+        }
+    }
+
+    #[test]
+    fn every_vim_exception_is_bound_and_every_prefix_is_used() {
+        let map = input();
+        let normal = map.map(Mode::Normal).unwrap();
+        for vim in VIM {
+            let keys = parse_sequence(vim).unwrap();
+            assert!(
+                normal.bindings().iter().any(|(bound, _)| *bound == keys),
+                "VIM names {vim}, which is not bound"
+            );
+        }
+        for prefix in PREFIXES {
+            let keys = parse_sequence(prefix.keys).unwrap();
+            assert!(
+                matches!(normal.step(&keys), super::super::keymap::Step::Prefix(_)),
+                "{} is not a prefix of the map",
+                prefix.keys
+            );
         }
     }
 

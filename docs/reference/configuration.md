@@ -50,7 +50,7 @@ When you change a preference in the app, it is written to `~/.gitconfig` (`git c
 |---|---|---|---|
 | `gitmaster.diffLayout` | `unified`, `split` | `unified` | The layout of the diff, set by the **Unified** or **Split** selector. The choice applies to the Working Copy diff and to the commit diff, and is the layout the [terminal companion](../guide/terminal-companion.md) starts in. |
 | `gitmaster.authorPictures` | boolean | `false` | Whether author pictures are looked up on Gravatar. |
-| `gitmaster.lineWrap` | boolean | `true` | Whether the [terminal companion](../guide/terminal-companion.md) wraps long lines of code: on the **File** screen and in the diffs of **Status** and **Diff**. `false` cuts them at the edge of the terminal. `Space d w` switches it for the session without changing the setting. |
+| `gitmaster.lineWrap` | boolean | `true` | Whether the [terminal companion](../guide/terminal-companion.md) wraps long lines of code: on the **File** screen and in the diffs of **Status** and **Diff**. `false` cuts them at the edge of the terminal. `Space v w` switches it for the session without changing the setting. |
 | `gitmaster.images` | `auto`, `kitty`, `off` | `auto` | Whether the [terminal companion](../guide/terminal-companion.md#diff-file-and-blame) draws images. `auto` draws them in kitty and Ghostty, which it recognizes by their environment; `kitty` draws them in any terminal; `off` names them in a caption only. |
 | `gitmaster.tips` | boolean | `true` | Whether the [terminal companion](../guide/terminal-companion.md#tips) shows a tip each time it starts. `false` turns the tips off. |
 

@@ -164,7 +164,7 @@ pub enum Overlay {
         text: String,
         guard: Guard,
     },
-    /// The file picker (`Space o`).
+    /// The file picker (`g o`).
     Files {
         picker: Picker,
         guard: Guard,
@@ -2614,7 +2614,7 @@ pub(crate) mod tests {
         let later = now + Duration::from_secs(2);
         let mut app = app();
         assert!(app.applies("commit"), "README.md is staged");
-        key(&mut app, "<space> C", now);
+        key(&mut app, "<space> c", now);
         assert_eq!(app.mode(), Mode::Insert);
         app.on_paste("fix: keep the cursor");
         // Inside the guard's second, Ctrl+S is dropped.
@@ -2684,7 +2684,7 @@ pub(crate) mod tests {
         app.repo.status.branch.upstream = Some("origin/feature".to_owned());
         assert!(app.applies("remote.pull"));
 
-        key(&mut app, "<space> F", now);
+        key(&mut app, "<space> f", now);
         let sent = app.take_commands();
         assert_eq!(sent, [CommandKind::Fetch]);
         app.sent(OperationId(50), &sent[0]);
@@ -3009,7 +3009,7 @@ pub(crate) mod tests {
         assert!(lines[at + 1].starts_with(" ▎       xxx"), "{drawn}");
         assert!(lines[at + 1].contains("xend);"), "{drawn}");
         // Split: the new side wraps in its half; the row is as tall as that side.
-        key(&mut app, "<space> d s", now);
+        key(&mut app, "<space> v s", now);
         let split = crate::draw::tests::screen(&mut app);
         let lines: Vec<&str> = split.lines().collect();
         let at = lines
@@ -3019,7 +3019,7 @@ pub(crate) mod tests {
         assert!(lines[at + 1].contains("│▎       xxx"), "{split}");
         assert!(lines.iter().any(|l| l.contains("xend);")), "{split}");
         // Cut: nothing past the edge shows.
-        key(&mut app, "<space> d w", now);
+        key(&mut app, "<space> v w", now);
         let cut = crate::draw::tests::screen(&mut app);
         assert!(!cut.contains("xend);"), "{cut}");
     }
@@ -3189,14 +3189,14 @@ pub(crate) mod tests {
         let now = Instant::now();
         let mut app = split_app(120, now);
         key(&mut app, "<down> <down> <down> <down>", now); // the pair two / TWO
-        key(&mut app, "<space> d s", now);
+        key(&mut app, "<space> v s", now);
         assert_eq!(app.layout, Layout::Unified);
         assert!(matches!(
             app.tree().current().map(|s| &s.item),
             Some(Item::Line { row: 5, .. })
         ));
         assert_eq!(app.edit_target(), Some(("src/lib.rs".to_owned(), 3)));
-        key(&mut app, "<space> d s", now);
+        key(&mut app, "<space> v s", now);
         assert!(matches!(
             app.tree().current().map(|s| &s.item),
             Some(Item::Pair { new: Some(5), .. })
@@ -3208,7 +3208,7 @@ pub(crate) mod tests {
         let now = Instant::now();
         let mut app = app();
         app.fit_layout(120);
-        key(&mut app, "<space> d s", now);
+        key(&mut app, "<space> v s", now);
         assert_eq!(app.layout, Layout::Split);
         app.tree_mut().move_to_id("file/Unstaged/src/lib.rs");
         key(&mut app, "<tab>", now);
@@ -3672,7 +3672,7 @@ pub(crate) mod tests {
             },
         });
         app.take_commands();
-        key(&mut app, "<space> d b", now);
+        key(&mut app, "g d", now);
         assert_eq!(app.stack.trail(), ["status", "diff/branch"]);
         let asked = app.take_commands();
         assert!(
@@ -3856,7 +3856,7 @@ pub(crate) mod tests {
     fn space_o_finds_a_file_and_opens_it_at_the_line_of_the_query() {
         let now = Instant::now();
         let mut app = app();
-        key(&mut app, "<space> o", now);
+        key(&mut app, "g o", now);
         assert_eq!(app.mode(), Mode::Insert);
         assert_eq!(
             app.take_commands(),
@@ -3920,7 +3920,7 @@ pub(crate) mod tests {
         ));
         // Over the File screen it opens again; `Esc` closes it and leaves the screen as it was.
         let later = now + Duration::from_secs(2);
-        key(&mut app, "<space> o", later);
+        key(&mut app, "g o", later);
         key(&mut app, "<esc>", later + Duration::from_secs(2));
         assert!(app.overlays.is_empty());
         assert_eq!(app.stack.trail(), ["status", "file/src/lib.rs"]);
@@ -3930,7 +3930,7 @@ pub(crate) mod tests {
     fn a_click_on_a_listed_file_opens_it() {
         let now = Instant::now();
         let mut app = app();
-        key(&mut app, "<space> o", now);
+        key(&mut app, "g o", now);
         for (n, kind) in (1..).zip(app.take_commands()) {
             app.sent(OperationId(n), &kind);
         }
@@ -3961,7 +3961,7 @@ pub(crate) mod tests {
     fn a_failed_search_says_why_in_the_picker() {
         let now = Instant::now();
         let mut app = app();
-        key(&mut app, "<space> o", now);
+        key(&mut app, "g o", now);
         for (n, kind) in (1..).zip(app.take_commands()) {
             app.sent(OperationId(n), &kind);
         }
@@ -4016,7 +4016,7 @@ pub(crate) mod tests {
             .find(|h| h.click == Click::Row(1))
             .expect("line 2 is clickable");
         assert_eq!(hit.area.height, 2);
-        key(&mut app, "<space> d w", now);
+        key(&mut app, "<space> v w", now);
         assert_eq!(app.wrap, LineWrap::Cut);
         let cut = crate::draw::tests::screen(&mut app);
         assert!(!cut.contains("x end"), "{cut}");
@@ -4150,7 +4150,7 @@ pub(crate) mod tests {
         );
         let listed = crate::draw::tests::screen(&mut app);
         assert!(listed.contains("Commands"), "{listed}");
-        assert!(listed.contains("Space F"), "the key column: {listed}");
+        assert!(listed.contains("Space f"), "the key column: {listed}");
 
         // The first key is taken at once: the list is not a prompt.
         key(&mut app, "f e t c h", now);
