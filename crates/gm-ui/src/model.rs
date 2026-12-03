@@ -637,6 +637,22 @@ impl Model {
                 self.loading = false;
                 None
             }
+            // The last member leaves no `.gitmodules`, so no member list follows: the removed
+            // member goes from the window's list here.
+            Event::WorkspaceMemberRemoved {
+                workspace, member, ..
+            } => {
+                let here = self.status.as_ref().is_some_and(|status| {
+                    status.root.trim_end_matches('/') == workspace.trim_end_matches('/')
+                });
+                if here {
+                    let old_row = self.selected_row();
+                    self.member_statuses.retain(|status| status.member != member);
+                    self.merge_members();
+                    self.reconcile_selection(old_row);
+                }
+                None
+            }
             Event::MemberStatusesLoaded { members, .. } => {
                 self.member_switch.keep_members(&members);
                 self.member_statuses = members;
@@ -910,8 +926,11 @@ impl Model {
                 id,
                 repo,
                 branches,
+                worktrees,
             } => {
-                let _ = self.workspace_branches.listed(id, &repo, branches);
+                if self.workspace_branches.listed(id, &repo, branches) {
+                    self.workspace_branches.set_worktrees(&repo, worktrees);
+                }
                 None
             }
             // The plan is kept for the dialog, which drops it when the form has moved on.
@@ -1105,7 +1124,6 @@ impl Model {
             // The removal's outcome is the settled operation's, which the dialog takes.
             | Event::WorkspaceRemoved { .. }
             // The member dialogs read these from the view as they come.
-            | Event::WorkspaceMemberRemoved { .. }
         // A branch intent is read by the window from S5 on; the model keeps none yet.
         | Event::BranchDescriptionRead { .. }
         // Images are drawn by the terminal companion; the window does not ask.
@@ -1632,6 +1650,39 @@ mod tests {
         assert!(model.select_path("notes.md"));
         assert_eq!(model.commit_member(), None);
         assert_eq!(model.commit_staged_count(), 0);
+    }
+
+    #[test]
+    fn a_removed_member_leaves_the_list_even_without_a_member_list_after() {
+        let mut model = Model::default();
+        let _ = model.apply(loaded(&["billing"]));
+        let _ = model.apply(Event::MemberStatusesLoaded {
+            id: OperationId(1),
+            members: vec![gm_schema::MemberStatus {
+                member: "billing".into(),
+                repo: "/src/billing".into(),
+                branch: Some("feat".into()),
+                mirror: None,
+                recorded: None,
+                new_commits: 0,
+                missing: false,
+                status: Some(status(&["a.rs"])),
+                error: None,
+            }],
+        });
+        assert_eq!(model.member_statuses().len(), 1);
+        let _ = model.apply(Event::WorkspaceMemberRemoved {
+            id: OperationId(2),
+            workspace: "/r".into(),
+            member: "billing".into(),
+        });
+        assert!(model.member_statuses().is_empty());
+        assert!(
+            model
+                .entries()
+                .iter()
+                .all(|e| !e.path.starts_with("billing/"))
+        );
     }
 
     fn file_diff(path: &str) -> FileDiff {
@@ -3379,6 +3430,7 @@ mod workspace_tests {
         let mut model = Model::default();
         model.workspace_branches.request("/billing", OperationId(8));
         let _ = model.apply(Event::RepoBranchesLoaded {
+            worktrees: Vec::new(),
             id: OperationId(7),
             repo: "/billing".to_owned(),
             branches: Vec::new(),
@@ -3388,6 +3440,7 @@ mod workspace_tests {
             "a stale answer is dropped"
         );
         let _ = model.apply(Event::RepoBranchesLoaded {
+            worktrees: Vec::new(),
             id: OperationId(8),
             repo: "/billing".to_owned(),
             branches: vec![BranchEntry {

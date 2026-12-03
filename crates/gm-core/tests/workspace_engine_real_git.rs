@@ -734,6 +734,80 @@ fn switch_member_branch_shows_git_refusal_and_writes_nothing() {
     assert_eq!(recorded_branch(&ws), "feat/c");
 }
 
+#[test]
+fn mirror_member_puts_the_member_on_a_held_branch_remote_commit_and_records_it() {
+    let scratch = Scratch::new();
+    // `origin/main` exists, and `main` is held by the main checkout.
+    let c = scratch.repo_with_remote_branch("c", "feat/remote");
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "mi");
+    let ws = scratch.ws("mi");
+
+    let events = harness.human(CommandKind::MirrorMember {
+        member: "c".into(),
+        remote_branch: "origin/main".into(),
+    });
+
+    assert!(done(&events), "mirror failed: {events:?}");
+    assert_eq!(git_in(&member, &["branch", "--show-current"]), "");
+    assert_eq!(
+        git_in(&member, &["rev-parse", "HEAD"]),
+        git_in(&c, &["rev-parse", "origin/main"])
+    );
+    assert_eq!(
+        git_in(
+            &ws,
+            &["config", "--file", ".gitmodules", "submodule.c.mirror"]
+        ),
+        "origin/main"
+    );
+    assert_eq!(
+        git_in(&ws, &["log", "-1", "--format=%s"]),
+        "Mirror origin/main in c"
+    );
+    let members = member_statuses(&events).expect("the status carries the members");
+    assert_eq!(members[0].mirror.as_deref(), Some("origin/main"));
+
+    // A member with changes is refused, in the engine's words, and stays as it was.
+    std::fs::write(member.join("a.txt"), "mine\n").unwrap();
+    let refused = harness.human(CommandKind::MirrorMember {
+        member: "c".into(),
+        remote_branch: "origin/feat/remote".into(),
+    });
+    assert!(
+        refusal(&refused).is_some_and(|reason| reason.contains("commit or discard")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_repository_branch_listing_names_the_worktrees_holding_branches() {
+    let scratch = Scratch::new();
+    let c = scratch.repo("c");
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "ls");
+
+    let events = harness.human(CommandKind::ListRepoBranches {
+        repo: text(&member),
+    });
+
+    let worktrees = events
+        .iter()
+        .find_map(|event| match event {
+            Event::RepoBranchesLoaded { worktrees, .. } => Some(worktrees.clone()),
+            _ => None,
+        })
+        .expect("the branches are listed");
+    let holder = |branch: &str| {
+        worktrees
+            .iter()
+            .find(|tree| tree.branch.as_deref() == Some(branch))
+            .map(|tree| tree.path.clone())
+    };
+    assert_eq!(holder("main"), Some(text(&c)));
+    assert_eq!(holder("feat/c"), Some(text(&member)));
+}
+
 /// The members' statuses an event list carries, if any.
 fn member_statuses(events: &[Event]) -> Option<Vec<MemberStatus>> {
     events.iter().find_map(|event| match event {

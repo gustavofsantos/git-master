@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use gm_schema::{BranchEntry, OperationId};
+use gm_schema::{BranchEntry, OperationId, WorktreeEntry};
 
 use crate::fuzzy;
 
@@ -36,6 +36,8 @@ enum Listing {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RepoBranches {
     listings: BTreeMap<String, Listing>,
+    /// The worktrees each listed repository had, with the branch each has checked out.
+    worktrees: BTreeMap<String, Vec<WorktreeEntry>>,
 }
 
 impl RepoBranches {
@@ -70,6 +72,17 @@ impl RepoBranches {
         self.listings
             .insert(key.to_owned(), Listing::Listed(branches));
         true
+    }
+
+    /// Keeps the worktrees `repo` had with the listing it was just given.
+    pub(crate) fn set_worktrees(&mut self, repo: &str, worktrees: Vec<WorktreeEntry>) {
+        self.worktrees.insert(repo.trim().to_owned(), worktrees);
+    }
+
+    /// The worktrees of `repo` as its last listing had them; empty before one.
+    #[must_use]
+    pub(crate) fn worktrees(&self, repo: &str) -> &[WorktreeEntry] {
+        self.worktrees.get(repo.trim()).map_or(&[], Vec::as_slice)
     }
 
     /// Records that the request `id` failed. Returns whether a repository waited for it.

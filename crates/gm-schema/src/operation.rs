@@ -308,6 +308,15 @@ pub enum CommandKind {
         #[serde(default)]
         base: Option<String>,
     },
+    /// Makes the member `member` (its folder name) of the open repository, which is the
+    /// workspace, mirror the remote branch `remote_branch` (`<remote>/<branch>`): it is checked
+    /// out at that branch's commit on a detached HEAD, and the workspace's `.gitmodules` records
+    /// it with a commit. Refused while the member has changes. Recorded in the command log.
+    /// Answers with the status, as a checkout does.
+    MirrorMember {
+        member: String,
+        remote_branch: String,
+    },
     /// Reads the file list of the worktree again (N1): `git ls-files` with the
     /// untracked files `.gitignore` does not hide, minus what a sparse checkout
     /// leaves out. The list the last read made keeps answering until the new one
@@ -642,6 +651,10 @@ pub enum Event {
         id: OperationId,
         repo: String,
         branches: Vec<BranchEntry>,
+        /// The worktrees of the repository, so a branch checked out in one can be told apart;
+        /// empty when Git could not list them.
+        #[serde(default)]
+        worktrees: Vec<WorktreeEntry>,
     },
     /// Answers `LoadHistory`.
     HistoryLoaded {
@@ -1076,6 +1089,7 @@ mod tests {
                 upstream: None,
                 author_email: None,
             }],
+            worktrees: Vec::new(),
         };
         let json = serde_json::to_value(&event).unwrap();
         assert_eq!(json["type"], "repo_branches_loaded");

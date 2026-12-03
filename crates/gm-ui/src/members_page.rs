@@ -166,10 +166,44 @@ pub(crate) fn summary(members: &[MemberStatus]) -> String {
     text
 }
 
+/// Where a member is sent: onto a branch, or to mirror a remote branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Branch(String),
+    Mirror(String),
+}
+
+impl Target {
+    /// The branch button's text while Git runs.
+    #[must_use]
+    pub(crate) fn running_label(&self) -> String {
+        match self {
+            Self::Branch(branch) => format!("Switching to {branch}…"),
+            Self::Mirror(remote) => format!("Mirroring {remote}…"),
+        }
+    }
+
+    /// The status line once it is done: "Switched billing to feat/x", "billing mirrors origin/main".
+    #[must_use]
+    pub(crate) fn done_notice(&self, member: &str) -> String {
+        match self {
+            Self::Branch(branch) => format!("Switched {member} to {branch}"),
+            Self::Mirror(remote) => format!("{member} mirrors {remote}"),
+        }
+    }
+
+    fn unfinished(&self) -> String {
+        match self {
+            Self::Branch(branch) => format!("The switch to {branch} did not finish."),
+            Self::Mirror(remote) => format!("Mirroring {remote} did not finish."),
+        }
+    }
+}
+
 /// How a switch ended, until the window takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    Done { member: String, branch: String },
+    Done { member: String, target: Target },
     Failed { member: String, text: String },
 }
 
@@ -178,16 +212,16 @@ pub(crate) enum Outcome {
 /// Engine events for other operations never touch it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Switching {
-    pending: Option<(OperationId, String, String)>,
+    pending: Option<(OperationId, String, Target)>,
     refusals: BTreeMap<String, String>,
     outcome: Option<Outcome>,
 }
 
 impl Switching {
-    /// The switch of `member` to `branch` was sent as `id`. Its old refusal goes.
-    pub(crate) fn start(&mut self, id: OperationId, member: &str, branch: &str) {
+    /// The switch of `member` to `target` was sent as `id`. Its old refusal goes.
+    pub(crate) fn start(&mut self, id: OperationId, member: &str, target: Target) {
         self.refusals.remove(member);
-        self.pending = Some((id, member.to_owned(), branch.to_owned()));
+        self.pending = Some((id, member.to_owned(), target));
     }
 
     /// Whether a switch is in flight: one at a time.
@@ -196,13 +230,13 @@ impl Switching {
         self.pending.is_some()
     }
 
-    /// The branch `member` is switching to, while its switch runs.
+    /// Where `member` is going, while its switch runs.
     #[must_use]
-    pub(crate) fn running(&self, member: &str) -> Option<&str> {
+    pub(crate) fn running(&self, member: &str) -> Option<&Target> {
         self.pending
             .as_ref()
             .filter(|(_, pending, _)| pending == member)
-            .map(|(_, _, branch)| branch.as_str())
+            .map(|(_, _, target)| target)
     }
 
     #[must_use]
@@ -216,18 +250,18 @@ impl Switching {
     pub(crate) fn settle(&mut self, state: OperationState, detail: Option<String>) {
         let outcome = match state {
             OperationState::Done => {
-                let Some((_, member, branch)) = self.pending.take() else {
+                let Some((_, member, target)) = self.pending.take() else {
                     return;
                 };
-                Outcome::Done { member, branch }
+                Outcome::Done { member, target }
             }
             OperationState::Failed | OperationState::Cancelled => {
-                let Some((_, member, branch)) = self.pending.take() else {
+                let Some((_, member, target)) = self.pending.take() else {
                     return;
                 };
                 let text = detail
                     .filter(|text| !text.trim().is_empty())
-                    .unwrap_or_else(|| format!("The switch to {branch} did not finish."));
+                    .unwrap_or_else(|| target.unfinished());
                 self.refusals.insert(member.clone(), text.clone());
                 Outcome::Failed { member, text }
             }
@@ -257,12 +291,6 @@ impl Switching {
         self.refusals
             .retain(|name, _| members.iter().any(|member| &member.member == name));
     }
-}
-
-/// The notice of a switch that worked: "Switched billing to feat/pay-v2".
-#[must_use]
-pub(crate) fn done_notice(member: &str, branch: &str) -> String {
-    format!("Switched {member} to {branch}")
 }
 
 #[cfg(test)]
@@ -390,8 +418,14 @@ mod tests {
     #[test]
     fn a_failed_switch_keeps_git_message_under_its_row_until_closed() {
         let mut switching = Switching::default();
-        switching.start(OperationId(4), "api", "feat/y");
-        assert_eq!(switching.running("api"), Some("feat/y"));
+        switching.start(OperationId(4), "api", Target::Branch("feat/y".into()));
+        assert_eq!(
+            switching
+                .running("api")
+                .map(Target::running_label)
+                .as_deref(),
+            Some("Switching to feat/y…")
+        );
         assert!(switching.owns(OperationId(4)));
         switching.settle(OperationState::Executing, None);
         assert!(switching.is_running());
@@ -418,27 +452,38 @@ mod tests {
     #[test]
     fn a_new_switch_clears_the_old_refusal_and_success_is_noticed() {
         let mut switching = Switching::default();
-        switching.start(OperationId(1), "api", "x");
+        switching.start(OperationId(1), "api", Target::Branch("x".into()));
         switching.settle(OperationState::Failed, None);
         let _ = switching.take();
         assert!(switching.refusal("api").is_some());
-        switching.start(OperationId(2), "api", "y");
+        switching.start(OperationId(2), "api", Target::Mirror("origin/y".into()));
         assert_eq!(switching.refusal("api"), None);
         switching.settle(OperationState::Done, None);
         assert_eq!(
             switching.take(),
             Some(Outcome::Done {
                 member: "api".into(),
-                branch: "y".into()
+                target: Target::Mirror("origin/y".into())
             })
         );
-        assert_eq!(done_notice("api", "y"), "Switched api to y");
+        assert_eq!(
+            Target::Mirror("origin/y".into()).done_notice("api"),
+            "api mirrors origin/y"
+        );
+        assert_eq!(
+            Target::Branch("y".into()).done_notice("api"),
+            "Switched api to y"
+        );
+        assert_eq!(
+            Target::Mirror("origin/y".into()).running_label(),
+            "Mirroring origin/y…"
+        );
     }
 
     #[test]
     fn refusals_of_members_that_left_are_forgotten() {
         let mut switching = Switching::default();
-        switching.start(OperationId(1), "gone", "x");
+        switching.start(OperationId(1), "gone", Target::Branch("x".into()));
         switching.settle(OperationState::Failed, Some("no".into()));
         switching.keep_members(&[member("api", None)]);
         assert_eq!(switching.refusal("gone"), None);

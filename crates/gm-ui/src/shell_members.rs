@@ -11,20 +11,23 @@ use gpui::{
 };
 
 use crate::icon::{self, Icon};
-use crate::members_page::{self, BranchCell, Outcome, Row};
+use crate::member_branch::{self, Line, Mode};
+use crate::members_page::{self, BranchCell, Outcome, Row, Target};
 use crate::text_area::{Down, Newline, TextArea, Up};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::workspace_branch::{Choice, Known, choices};
+use crate::workspace_branch::Known;
 
 const ROW_HEIGHT: f32 = 52.;
 const BRANCH_WIDTH: f32 = 240.;
-const PICKER_WIDTH: f32 = 360.;
+const PICKER_WIDTH: f32 = 480.;
 const EMPTY_TEXT: &str = "This window does not show a workspace.";
 
-/// The branch list open under one member's row: whose it is, its filter and the highlighted line.
+/// The branch list open under one member's row: whose it is, what it lists, its filter and the
+/// highlighted line.
 pub(crate) struct MemberPicker {
     pub(crate) member: Option<String>,
+    pub(crate) mode: Mode,
     pub(crate) filter: Entity<TextArea>,
     pub(crate) pick: usize,
 }
@@ -33,6 +36,7 @@ impl MemberPicker {
     pub(crate) fn new(filter: Entity<TextArea>) -> Self {
         Self {
             member: None,
+            mode: Mode::Branches,
             filter,
             pick: 0,
         }
@@ -70,6 +74,7 @@ impl StatusView {
             return;
         };
         self.member_picker.member = Some(member.to_owned());
+        self.member_picker.mode = Mode::Branches;
         self.member_picker.pick = 0;
         let filter = self.member_picker.filter.clone();
         filter.update(cx, |area, cx| area.set_text("", cx));
@@ -102,17 +107,22 @@ impl StatusView {
         cx.notify();
     }
 
-    /// Escape clears a typed filter first; with nothing typed it closes the list.
+    /// Escape clears a typed filter first; with nothing typed it goes back from the mirror list
+    /// to the branches, then closes the list.
     pub(crate) fn on_member_filter_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.member_picker.filter.read(cx).text().is_empty() {
-            self.close_member_picker(window, cx);
-        } else {
+        if !self.member_picker.filter.read(cx).text().is_empty() {
             self.member_picker.filter.update(cx, TextArea::clear);
+        } else if self.member_picker.mode == Mode::Mirror {
+            self.member_picker.mode = Mode::Branches;
+            self.member_picker.pick = 0;
+            cx.notify();
+        } else {
+            self.close_member_picker(window, cx);
         }
     }
 
     /// The lines the open list offers, and why there may be none yet.
-    fn member_choices(&self, cx: &Context<Self>) -> (Vec<Choice>, Option<&'static str>) {
+    fn member_choices(&self, cx: &Context<Self>) -> (Vec<Line>, Option<&'static str>) {
         let Some(dir) = self
             .member_picker
             .member
@@ -128,7 +138,9 @@ impl StatusView {
             Known::Listed(_) => None,
         };
         let filter = self.member_picker.filter.read(cx).text().to_owned();
-        (choices(&filter, known), notice)
+        let worktrees = self.model.workspace_branches.worktrees(&dir);
+        let lines = member_branch::lines(&filter, known, worktrees, &dir, self.member_picker.mode);
+        (lines, notice)
     }
 
     fn move_member_pick(&mut self, down: bool, cx: &mut Context<Self>) {
@@ -147,47 +159,68 @@ impl StatusView {
 
     fn enter_member_pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (list, _) = self.member_choices(cx);
-        let Some(choice) = list
+        let Some(line) = list
             .get(self.member_picker.pick.min(list.len().saturating_sub(1)))
             .cloned()
         else {
             return;
         };
-        self.choose_member_branch(&choice, window, cx);
+        self.choose_member_line(&line, window, cx);
     }
 
-    /// Switches the member whose list is open to `choice`, at once. A new branch starts at the
-    /// member's HEAD. One switch runs at a time; a pick while one runs does nothing.
-    fn choose_member_branch(
-        &mut self,
-        choice: &Choice,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Acts on `line` for the member whose list is open, at once: switches it to a branch (a new
+    /// one starts at the member's HEAD), makes it mirror a remote branch, or opens the mirror
+    /// list. One switch runs at a time; a pick while one runs does nothing.
+    fn choose_member_line(&mut self, line: &Line, window: &mut Window, cx: &mut Context<Self>) {
         let Some(member) = self.member_picker.member.clone() else {
             return;
         };
-        if self.model.member_switch.is_running() {
+        if !line.pickable() || self.model.member_switch.is_running() {
             return;
         }
-        self.close_member_picker(window, cx);
-        let (branch, base) = match choice {
-            Choice::Branch { name, .. } => (name.clone(), None),
-            Choice::Create(name) => (name.clone(), Some("HEAD".to_owned())),
+        let (command, target) = match line {
+            Line::MirrorMode => {
+                self.member_picker.mode = Mode::Mirror;
+                self.member_picker.pick = 0;
+                self.member_picker.filter.update(cx, TextArea::clear);
+                cx.notify();
+                return;
+            }
+            Line::Held { .. } => return,
+            Line::Switch { name, .. } => (
+                CommandKind::SwitchMemberBranch {
+                    member: member.clone(),
+                    branch: name.clone(),
+                    base: None,
+                },
+                Target::Branch(name.clone()),
+            ),
+            Line::Create(name) => (
+                CommandKind::SwitchMemberBranch {
+                    member: member.clone(),
+                    branch: name.clone(),
+                    base: Some("HEAD".to_owned()),
+                },
+                Target::Branch(name.clone()),
+            ),
+            Line::MirrorHeld { remote, .. } | Line::Mirror(remote) => (
+                CommandKind::MirrorMember {
+                    member: member.clone(),
+                    remote_branch: remote.clone(),
+                },
+                Target::Mirror(remote.clone()),
+            ),
         };
-        let id = self.engine.dispatch(CommandKind::SwitchMemberBranch {
-            member: member.clone(),
-            branch: branch.clone(),
-            base,
-        });
-        self.model.member_switch.start(id, &member, &branch);
+        self.close_member_picker(window, cx);
+        let id = self.engine.dispatch(command);
+        self.model.member_switch.start(id, &member, target);
         cx.notify();
     }
 
     /// A switch that worked is said on the status line; a refusal stays under its row.
     pub(crate) fn on_member_switch_settled(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
-        if let Outcome::Done { member, branch } = outcome {
-            self.notify_user(&members_page::done_notice(&member, &branch), cx);
+        if let Outcome::Done { member, target } = outcome {
+            self.notify_user(&target.done_notice(&member), cx);
         }
         cx.notify();
     }
@@ -314,7 +347,7 @@ impl StatusView {
     fn member_branch_button(&self, row: &Row, cx: &mut Context<Self>) -> Stateful<Div> {
         let running = self.model.member_switch.running(&row.member);
         let label = match running {
-            Some(branch) => format!("Switching to {branch}…"),
+            Some(target) => target.running_label(),
             None => row.branch.label(),
         };
         let enabled = running.is_none() && row.branch.opens_picker();
@@ -414,7 +447,7 @@ impl StatusView {
                 .children(
                     list.into_iter()
                         .enumerate()
-                        .map(|(at, choice)| member_choice(at, choice, at == highlighted, cx)),
+                        .map(|(at, line)| member_line(at, line, at == highlighted, cx)),
                 ),
         )
     }
@@ -433,26 +466,24 @@ fn cell(text: String, width: f32) -> Div {
         .child(text)
 }
 
-/// One line of the list: a branch, a remote-only one marked so, or a new branch at HEAD.
-fn member_choice(
+/// One line of the list. A branch another worktree holds with no remote branch is dimmed and
+/// does nothing.
+fn member_line(
     at: usize,
-    choice: Choice,
+    line: Line,
     highlighted: bool,
     cx: &mut Context<StatusView>,
 ) -> Stateful<Div> {
-    let (label, marker) = match &choice {
-        Choice::Branch {
-            name,
-            remote_only: false,
-        } => (name.clone(), None),
-        Choice::Branch {
-            name,
-            remote_only: true,
-        } => (name.clone(), Some("remote only")),
-        Choice::Create(name) => (format!("Create branch '{name}' here"), None),
+    let label = line.label();
+    let note = line.note();
+    let pickable = line.pickable();
+    let tone = if pickable {
+        theme::text()
+    } else {
+        theme::faint()
     };
     div()
-        .id(SharedString::from(format!("member-choice-{at}")))
+        .id(SharedString::from(format!("member-line-{at}")))
         .h(px(24.))
         .px_2()
         .flex()
@@ -460,25 +491,35 @@ fn member_choice(
         .gap_2()
         .text_sm()
         .rounded_sm()
-        .cursor_pointer()
-        .text_color(theme::text())
-        .when(highlighted, |this| {
+        .text_color(tone)
+        .when(pickable, gpui::Styled::cursor_pointer)
+        .when(highlighted && pickable, |this| {
             this.bg(theme::selection()).text_color(theme::accent())
         })
         .child(
+            div()
+                .flex_none()
+                .max_w(px(220.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(label),
+        )
+        .children(note.map(|note| {
             div()
                 .flex_1()
                 .min_w(px(0.))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(label),
-        )
-        .children(marker.map(|marker| div().text_xs().text_color(theme::muted()).child(marker)))
+                .text_xs()
+                .text_color(theme::muted())
+                .child(note)
+        }))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.choose_member_branch(&choice, window, cx);
+                this.choose_member_line(&line, window, cx);
             }),
         )
 }

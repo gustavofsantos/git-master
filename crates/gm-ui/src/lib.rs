@@ -25,6 +25,7 @@ mod history_graph;
 mod history_scope;
 mod icon;
 mod kept_views;
+mod member_branch;
 mod member_changes;
 mod members_page;
 mod merged_branches;

@@ -1935,11 +1935,15 @@ impl Engine {
         if repo.trim().is_empty() {
             return Err("no repository was given".to_owned());
         }
-        let branches = self.git.branches(Path::new(repo.trim())).map_err(|e| e.0)?;
+        let path = Path::new(repo.trim());
+        let branches = self.git.branches(path).map_err(|e| e.0)?;
+        // The branches are the answer; the worktrees only mark the ones in use.
+        let worktrees = self.git.worktrees(path).unwrap_or_default();
         Ok(vec![Event::RepoBranchesLoaded {
             id,
             repo: repo.to_owned(),
             branches,
+            worktrees,
         }])
     }
 
@@ -2443,24 +2447,45 @@ impl Engine {
                 });
                 Ok(events)
             }
+            CommandKind::CheckOutMemberBranch { .. }
+            | CommandKind::SwitchMemberBranch { .. }
+            | CommandKind::MirrorMember { .. } => self.member_branch_command(id, kind, &ws),
+            _ => self.workspace_member_command(id, kind, &ws, &here),
+        }
+    }
+
+    /// The commands that put a member of the open workspace on a branch, or make it mirror a remote
+    /// branch. Each answers with the status, as a checkout does.
+    fn member_branch_command(
+        &self,
+        id: OperationId,
+        kind: &CommandKind,
+        ws: &Workspaces<'_>,
+    ) -> Result<Vec<Event>, String> {
+        let root = self.open_root()?;
+        match kind {
             CommandKind::CheckOutMemberBranch { path } => {
-                let root = self.open_root()?;
                 ws.check_out_member_branch(&root, path)
                     .map_err(|e| e.to_string())?;
-                self.reload_status(id, &root)
             }
             CommandKind::SwitchMemberBranch {
                 member,
                 branch,
                 base,
             } => {
-                let root = self.open_root()?;
                 ws.switch_branch(&root, member, branch, base.as_deref())
                     .map_err(|e| e.to_string())?;
-                self.reload_status(id, &root)
             }
-            _ => self.workspace_member_command(id, kind, &ws, &here),
+            CommandKind::MirrorMember {
+                member,
+                remote_branch,
+            } => {
+                ws.mirror(&root, member, remote_branch)
+                    .map_err(|e| e.to_string())?;
+            }
+            _ => return Err("not a member branch command".to_owned()),
         }
+        self.reload_status(id, &root)
     }
 
     /// The commands that change the members of a workspace that exists, and the clone that brings
@@ -2910,6 +2935,7 @@ fn is_workspace_command(kind: &CommandKind) -> bool {
             | CommandKind::RemoveWorkspace { .. }
             | CommandKind::CheckOutMemberBranch { .. }
             | CommandKind::SwitchMemberBranch { .. }
+            | CommandKind::MirrorMember { .. }
             | CommandKind::PlanWorkspaceMembers { .. }
             | CommandKind::AddWorkspaceMembers { .. }
             | CommandKind::PlanClone { .. }
