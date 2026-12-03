@@ -217,6 +217,9 @@ pub struct Context<'a> {
     pub busy: Option<Reason>,
     pub entries: &'a [StatusEntry],
     pub staged_count: usize,
+    /// The workspace member the commit is made in, from the selected file; `None` commits in
+    /// the open repository. `staged_count` counts that repository's staged files.
+    pub commit_member: Option<&'a str>,
     /// The commit message as typed.
     pub message: &'a str,
     /// The checked-out branch; `None` when HEAD is detached or unborn.
@@ -1932,7 +1935,7 @@ fn change_effect(action: Action, args: &Args, ctx: &Context<'_>) -> Result<Effec
         }
         (Action::Commit, _) => Effect::Send(vec![CommandKind::Commit {
             message: ctx.message.to_owned(),
-            member: None,
+            member: ctx.commit_member.map(str::to_owned),
         }]),
         _ => return Err(NOT_AVAILABLE),
     })
@@ -2106,6 +2109,7 @@ mod tests {
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
+            commit_member: None,
             message,
             current_branch: Some("main"),
             root: Some("/repo"),
@@ -3371,6 +3375,7 @@ mod tests {
         let dirty = Context {
             entries: &entries,
             staged_count: 0,
+            commit_member: None,
             ..with_stashes(&stashes)
         };
         let target = stash_args(&stashes[0]);

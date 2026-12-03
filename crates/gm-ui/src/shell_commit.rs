@@ -67,12 +67,27 @@ impl StatusView {
         } else {
             muted
         };
-        let branch = self
-            .model
-            .status()
-            .and_then(|status| status.branch.head.as_deref())
-            .unwrap_or("detached HEAD")
-            .to_owned();
+        // In a workspace the commit is made where the selected file lives: its member, on the
+        // member's branch, or the workspace repository.
+        let member = self.model.commit_member();
+        let head = match member {
+            Some(name) => self
+                .model
+                .member_statuses()
+                .iter()
+                .find(|status| status.member == name)
+                .and_then(|status| status.status.as_ref())
+                .and_then(|status| status.branch.head.as_deref()),
+            None => self
+                .model
+                .status()
+                .and_then(|status| status.branch.head.as_deref()),
+        };
+        let branch = head.unwrap_or("detached HEAD").to_owned();
+        let title = member.map_or_else(
+            || "Message".to_owned(),
+            crate::member_changes::committing_in,
+        );
         let enabled = self.commit_enabled(&text);
         let button = commit_button(&branch, enabled, cx);
         let height_strip = resize_handle::handle(
@@ -102,7 +117,7 @@ impl StatusView {
                     .justify_between()
                     .gap_2()
                     .text_color(muted)
-                    .child("Message")
+                    .child(title)
                     .child(
                         div()
                             .flex_none()
@@ -129,9 +144,10 @@ impl StatusView {
             .child(height_strip)
     }
 
-    /// Whether the Commit button is drawn enabled: something staged and a message.
+    /// Whether the Commit button is drawn enabled: something staged, in the repository the
+    /// commit is made in, and a message.
     fn commit_enabled(&self, text: &str) -> bool {
-        self.model.summary().staged > 0 && !text.trim().is_empty()
+        self.model.commit_staged_count() > 0 && !text.trim().is_empty()
     }
 }
 

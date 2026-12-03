@@ -2318,7 +2318,8 @@ impl Engine {
         let members = Workspaces::new(self.git.as_ref(), self.workspace_config.clone())
             .member_statuses(root)
             .ok()?;
-        (!members.is_empty()).then_some(Event::MemberStatusesLoaded { id, members })
+        // Sent even when the workspace has no member left, so the window drops the last one.
+        Some(Event::MemberStatusesLoaded { id, members })
     }
 
     /// The repository a working copy command on `path` runs in, and the path there: in a

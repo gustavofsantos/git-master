@@ -85,6 +85,7 @@ mod tests {
             busy: None,
             entries,
             staged_count: 0,
+            commit_member: None,
             message: "",
             current_branch: Some("main"),
             root: Some("/repo"),

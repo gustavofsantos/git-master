@@ -560,7 +560,13 @@ impl StatusView {
         let remote_ended = is_remote_end(&event, &self.model);
         let head_before = self.head_name();
         let failed_start = self.take_settled_startup(&event);
+        // A member's files come after the workspace's status; a selection they move is shown.
+        let members_loaded = matches!(event, Event::MemberStatusesLoaded { .. });
+        let selected_before = self.model.selected_path().map(str::to_owned);
         let shown = self.model.apply(event);
+        if members_loaded && self.model.selected_path() != selected_before.as_deref() {
+            self.load_selected(cx);
+        }
         // A read that opened the resolver shows its page.
         if self.model.take_conflict_opened().is_some() {
             self.show_conflicts(cx);
@@ -1290,7 +1296,8 @@ impl StatusView {
             busy: self.busy_reason(),
             remote_running: self.model.remote.in_flight().is_some(),
             entries: self.model.entries(),
-            staged_count: self.model.summary().staged,
+            staged_count: self.model.commit_staged_count(),
+            commit_member: self.model.commit_member(),
             message,
             current_branch: self
                 .model

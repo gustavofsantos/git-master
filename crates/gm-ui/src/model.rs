@@ -9,7 +9,6 @@ use gm_schema::{
 
 use crate::branch_delete::Deleting;
 use crate::branches::Branches;
-use crate::changes::{Summary, summarize};
 use crate::code_page::CodePage;
 use crate::compare::CompareState;
 use crate::file_discard::Discarding;
@@ -44,6 +43,8 @@ pub struct Model {
     /// The members of the workspace the window shows, each with its own status; empty
     /// outside a workspace. Read with every status of the workspace.
     member_statuses: Vec<gm_schema::MemberStatus>,
+    /// The workspace's entries with every member's changed files, while it has members.
+    merged: Vec<StatusEntry>,
     /// Path of the selected file. Kept across status changes while it exists.
     selected: Option<String>,
     /// The two diffs being loaded for the selected file.
@@ -622,9 +623,9 @@ impl Model {
                     self.reset_for_repo();
                 }
                 self.status = Some(status);
-                // A workspace's members follow in `MemberStatusesLoaded`; any other
-                // repository has none.
-                self.member_statuses.clear();
+                // A workspace's members follow in `MemberStatusesLoaded`; until then the
+                // last ones stay, so a selected member file stays selected.
+                self.merge_members();
                 // Every submodule is read again for the new status.
                 self.submodules.status_changed(
                     self.status.as_ref().map_or(&[][..], |status| status.entries.as_slice()),
@@ -639,6 +640,9 @@ impl Model {
             Event::MemberStatusesLoaded { members, .. } => {
                 self.member_switch.keep_members(&members);
                 self.member_statuses = members;
+                let old_row = self.selected_row();
+                self.merge_members();
+                self.reconcile_selection(old_row);
                 None
             }
             // A worktree create's outcome belongs to its dialog, not to the status bar.
@@ -1216,6 +1220,8 @@ impl Model {
     /// Clears what belonged to the repository being left. The status stays
     /// until the new one replaces it.
     fn reset_for_repo(&mut self) {
+        self.member_statuses.clear();
+        self.merged.clear();
         self.conflict = None;
         self.conflict_opened = None;
         self.conflict_reread = None;
@@ -1397,14 +1403,39 @@ impl Model {
     /// The status entries, or none before the first status arrives.
     #[must_use]
     pub fn entries(&self) -> &[StatusEntry] {
+        if !self.member_statuses.is_empty() {
+            return &self.merged;
+        }
         self.status
             .as_ref()
             .map_or(&[], |status| status.entries.as_slice())
     }
 
+    /// Rebuilds the list of a workspace with its members' changed files.
+    fn merge_members(&mut self) {
+        self.merged = match &self.status {
+            Some(status) if !self.member_statuses.is_empty() => {
+                crate::member_changes::merge(&status.entries, &self.member_statuses)
+            }
+            _ => Vec::new(),
+        };
+    }
+
+    /// The member the commit composer commits in: the one whose folder holds the selected
+    /// file. `None` commits in the open repository.
     #[must_use]
-    pub fn summary(&self) -> Summary {
-        summarize(self.entries())
+    pub fn commit_member(&self) -> Option<&str> {
+        crate::member_changes::member_of(self.selected_path()?, &self.member_statuses)
+    }
+
+    /// How many staged files the commit would take, in the repository it commits in.
+    #[must_use]
+    pub fn commit_staged_count(&self) -> usize {
+        crate::member_changes::staged_in(
+            self.entries(),
+            &self.member_statuses,
+            self.commit_member(),
+        )
     }
 
     #[must_use]
@@ -1565,6 +1596,42 @@ mod tests {
             id: OperationId(1),
             status: status(paths),
         }
+    }
+
+    #[test]
+    fn member_files_join_the_list_and_the_commit_follows_the_selected_file() {
+        let mut model = Model::default();
+        let _ = model.apply(loaded(&["billing", "notes.md"]));
+        let mut staged = entry("a.rs");
+        staged.staged = Some(gm_schema::Change::Modified);
+        let _ = model.apply(Event::MemberStatusesLoaded {
+            id: OperationId(1),
+            members: vec![gm_schema::MemberStatus {
+                member: "billing".into(),
+                repo: "/src/billing".into(),
+                branch: Some("feat".into()),
+                follow: None,
+                recorded: None,
+                new_commits: 0,
+                missing: false,
+                status: Some(status(&[])).map(|mut status| {
+                    status.entries = vec![staged];
+                    status
+                }),
+                error: None,
+            }],
+        });
+        let paths: Vec<_> = model.entries().iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["billing", "billing/a.rs", "notes.md"]);
+        assert!(model.select_path("billing/a.rs"));
+        assert_eq!(model.commit_member(), Some("billing"));
+        assert_eq!(model.commit_staged_count(), 1);
+        // A new status of the workspace keeps the members' files until they are read again.
+        let _ = model.apply(loaded(&["billing", "notes.md"]));
+        assert_eq!(model.selected_path(), Some("billing/a.rs"));
+        assert!(model.select_path("notes.md"));
+        assert_eq!(model.commit_member(), None);
+        assert_eq!(model.commit_staged_count(), 0);
     }
 
     fn file_diff(path: &str) -> FileDiff {

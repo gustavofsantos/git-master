@@ -791,6 +791,7 @@ mod tests {
             busy: None,
             entries,
             staged_count: entries.iter().filter(|e| e.staged.is_some()).count(),
+            commit_member: None,
             message,
             current_branch: Some("main"),
             root: Some("/repo"),

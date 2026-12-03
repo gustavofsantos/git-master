@@ -55,6 +55,12 @@ Opening a workspace switches the window to it, like a worktree; switching back t
 
 When the detached HEAD holds commits that no local or remote branch has, **Check Out Branch** refuses and says how many, so they are not left behind: put them on a branch first, from the member's own view.
 
+### Change and commit members from Changes
+
+**Changes › Uncommitted** lists the changed files of every member right under the member's row, by their path in the workspace, such as `billing/src/pay.rs`. Select a member's file to see its diff, and stage or discard it by file, chunk or line as in any repository; see [Working Copy](working-copy.md). Each change runs in the member's repository.
+
+The commit composer commits where the selected file lives. With a member's file selected, its heading names the member, such as **Committing in billing**, the button reads **Commit on** and the member's branch, and the commit takes only that member's staged files. With one of the workspace's own files selected, it commits in the workspace repository. Commit each member in turn, then [record the combination](#record-a-combination).
+
 ### Record a combination
 
 The workspace repository records the commit of every member. Record the combination you tested, "these commits of A, B and C work together", with **Record Combination** in the command palette. It stages the new commit of every member that has one, and commits in the workspace repository with a message that lists each member, its branch and its commit:
@@ -86,9 +92,9 @@ The page reads every member again each time the workspace's status refreshes.
 
 ### Switch a member's branch
 
-Each member's branch button opens a list of its branches under the row: local branches first, then the remote branches that have no local branch, marked **remote only**. Type to filter the list; a name that matches no branch offers **Create branch '<name>' here**, which starts the branch at the commit the member is on. Use Up, Down and Enter, or click a branch. Escape clears the filter, then closes the list. **Switch Member Branch…** in the command palette opens the same list for the member you choose.
+Each member's branch button opens a list of its branches under the row: local branches first, then the remote branches that have no local branch, marked **remote only**. Type to filter the list; a name that matches no branch offers **Create branch '…' here** with that name, which starts the branch at the commit the member is on. Use Up, Down and Enter, or click a branch. Escape clears the filter, then closes the list. **Switch Member Branch…** in the command palette opens the same list for the member you choose.
 
-Picking a branch switches that member at once, with nothing to confirm: change several members with one pick each. While Git runs, the button reads **Switching to <branch>…**, and when it is done the status line says so. The workspace records the member's new branch in its `.gitmodules` and commits that change, so a following member that you switch stops following and is on a branch from then on.
+Picking a branch switches that member at once, with nothing to confirm: change several members with one pick each. While Git runs, the button reads **Switching to** and the branch, and when it is done the status line says so. The workspace records the member's new branch in its `.gitmodules` and commits that change, so a following member that you switch stops following and is on a branch from then on.
 
 When Git refuses, for example because the member's changes would be overwritten, its message stays under the member's row, as Git wrote it. **Show in Changes** opens the Working Copy, and **×** closes the message. The member stays where it was. A member with commits that no branch holds refuses to switch for the same reason as [Check Out Branch](#work-in-a-workspace).
 
