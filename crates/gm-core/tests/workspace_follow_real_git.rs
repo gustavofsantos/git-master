@@ -461,6 +461,47 @@ fn start_branch_carries_the_changes_and_leaves_the_other_followers_alone() {
 }
 
 #[test]
+fn switch_puts_a_following_member_on_a_branch_and_records_it() {
+    let s = Scratch::new();
+    let shared = s.repo_with_origin("shared");
+    let ws = s.create("one");
+    let member = s.follow(&ws, &shared, "origin/main");
+
+    let out = s.ok(&[
+        "switch",
+        "shared",
+        "feat/from-follow",
+        "--create",
+        "origin/main",
+        "--workspace",
+        ws.to_str().unwrap(),
+    ]);
+
+    assert_eq!(out.trim_end(), member.display().to_string());
+    assert_eq!(
+        git_in(&member, &["branch", "--show-current"]),
+        "feat/from-follow"
+    );
+    assert_eq!(
+        git_in(
+            &ws,
+            &["config", "--file", ".gitmodules", "submodule.shared.branch"]
+        ),
+        "feat/from-follow"
+    );
+    let follows = Process::new("git")
+        .args(["config", "--file", ".gitmodules", "submodule.shared.follow"])
+        .current_dir(&ws)
+        .status()
+        .unwrap();
+    assert!(!follows.success(), "the member follows nothing any more");
+    assert_eq!(
+        git_in(&ws, &["log", "-1", "--format=%s"]),
+        "Switch shared to feat/from-follow"
+    );
+}
+
+#[test]
 fn follow_again_refuses_changes_then_keeps_the_branch() {
     let s = Scratch::new();
     let shared = s.repo_with_origin("shared");

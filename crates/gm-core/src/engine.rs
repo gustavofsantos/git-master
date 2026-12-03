@@ -2381,6 +2381,16 @@ impl Engine {
                     .map_err(|e| e.to_string())?;
                 self.reload_status(id, &root)
             }
+            CommandKind::SwitchMemberBranch {
+                member,
+                branch,
+                base,
+            } => {
+                let root = self.open_root()?;
+                ws.switch_branch(&root, member, branch, base.as_deref())
+                    .map_err(|e| e.to_string())?;
+                self.reload_status(id, &root)
+            }
             _ => self.workspace_member_command(id, kind, &ws, &here),
         }
     }
@@ -2831,6 +2841,7 @@ fn is_workspace_command(kind: &CommandKind) -> bool {
             | CommandKind::InspectWorkspaceRemoval { .. }
             | CommandKind::RemoveWorkspace { .. }
             | CommandKind::CheckOutMemberBranch { .. }
+            | CommandKind::SwitchMemberBranch { .. }
             | CommandKind::PlanWorkspaceMembers { .. }
             | CommandKind::AddWorkspaceMembers { .. }
             | CommandKind::PlanClone { .. }

@@ -287,6 +287,17 @@ pub enum CommandKind {
     CheckOutMemberBranch {
         path: String,
     },
+    /// Switches the member `member` (its folder name) of the open repository, which is the
+    /// workspace, to `branch`, and records the branch in the workspace's `.gitmodules` with a
+    /// commit. Without `base` the branch exists, locally or on one remote; with `base` it is
+    /// created there. Git's refusal is the failure. Recorded in the command log.
+    /// Answers with the status, as a checkout does.
+    SwitchMemberBranch {
+        member: String,
+        branch: String,
+        #[serde(default)]
+        base: Option<String>,
+    },
     /// Reads the file list of the worktree again (N1): `git ls-files` with the
     /// untracked files `.gitignore` does not hide, minus what a sparse checkout
     /// leaves out. The list the last read made keeps answering until the new one

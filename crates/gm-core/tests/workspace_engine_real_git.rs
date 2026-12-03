@@ -607,6 +607,132 @@ fn check_out_puts_a_detached_member_on_a_commit_a_branch_holds() {
     );
 }
 
+/// A workspace `name` with the member `c`, on `feat/c`, of `repo`, opened in the harness.
+/// Returns the member's folder.
+fn member_on_feat_c(scratch: &Scratch, harness: &mut Harness, repo: &Path, name: &str) -> PathBuf {
+    harness.open(repo);
+    assert!(done(&harness.human(create(
+        name,
+        &[(repo, "feat/c")],
+        &scratch.root()
+    ))));
+    harness.open(&scratch.ws(name));
+    scratch.ws(&format!("{name}/c"))
+}
+
+fn switch(member: &str, branch: &str, base: Option<&str>) -> CommandKind {
+    CommandKind::SwitchMemberBranch {
+        member: member.into(),
+        branch: branch.into(),
+        base: base.map(str::to_owned),
+    }
+}
+
+/// The branch `.gitmodules` of the workspace at `ws` records for the member `c`.
+fn recorded_branch(ws: &Path) -> String {
+    git_in(
+        ws,
+        &["config", "--file", ".gitmodules", "submodule.c.branch"],
+    )
+}
+
+#[test]
+fn switch_member_branch_checks_out_the_branch_and_records_it() {
+    let scratch = Scratch::new();
+    let c = scratch.repo("c");
+    git_in(&c, &["branch", "feat/other"]);
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "sw");
+    std::fs::write(member.join("note.txt"), "kept\n").unwrap();
+
+    let events = harness.human(switch("c", "feat/other", None));
+
+    assert!(done(&events), "switch failed: {events:?}");
+    assert_eq!(git_in(&member, &["branch", "--show-current"]), "feat/other");
+    assert_eq!(
+        std::fs::read_to_string(member.join("note.txt")).unwrap(),
+        "kept\n",
+        "the changed files go with the switch"
+    );
+    let ws = scratch.ws("sw");
+    assert_eq!(recorded_branch(&ws), "feat/other");
+    assert_eq!(
+        git_in(&ws, &["log", "-1", "--format=%s"]),
+        "Switch c to feat/other"
+    );
+    assert_eq!(
+        git_in(&ws, &["status", "--porcelain", "--", ".gitmodules"]),
+        ""
+    );
+}
+
+#[test]
+fn switch_member_branch_creates_a_branch_from_a_base_or_a_remote_branch() {
+    let scratch = Scratch::new();
+    let c = scratch.repo_with_remote_branch("c", "feat/remote");
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "mk");
+
+    assert!(done(&harness.human(switch("c", "feat/new", Some("main")))));
+    assert_eq!(git_in(&member, &["branch", "--show-current"]), "feat/new");
+    assert_eq!(
+        git_in(&member, &["rev-parse", "HEAD"]),
+        git_in(&c, &["rev-parse", "main"])
+    );
+
+    let again = harness.human(switch("c", "feat/new", Some("main")));
+    assert!(
+        refusal(&again).is_some_and(|reason| reason.contains("exists in")),
+        "{again:?}"
+    );
+
+    assert!(done(&harness.human(switch("c", "feat/remote", None))));
+    assert_eq!(
+        git_in(&member, &["branch", "--show-current"]),
+        "feat/remote"
+    );
+    assert_eq!(
+        git_in(
+            &member,
+            &["rev-parse", "--abbrev-ref", "feat/remote@{upstream}"]
+        ),
+        "origin/feat/remote"
+    );
+    assert_eq!(recorded_branch(&scratch.ws("mk")), "feat/remote");
+}
+
+#[test]
+fn switch_member_branch_shows_git_refusal_and_writes_nothing() {
+    let scratch = Scratch::new();
+    let c = scratch.repo("c");
+    git_in(&c, &["checkout", "-q", "-b", "feat/other"]);
+    std::fs::write(c.join("a.txt"), "other\n").unwrap();
+    git_in(&c, &["commit", "-q", "-am", "other"]);
+    git_in(&c, &["checkout", "-q", "main"]);
+    let mut harness = Harness::new(&scratch);
+    let member = member_on_feat_c(&scratch, &mut harness, &c, "no");
+    std::fs::write(member.join("a.txt"), "mine\n").unwrap();
+    let ws = scratch.ws("no");
+    let before = git_in(&ws, &["rev-parse", "HEAD"]);
+
+    let events = harness.human(switch("c", "feat/other", None));
+
+    assert!(
+        refusal(&events).is_some_and(|reason| reason.contains("would be overwritten")),
+        "Git's own message: {events:?}"
+    );
+    assert_eq!(git_in(&member, &["branch", "--show-current"]), "feat/c");
+    assert_eq!(recorded_branch(&ws), "feat/c");
+    assert_eq!(git_in(&ws, &["rev-parse", "HEAD"]), before);
+
+    // A branch another worktree holds: the main checkout is on main.
+    std::fs::write(member.join("a.txt"), "one\n").unwrap();
+    let held = harness.human(switch("c", "main", None));
+    assert!(refusal(&held).is_some(), "{held:?}");
+    assert_eq!(git_in(&member, &["branch", "--show-current"]), "feat/c");
+    assert_eq!(recorded_branch(&ws), "feat/c");
+}
+
 #[test]
 fn closing_removes_the_window_own_workspace_when_nothing_would_be_lost() {
     let scratch = Scratch::new();

@@ -20,6 +20,7 @@ const USAGE: &str = "usage: gitmaster workspace create <name> [--root <dir>] [--
        gitmaster workspace remove-member <member> [--workspace <name|dir>] [--root <dir>] [--force]
        gitmaster workspace update [--workspace <name|dir>] [--root <dir>] [--format tsv|json]
        gitmaster workspace start-branch <member> <branch> [--workspace <name|dir>] [--root <dir>]
+       gitmaster workspace switch <member> <branch> [--create <base>] [--workspace <name|dir>] [--root <dir>]
        gitmaster workspace follow <member> <remote>/<branch> [--workspace <name|dir>] [--root <dir>]
        gitmaster workspace list [--format paths|names|tsv|json] [--root <dir>]
        gitmaster workspace path <name> [--root <dir>]
@@ -88,6 +89,7 @@ pub fn run_with(
         "remove-member" => remove_member(rest, &ctx, out, err),
         "update" => update(rest, &ctx, out),
         "start-branch" => start_branch(rest, &ctx, out),
+        "switch" => switch(rest, &ctx, out),
         "follow" => follow(rest, &ctx, out),
         _ => Err(Failure::Usage(format!("unknown subcommand '{name}'"))),
     };
@@ -516,6 +518,21 @@ fn start_branch(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), 
         &ws,
         args.positional[0].trim_end_matches('/'),
         &args.positional[1],
+    )?;
+    writeln!(out, "{}", dir.display())?;
+    Ok(())
+}
+
+/// `switch <member> <branch> [--create <base>]`.
+fn switch(words: &[String], ctx: &Ctx, out: &mut dyn Write) -> Result<(), Failure> {
+    let args = Args::parse(words, &["workspace", "root", "create"], &[])?;
+    args.exactly(2, "a member and a branch")?;
+    let ws = target(ctx, args.option("workspace"), args.option("root"))?;
+    let dir = ctx.ws.switch_branch(
+        &ws,
+        args.positional[0].trim_end_matches('/'),
+        &args.positional[1],
+        args.option("create"),
     )?;
     writeln!(out, "{}", dir.display())?;
     Ok(())

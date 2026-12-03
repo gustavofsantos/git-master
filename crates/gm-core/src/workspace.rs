@@ -1558,32 +1558,7 @@ impl<'a> Workspaces<'a> {
                 "{member} is missing: its folder is not there"
             )));
         }
-        // A detached HEAD that no branch holds would be left behind by the checkout:
-        // refuse, as removal does, and say how many commits.
-        let state = self.git.status(&dir)?;
-        if state.branch.head.is_none() && !self.held(&dir, state.branch.oid.as_deref()) {
-            let count = self.sub.text(
-                &dir,
-                &[
-                    "rev-list",
-                    "--count",
-                    "HEAD",
-                    "--not",
-                    "--branches",
-                    "--remotes",
-                ],
-            )?;
-            let count: usize = count.trim().parse().unwrap_or(1);
-            return Err(Error::Run(if count == 1 {
-                format!(
-                    "{member}: 1 commit on the detached HEAD is on no branch; put it on a branch first."
-                )
-            } else {
-                format!(
-                    "{member}: {count} commits on the detached HEAD are on no branch; put them on a branch first."
-                )
-            }));
-        }
+        self.refuse_orphaned_commits(member, &dir)?;
         let entries = self.git.worktrees(Path::new(&found.url))?;
         if let Some(entry) = worktree_cli::holder(&entries, branch)
             && !same_folder(&entry.path, &dir)
@@ -1596,6 +1571,99 @@ impl<'a> Workspaces<'a> {
         let dir_text = dir.to_string_lossy().into_owned();
         self.sub.text(ws, &["-C", &dir_text, "checkout", branch])?;
         Ok(())
+    }
+
+    /// Refuses to move the member `member`, at `dir`, off a detached HEAD whose commits no local
+    /// or remote branch holds, since the move would leave them behind, as removal does; the
+    /// message says how many commits.
+    fn refuse_orphaned_commits(&self, member: &str, dir: &Path) -> Result<(), Error> {
+        let state = self.git.status(dir)?;
+        if state.branch.head.is_some() || self.held(dir, state.branch.oid.as_deref()) {
+            return Ok(());
+        }
+        let count = self.sub.text(
+            dir,
+            &[
+                "rev-list",
+                "--count",
+                "HEAD",
+                "--not",
+                "--branches",
+                "--remotes",
+            ],
+        )?;
+        let count: usize = count.trim().parse().unwrap_or(1);
+        Err(Error::Run(if count == 1 {
+            format!(
+                "{member}: 1 commit on the detached HEAD is on no branch; put it on a branch first."
+            )
+        } else {
+            format!(
+                "{member}: {count} commits on the detached HEAD are on no branch; put them on a branch first."
+            )
+        }))
+    }
+
+    /// Switches the member `name` to `branch` and records it as the member's branch in
+    /// `.gitmodules`, in place of the branch or the remote branch it had. Without `base` the
+    /// branch must exist, locally or as the branch of exactly one remote, which Git then creates
+    /// a local branch to track; with `base` a new branch is created there, and one that exists
+    /// is refused. Changed files go with the switch as `git switch` carries them, and Git's
+    /// refusal is returned unchanged when one would be overwritten or another worktree holds the
+    /// branch. A detached HEAD with commits no branch holds is refused, as Check Out Branch
+    /// refuses it. Nothing is written when the switch fails. Returns the member's folder.
+    pub fn switch_branch(
+        &self,
+        ws: &Path,
+        name: &str,
+        branch: &str,
+        base: Option<&str>,
+    ) -> Result<PathBuf, Error> {
+        check_branch(branch)?;
+        let (member, dir) = self.member_here(ws, name)?;
+        self.refuse_orphaned_commits(name, &dir)?;
+        match base {
+            Some(base) => {
+                if base.is_empty() || base.starts_with('-') {
+                    return Err(Error::Run(format!("'{base}' is not a revision")));
+                }
+                let local = format!("refs/heads/{branch}");
+                if self
+                    .sub
+                    .text_if(&dir, &["rev-parse", "--verify", "--quiet", &local])
+                    .is_some()
+                {
+                    return Err(Error::Run(format!(
+                        "branch '{branch}' exists in {} already; choose another name",
+                        member.url
+                    )));
+                }
+                self.sub
+                    .text(&dir, &["switch", "--quiet", "-c", branch, base])?;
+            }
+            // `--guess` names the remote-tracking rule outright, so the user's
+            // `checkout.guess` cannot turn it off.
+            None => {
+                self.sub
+                    .text(&dir, &["switch", "--quiet", "--guess", branch])?;
+            }
+        }
+        if member.branch.as_deref() == Some(branch) && member.follow.is_none() {
+            return Ok(dir);
+        }
+        let key = |var: &str| format!("submodule.{}.{var}", member.name);
+        if member.follow.is_some() {
+            self.sub.text(
+                ws,
+                &["config", "--file", ".gitmodules", "--unset", &key("follow")],
+            )?;
+        }
+        self.sub.text(
+            ws,
+            &["config", "--file", ".gitmodules", &key("branch"), branch],
+        )?;
+        self.commit_modules(ws, &format!("Switch {name} to {branch}"))?;
+        Ok(dir)
     }
 
     // ---- Following members and Update Workspace ----

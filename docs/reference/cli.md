@@ -195,6 +195,7 @@ gitmaster workspace add <repo|url> --follow <remote>/<branch> [--workspace <name
 gitmaster workspace remove-member <member> [--workspace <name|dir>] [--root <dir>] [--force]
 gitmaster workspace update [--workspace <name|dir>] [--root <dir>] [--format tsv|json]
 gitmaster workspace start-branch <member> <branch> [--workspace <name|dir>] [--root <dir>]
+gitmaster workspace switch <member> <branch> [--create <base>] [--workspace <name|dir>] [--root <dir>]
 gitmaster workspace follow <member> <remote>/<branch> [--workspace <name|dir>] [--root <dir>]
 gitmaster workspace list [--format paths|names|tsv|json] [--root <dir>]
 gitmaster workspace path <name> [--root <dir>]
@@ -274,7 +275,9 @@ It prints one line per member, in the order of `.gitmodules`. A `tsv` line (the 
 
 `follow <member> <remote>/<branch>` makes a member follow the remote branch: the member is checked out at its commit, on a detached HEAD, `.gitmodules` records `follow = <remote>/<branch>` in place of a branch, and the workspace's repository commits the change, `Follow <remote>/<branch> in <member>`. The branch the member was on stays in the repository. It refuses a member with staged, unstaged or untracked files, and a remote branch the repository does not have. It does not fetch: run `update` afterwards to bring the member to the newest commit.
 
-Both print the member's path.
+`switch <member> <branch>` puts a member on another branch: Git switches the member's worktree to `<branch>`, the workspace's `.gitmodules` records `<branch>` as the member's branch, in place of the branch or the remote branch it had, and the workspace's repository commits the change, `Switch <member> to <branch>`. The branch is a local branch of the repository, or a branch of exactly one remote, which Git then creates locally to track. `--create <base>` creates `<branch>` at `<base>`, any revision, instead, and refuses a branch that exists. Files changed in the member go with the switch, as `git switch` carries them; when one of them would be overwritten, or another worktree has the branch checked out, Git refuses, its message is shown, and nothing changes. A member on a detached HEAD that holds commits no local or remote branch has is refused, as **Check Out Branch** refuses it.
+
+All three print the member's path.
 
 ### List and find workspaces
 
