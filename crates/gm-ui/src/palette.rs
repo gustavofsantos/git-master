@@ -586,7 +586,10 @@ fn pick_state(
 /// The paths a file action can pick: the Working Copy's rows, or, for Remove from Workspace, the
 /// workspace's members, which a clean member is too, though no row lists it.
 fn file_targets(action: Action, ctx: &ActionContext<'_>) -> Vec<String> {
-    if action == Action::RemoveWorkspaceMember {
+    if matches!(
+        action,
+        Action::RemoveWorkspaceMember | Action::SwitchMemberBranch
+    ) {
         ctx.members.to_vec()
     } else {
         ctx.entries.iter().map(|entry| entry.path.clone()).collect()

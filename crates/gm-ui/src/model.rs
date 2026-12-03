@@ -41,6 +41,9 @@ use gm_view::conflict::ResolverState;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     status: Option<RepoStatus>,
+    /// The members of the workspace the window shows, each with its own status; empty
+    /// outside a workspace. Read with every status of the workspace.
+    member_statuses: Vec<gm_schema::MemberStatus>,
     /// Path of the selected file. Kept across status changes while it exists.
     selected: Option<String>,
     /// The two diffs being loaded for the selected file.
@@ -145,6 +148,8 @@ pub struct Model {
     pub stash_apply: Applying,
     /// The drop dialog's drop in flight, and its outcome (B2).
     pub stash_drop: Dropping,
+    /// The branch switch of a workspace member in flight, and Git's refusals under the rows.
+    pub member_switch: crate::members_page::Switching,
     /// The delete-merged-branches dialog's listing, delete in flight and outcome.
     pub merging: Merging,
     /// The conflict resolver of the file read last: its panes, choices and staged note (C3b).
@@ -617,6 +622,9 @@ impl Model {
                     self.reset_for_repo();
                 }
                 self.status = Some(status);
+                // A workspace's members follow in `MemberStatusesLoaded`; any other
+                // repository has none.
+                self.member_statuses.clear();
                 // Every submodule is read again for the new status.
                 self.submodules.status_changed(
                     self.status.as_ref().map_or(&[][..], |status| status.entries.as_slice()),
@@ -626,6 +634,11 @@ impl Model {
                 self.reconcile_selection(old_row);
                 self.error = None;
                 self.loading = false;
+                None
+            }
+            Event::MemberStatusesLoaded { members, .. } => {
+                self.member_switch.keep_members(&members);
+                self.member_statuses = members;
                 None
             }
             // A worktree create's outcome belongs to its dialog, not to the status bar.
@@ -738,6 +751,13 @@ impl Model {
                 id, state, detail, ..
             } if self.stash_apply.owns(id) => {
                 self.stash_apply.settle(state, detail);
+                None
+            }
+            // A member's switch belongs to its row on the Members page.
+            Event::OperationChanged {
+                id, state, detail, ..
+            } if self.member_switch.owns(id) => {
+                self.member_switch.settle(state, detail);
                 None
             }
             // A drop's outcome belongs to its dialog (B2).
@@ -1074,7 +1094,6 @@ impl Model {
             // dialog (W6), not here yet.
             // The app does not start Update Workspace yet.
             | Event::WorkspaceUpdated { .. }
-            | Event::MemberStatusesLoaded { .. }
             | Event::WorktreeInspected { .. }
             | Event::PrunableListed { .. }
             | Event::MergedBranchesListed { .. }
@@ -1366,6 +1385,11 @@ impl Model {
     }
 
     #[must_use]
+    /// The members of the workspace the window shows, with their statuses; empty outside one.
+    pub fn member_statuses(&self) -> &[gm_schema::MemberStatus] {
+        &self.member_statuses
+    }
+
     pub fn status(&self) -> Option<&RepoStatus> {
         self.status.as_ref()
     }

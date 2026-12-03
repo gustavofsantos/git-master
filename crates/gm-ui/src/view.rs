@@ -46,6 +46,7 @@ use crate::resize;
 use crate::shell_code::CodeView;
 use crate::shell_compare;
 use crate::shell_history::CommitTexts;
+use crate::shell_members::MemberPicker;
 use crate::shell_search::{self, SearchView};
 use crate::shell_sidebar;
 use crate::sidebar::Folded;
@@ -83,7 +84,8 @@ const UPDATING_DELAY: Duration = Duration::from_millis(300);
 const WATCH_LIMITED: &str = "Watching is limited; refreshing when the window gains focus.";
 
 /// What the main area shows: the Working Copy, the history page (H1), the Code page (N2),
-/// the text search (N3), the Stashes page (B2), the Reflog page (B3) or the conflict resolver.
+/// the text search (N3), the Stashes page (B2), the Reflog page (B3), the conflict resolver or
+/// the Members page of a workspace.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Screen {
     #[default]
@@ -99,9 +101,13 @@ pub(crate) enum Screen {
     Reflog,
     /// The conflict resolver of one conflicted file: the two sides, the result and Apply (C3b).
     Conflicts,
+    /// The members of the workspace the window shows, each with its branch.
+    Members,
 }
 
 pub struct StatusView {
+    /// The branch list open under a member's row on the Members page.
+    pub(crate) member_picker: MemberPicker,
     pub(crate) engine: EngineHandle,
     /// Every git command that changed the repository, for the log panel.
     pub(crate) command_log: CommandLog,
@@ -258,6 +264,7 @@ impl StatusView {
         let project_menu = ProjectMenu::new(cx.focus_handle());
         let branch_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
         let branch_menu = BranchMenu::new(branch_filter.clone());
+        let member_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
         let palette_filter =
             cx.new(|cx| TextArea::new("Type a command, branch or file", cx).with_lines(1, 1));
         let quick_open_input = cx.new(|cx| {
@@ -308,6 +315,18 @@ impl StatusView {
             cx.observe(&branch_filter, |this, filter, cx| {
                 this.on_branch_filter_changed(&filter, cx);
             }),
+            cx.observe(&member_filter, |this, _, cx| {
+                this.on_member_filter_changed(cx);
+            }),
+            cx.subscribe_in(
+                &member_filter,
+                window,
+                |this, _, event: &TextAreaEvent, window, cx| {
+                    if *event == TextAreaEvent::Cancel {
+                        this.on_member_filter_cancel(window, cx);
+                    }
+                },
+            ),
             cx.observe(&conflict_result, |this, _, cx| {
                 this.on_conflict_result_changed(cx);
             }),
@@ -412,6 +431,7 @@ impl StatusView {
             screen: Screen::default(),
             project_menu,
             branch_menu,
+            member_picker: MemberPicker::new(member_filter),
             context_menu: ContextMenu::default(),
             palette: Palette::default(),
             palette_view: PaletteView::new(palette_filter),
@@ -717,6 +737,9 @@ impl StatusView {
         if let Some(outcome) = self.model.reflog_checkout.take() {
             self.on_reflog_checkout_settled(outcome, window, cx);
         }
+        if let Some(outcome) = self.model.member_switch.take() {
+            self.on_member_switch_settled(outcome, cx);
+        }
     }
 
     /// The row under the top bar: the sidebar and the page the screen names.
@@ -761,6 +784,7 @@ impl StatusView {
             .children((self.screen == Screen::Stashes).then(|| self.stashes_page(cx)))
             .children((self.screen == Screen::Reflog).then(|| self.reflog_page(cx)))
             .children((self.screen == Screen::Conflicts).then(|| self.conflicts_page(cx)))
+            .children((self.screen == Screen::Members).then(|| self.members_page(cx)))
     }
 
     pub(crate) fn head_name(&self) -> Option<String> {
@@ -860,6 +884,7 @@ impl StatusView {
             Screen::Search => self.show_search(window, cx),
             Screen::Stashes => self.show_stashes(cx),
             Screen::Reflog => self.show_reflog(cx),
+            Screen::Members => self.show_members(cx),
             // The resolver belongs to the repository left, so its page is not brought back.
             Screen::WorkingCopy | Screen::Conflicts => self.show_working_copy(cx),
         }
@@ -1194,6 +1219,10 @@ impl StatusView {
             }) => self.pick_move_target(target, &path, window, cx),
             Ok(Effect::MoveFileTo { path, target }) => {
                 self.move_file_to(&path, target, window, cx);
+            }
+            Ok(Effect::ShowMembers) => self.show_members(cx),
+            Ok(Effect::OpenMemberBranchPicker(member)) => {
+                self.open_member_branch_picker(&member, window, cx);
             }
         }
         cx.notify();

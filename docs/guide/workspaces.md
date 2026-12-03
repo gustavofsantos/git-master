@@ -70,6 +70,28 @@ Your own files in the workspace repository, such as notes or scripts, are not st
 
 The combinations follow each other on one branch, `main`. The workspace's [History](history.md) is the list of the combinations you recorded, and each one opens to the commits of each member.
 
+## The Members page
+
+While the window is on a workspace, the sidebar lists a **Members** page under **Code**, with the number of members as its badge. Choose **Show Members** in the command palette to open it too. The page has one row per member, in the order of the workspace:
+
+| Column | What it says |
+|---|---|
+| Member | The member's folder, with the clone it is a worktree of under it. |
+| Branch | The branch the member is on, **follows origin/main** for a following member, **detached** with the commit for a member that should be on a branch, or **missing** when its folder is gone. |
+| Upstream | The member against its upstream: **Up to date**, **Pull ↓2**, **Push ↑1**, or **No upstream**. |
+| Changes | How many files of the member have changes, or **Clean**. |
+| Recorded | Whether the workspace points to the member's commit: **Recorded**, **2 new commits** since the last [combination](#record-a-combination), or **Not recorded**. |
+
+The page reads every member again each time the workspace's status refreshes.
+
+### Switch a member's branch
+
+Each member's branch button opens a list of its branches under the row: local branches first, then the remote branches that have no local branch, marked **remote only**. Type to filter the list; a name that matches no branch offers **Create branch '<name>' here**, which starts the branch at the commit the member is on. Use Up, Down and Enter, or click a branch. Escape clears the filter, then closes the list. **Switch Member Branch…** in the command palette opens the same list for the member you choose.
+
+Picking a branch switches that member at once, with nothing to confirm: change several members with one pick each. While Git runs, the button reads **Switching to <branch>…**, and when it is done the status line says so. The workspace records the member's new branch in its `.gitmodules` and commits that change, so a following member that you switch stops following and is on a branch from then on.
+
+When Git refuses, for example because the member's changes would be overwritten, its message stays under the member's row, as Git wrote it. **Show in Changes** opens the Working Copy, and **×** closes the message. The member stays where it was. A member with commits that no branch holds refuses to switch for the same reason as [Check Out Branch](#work-in-a-workspace).
+
 ## Change the members of a workspace
 
 A workspace keeps the members you gave it until you change them. Add a repository when a change reaches one more service, and remove one the change no longer touches. Each change of the members is a commit in the workspace repository, so its history says when a repository joined or left.

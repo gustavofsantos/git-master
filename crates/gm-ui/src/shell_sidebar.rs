@@ -99,11 +99,14 @@ impl StatusView {
             .child(width_strip)
     }
 
-    /// The pages at the top: Changes, History and Code, each with its count when it has one.
+    /// The pages at the top: Changes, History, Code and, on a workspace, Members, each with its
+    /// count when it has one.
     fn page_items(&self, cx: &mut Context<Self>) -> Div {
         let current = Page::of(self.screen);
+        let members = self.model.member_statuses().len();
         let counts = sidebar_nav::Counts {
             changed: self.model.entry_count(),
+            members,
         };
         div()
             .flex_none()
@@ -112,19 +115,26 @@ impl StatusView {
             .pb_1()
             .flex()
             .flex_col()
-            .children(Page::ALL.into_iter().map(|page| {
-                item_row(page.label(), current == Some(page))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                            match page.action() {
-                                Some(action) => this.run_action(action, &Args::None, window, cx),
-                                None => this.show_working_copy(cx),
-                            }
-                        }),
-                    )
-                    .children(sidebar_nav::badge(page, counts).map(count_pill))
-            }))
+            .children(
+                Page::ALL
+                    .into_iter()
+                    .filter(move |page| page.listed(members > 0))
+                    .map(|page| {
+                        item_row(page.label(), current == Some(page))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _: &MouseDownEvent, window, cx| match page
+                                    .action()
+                                {
+                                    Some(action) => {
+                                        this.run_action(action, &Args::None, window, cx);
+                                    }
+                                    None => this.show_working_copy(cx),
+                                }),
+                            )
+                            .children(sidebar_nav::badge(page, counts).map(count_pill))
+                    }),
+            )
     }
 
     /// The footer: Stashes and Reflog.

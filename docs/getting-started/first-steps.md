@@ -50,6 +50,7 @@ The sidebar lists the pages of the repository, then its branches, worktrees and 
 | **Changes** | Changed files, the diff of a file, and the commit composer. The badge shows the number of changed files. The page also hosts the conflict resolver. See [Working Copy](../guide/working-copy.md). |
 | **History** | The commit history of the current branch. See [History](../guide/history.md). |
 | **Code** | The Code page, with two tabs: **Files**, a folder tree and a read-only file viewer, and **Search**, the text search. See [Code navigation](../guide/code-navigation.md). |
+| **Members** | Shown only while the window is on a workspace: one row per member, with its branch. The badge shows the number of members. See [Workspaces](../guide/workspaces.md#the-members-page). |
 
 The **BRANCHES · <repo name>** section lists local branches, then remote branches, grouped by prefix such as `feature/`. A filter box above the list shows `N of M`. The current branch carries a **HEAD** badge, and the **+** button creates a branch. The section is folded by default. See [Branches](../guide/branches.md).
 

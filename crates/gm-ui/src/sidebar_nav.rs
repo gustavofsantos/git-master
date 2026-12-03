@@ -13,17 +13,25 @@ pub(crate) enum Page {
     Changes,
     History,
     Code,
+    /// The members of the workspace the window shows; listed only on a workspace.
+    Members,
 }
 
 impl Page {
     /// The pages, top to bottom.
-    pub(crate) const ALL: [Page; 3] = [Page::Changes, Page::History, Page::Code];
+    pub(crate) const ALL: [Page; 4] = [Page::Changes, Page::History, Page::Code, Page::Members];
+
+    /// Whether the sidebar lists the page: Members only while the window shows a workspace.
+    pub(crate) fn listed(self, workspace: bool) -> bool {
+        self != Page::Members || workspace
+    }
 
     pub(crate) fn label(self) -> &'static str {
         match self {
             Page::Changes => "Changes",
             Page::History => "History",
             Page::Code => "Code",
+            Page::Members => "Members",
         }
     }
 
@@ -34,6 +42,7 @@ impl Page {
             Page::Changes => None,
             Page::History => Some(Action::ShowHistory),
             Page::Code => Some(Action::ShowCode),
+            Page::Members => Some(Action::ShowMembers),
         }
     }
 
@@ -43,6 +52,7 @@ impl Page {
             Screen::WorkingCopy | Screen::Conflicts => Some(Page::Changes),
             Screen::History => Some(Page::History),
             Screen::Code | Screen::Search => Some(Page::Code),
+            Screen::Members => Some(Page::Members),
             Screen::Stashes | Screen::Reflog => None,
         }
     }
@@ -82,12 +92,13 @@ impl Footer {
     }
 }
 
-/// The badge a page shows, from the counts the window knows. `None` hides it: only Changes
-/// has a count.
+/// The badge a page shows, from the counts the window knows. `None` hides it: Changes counts
+/// the changed files, Members the members.
 #[must_use]
 pub(crate) fn badge(page: Page, counts: Counts) -> Option<String> {
     match page {
         Page::Changes => Some(counts.changed.to_string()),
+        Page::Members => Some(counts.members.to_string()),
         Page::History | Page::Code => None,
     }
 }
@@ -96,13 +107,14 @@ pub(crate) fn badge(page: Page, counts: Counts) -> Option<String> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counts {
     pub(crate) changed: usize,
+    pub(crate) members: usize,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const SCREENS: [Screen; 7] = [
+    const SCREENS: [Screen; 8] = [
         Screen::WorkingCopy,
         Screen::History,
         Screen::Code,
@@ -110,6 +122,7 @@ mod tests {
         Screen::Stashes,
         Screen::Reflog,
         Screen::Conflicts,
+        Screen::Members,
     ];
 
     #[test]
@@ -124,7 +137,7 @@ mod tests {
     #[test]
     fn the_pages_and_the_footer_in_order() {
         let labels: Vec<_> = Page::ALL.iter().map(|page| page.label()).collect();
-        assert_eq!(labels, ["Changes", "History", "Code"]);
+        assert_eq!(labels, ["Changes", "History", "Code", "Members"]);
         let footer: Vec<_> = Footer::ALL.iter().map(|entry| entry.label()).collect();
         assert_eq!(footer, ["Stashes", "Reflog"]);
     }
@@ -136,10 +149,21 @@ mod tests {
     }
 
     #[test]
-    fn only_changes_shows_a_badge() {
-        let counts = Counts { changed: 3 };
+    fn changes_and_members_show_a_badge() {
+        let counts = Counts {
+            changed: 3,
+            members: 2,
+        };
         assert_eq!(badge(Page::Changes, counts), Some("3".to_owned()));
+        assert_eq!(badge(Page::Members, counts), Some("2".to_owned()));
         assert_eq!(badge(Page::History, counts), None);
         assert_eq!(badge(Page::Code, counts), None);
+    }
+
+    #[test]
+    fn members_is_listed_only_on_a_workspace() {
+        assert!(!Page::Members.listed(false));
+        assert!(Page::Members.listed(true));
+        assert!(Page::Code.listed(false));
     }
 }

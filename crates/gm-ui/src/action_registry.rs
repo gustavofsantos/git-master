@@ -179,6 +179,10 @@ pub enum Effect {
     ShowStashes,
     /// Opens the Reflog page and asks the engine for the first page of HEAD's reflog (B3).
     ShowReflog,
+    /// Opens the Members page of the workspace the window shows.
+    ShowMembers,
+    /// Opens the Members page with the branch picker of this member, by its folder.
+    OpenMemberBranchPicker(String),
     /// Opens the dialog that stashes the working copy's changes (B2).
     OpenNewStashDialog,
     /// Opens the dialog that asks before the stash `oid` at `index` is dropped (B2).
@@ -239,7 +243,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 66] = [
+const SPECS: [Spec; 68] = [
     spec(
         "file.stage",
         "Stage File",
@@ -696,6 +700,20 @@ const SPECS: [Spec; 66] = [
         ArgKind::File,
         Category::WorkingCopy,
     ),
+    spec(
+        "workspace.members.show",
+        "Show Members",
+        None,
+        ArgKind::None,
+        Category::Workspaces,
+    ),
+    spec(
+        "workspace.member.switch_branch",
+        "Switch Member Branch…",
+        None,
+        ArgKind::File,
+        Category::Workspaces,
+    ),
 ];
 
 const fn spec(
@@ -800,6 +818,10 @@ pub enum Action {
     OpenWorkspaceNewWindow,
     /// Opens the submodule's folder in a window of its own.
     OpenSubmoduleNewWindow,
+    /// Opens the Members page of the workspace the window shows.
+    ShowMembers,
+    /// Opens the branch picker of a member of the workspace the window shows.
+    SwitchMemberBranch,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -841,6 +863,7 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
         },
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
+        (Action::ShowMembers, _) => Effect::ShowMembers,
         _ => Effect::ShowHistory,
     }
 }
@@ -1029,6 +1052,20 @@ fn workspace_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), 
     if action == Action::CheckOutMemberBranch {
         return check_out_member_rule(args, ctx);
     }
+    // Switch Member Branch takes a member of the window's workspace, as its Members page
+    // lists them, and moves that member's HEAD, so it waits for an idle repository.
+    if action == Action::SwitchMemberBranch {
+        idle(ctx)?;
+        let Args::File(path) = args else {
+            return Err("No target for this action");
+        };
+        let path = path.trim_end_matches('/');
+        return if ctx.members.iter().any(|member| member == path) {
+            Ok(())
+        } else {
+            Err(NOT_A_MEMBER)
+        };
+    }
     // Remove from Workspace takes a member row of the window's workspace; the engine
     // refuses a submodule of a repository that is not a workspace.
     if action == Action::RemoveWorkspaceMember {
@@ -1096,6 +1133,9 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
         (Action::RemoveWorkspaceMember, Args::File(path)) => {
             Effect::OpenRemoveMemberDialog(path.clone())
         }
+        (Action::SwitchMemberBranch, Args::File(path)) => {
+            Effect::OpenMemberBranchPicker(path.trim_end_matches('/').to_owned())
+        }
         _ => return Err(NOT_AVAILABLE),
     })
 }
@@ -1104,7 +1144,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 66] = [
+    pub const ALL: [Action; 68] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1171,6 +1211,8 @@ impl Action {
         Action::OpenWorktreeNewWindow,
         Action::OpenWorkspaceNewWindow,
         Action::OpenSubmoduleNewWindow,
+        Action::ShowMembers,
+        Action::SwitchMemberBranch,
     ];
 
     #[must_use]
@@ -1224,6 +1266,7 @@ impl Action {
                 | Action::ViewFile
                 | Action::ShowStashes
                 | Action::ShowReflog
+                | Action::ShowMembers
         )
     }
 
@@ -1287,6 +1330,7 @@ impl Action {
                 | Action::CheckOutMemberBranch
                 | Action::AddToWorkspace
                 | Action::RemoveWorkspaceMember
+                | Action::SwitchMemberBranch
         )
     }
 
@@ -1301,6 +1345,7 @@ impl Action {
                 | Action::CheckOutMemberBranch
                 | Action::AddToWorkspace
                 | Action::RemoveWorkspaceMember
+                | Action::SwitchMemberBranch
         )
     }
 
@@ -1372,6 +1417,7 @@ impl Action {
             | Action::ShowCode
             | Action::SearchText
             | Action::ShowReflog => repository_open(ctx),
+            Action::ShowMembers => members_rule(ctx),
             Action::StageFolder | Action::UnstageFolder => folder_rule(self, args, ctx).map(|_| ()),
             Action::CheckoutBranch => {
                 idle(ctx)?;
@@ -1961,6 +2007,19 @@ fn worktree_lock_effect(action: Action, path: &str) -> Effect {
         Effect::Send(vec![CommandKind::UnlockWorktree {
             path: path.to_owned(),
         }])
+    }
+}
+
+/// The reason Show Members gives outside a workspace.
+pub(crate) const NOT_A_WORKSPACE: Reason = "This window does not show a workspace.";
+
+/// Show Members: the window shows a workspace whose members the engine listed.
+fn members_rule(ctx: &Context<'_>) -> Result<(), Reason> {
+    repository_open(ctx)?;
+    if ctx.members.is_empty() {
+        Err(NOT_A_WORKSPACE)
+    } else {
+        Ok(())
     }
 }
 
@@ -4119,6 +4178,43 @@ mod tests {
             "Remove from Workspace…"
         );
         assert!(Action::RemoveWorkspaceMember.opens_dialog());
+    }
+
+    #[test]
+    fn members_page_and_member_switch_need_a_workspace() {
+        let entries = [entry("a.rs", None, Some(Change::Modified))];
+        let plain = ctx(&entries, "");
+        assert_eq!(
+            Action::ShowMembers.enabled(&Args::None, &plain),
+            Err(NOT_A_WORKSPACE)
+        );
+        let listed = ["billing".to_owned()];
+        let context = Context {
+            members: &listed,
+            ..ctx(&entries, "")
+        };
+        assert_eq!(Action::ShowMembers.enabled(&Args::None, &context), Ok(()));
+        assert_eq!(
+            Action::ShowMembers.plan(&Args::None, &context),
+            Ok(Effect::ShowMembers)
+        );
+        let member = Args::File("billing/".into());
+        assert_eq!(
+            Action::SwitchMemberBranch.enabled(&member, &context),
+            Ok(())
+        );
+        assert_eq!(
+            Action::SwitchMemberBranch.plan(&member, &context),
+            Ok(Effect::OpenMemberBranchPicker("billing".into()))
+        );
+        assert_eq!(
+            Action::SwitchMemberBranch.enabled(&Args::File("a.rs".into()), &context),
+            Err("Not a workspace member.")
+        );
+        assert_eq!(
+            Action::SwitchMemberBranch.spec().title,
+            "Switch Member Branch…"
+        );
     }
 
     #[test]
