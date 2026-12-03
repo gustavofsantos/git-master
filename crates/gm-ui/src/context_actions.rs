@@ -97,6 +97,7 @@ mod tests {
             selected_file: None,
             submodules: None,
             members: &[],
+            review: &[],
         }
     }
 

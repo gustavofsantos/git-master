@@ -78,7 +78,7 @@ This file is the single guide to how GitMaster looks, reads and behaves on scree
 
 GitMaster is a native desktop Git client joined to the tools an engineer needs to work with code. It rests on two pillars: **a complete and fast Git client** (Working Copy, diff and line staging, history and graph, branches, worktrees, workspaces, stashes, reflog, compare, conflicts, command palette) and **a workspace for working with code** (Quick Open, a folder tree, a read-only file viewer with syntax highlighting, text search). It is built for one engineer on one machine, in large repositories with many contributors. It has a second front end, the **terminal companion** (`gitmaster tui`), over the same engine.
 
-Not in the product (do not draw them): stacks and restack, agents, threads, memories, labels, the Inbox, local review and scorecards, workflows, MCP, and symbol navigation (no outline, no go to definition).
+Not in the product (do not draw them): stacks and restack, agents, threads, memories, labels, the Inbox, scorecards, workflows, MCP, and symbol navigation (no outline, no go to definition).
 
 ## Design principles
 
@@ -245,7 +245,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 
 ## Pages
 
-- **Changes** (Working Copy): the commit composer on top (subject and description in one box, **Commit on <branch>** button, `⌘↵`), then the file list grouped under folder rows, each file with a tri-state box (checked, dash, empty), a state letter and its name; then the diff. The diff header is one row: path, `+a −r`, **Staged | Unstaged**, **Unified | Split**, **Open File**. Chunk actions sit on the `@@` header row across the full width. A half-staged −/+ pair shows a warning banner with **Select the pair**. Staging and "read" are separate ideas; "read" is never an approval.
+- **Changes** (Working Copy): the commit composer on top (subject and description in one box, **Commit on <branch>** button, `⌘↵`), then the file list grouped under folder rows, each file with a tri-state box (checked, dash, empty), a state letter and its name; then the diff. The diff header is one row: path, `+a −r`, **Staged | Unstaged**, **Unified | Split**, **Open File**. Chunk actions sit on the `@@` header row across the full width. A half-staged −/+ pair shows a warning banner with **Select the pair**. Staging and "read" are separate ideas; "read" is never an approval. Review comments sit in the diff, under the line they end on: a card set in from the left with a bar in the state's color (open accent, asked warning, handled green, resolved muted and folded), a header row (lines, message count, state tag, **Reply**, **Resolve** or **Reopen**), then each message (author, **Agent** tag for an agent, relative time, text). A comment button shows in the gutter of a working-tree line under the pointer; the comment box opens under the diff with the lines quoted.
 - **History:** one row per commit (graph, ref chips with **HEAD**, subject, short hash, relative time), a header count (`12 commits`, `First 200 commits`), a scope pill in the header (**Current branch**, **All refs**, one ref; opens on Current branch), content search in the header, commit details with files and a stacked diff of the commit.
 - **Code:** **Files** (folder tree and a read-only viewer with line numbers and syntax colors) and **Search** (options **Aa**, **ab**, **.\***, a pathspec box; results grouped by file with a 56 px gutter).
 - **Conflicts** (preview feature): three panes, left, editable result, right. Sides are labelled by role (branch name, role such as "new parent", commit subject), never "ours" and "theirs". Counter "N of M conflicts resolved"; per hunk: left, right, both.
@@ -348,7 +348,7 @@ The same engine in a terminal (`gitmaster tui`), meant to sit beside an editor o
 - Use realistic Git data: real-looking branch names (`feature/ledger-export`), short hashes, relative ages, long names that hit the 16-character rule, repositories with hundreds of branches and files.
 - Show the states, not only the happy path: empty (no changes), loading (streamed, with **Scanning…**-style labels), error (Git's message in place), disabled with reason, conflict.
 - Respect what `docs/` marks **Planned**: draw it only when asked, and label it as planned.
-- Do not draw removed areas (stacks, agents, threads, review, inbox, workflows, symbols) or any other product's branding.
+- Do not draw removed areas (stacks, agents, agent threads, inbox, workflows, symbols) or any other product's branding.
 
 ## Open questions
 

@@ -2,7 +2,7 @@
 //! stands, who wrote it, where it is, and which threads show under a line of the working tree.
 //! The threads come from the engine's review commands, already placed in the working tree.
 
-use gm_schema::{PlacedThread, ReviewStatus};
+use gm_schema::{PlacedThread, ReviewPlacement, ReviewStatus};
 
 /// Whose turn a thread is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -172,6 +172,90 @@ pub fn ending_on<'a>(
         .collect()
 }
 
+/// One row of a thread drawn under the line it ends on, in a list of rows of one height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThreadPart {
+    /// Its place, state and actions.
+    Header,
+    /// Its lines changed since it was written: a note, then the lines as written and as they
+    /// read now.
+    Changed,
+    Was(usize),
+    Now(usize),
+    /// Who wrote message `0` (the comment) or `n` (reply `n - 1`), and when.
+    Author(usize),
+    /// One line of a message's text: bytes `start..end` of it.
+    Text {
+        message: usize,
+        start: usize,
+        end: usize,
+    },
+}
+
+/// Whether a thread starts folded to its header: a resolved one does.
+#[must_use]
+pub fn starts_folded(placed: &PlacedThread) -> bool {
+    placed.thread.status == ReviewStatus::Resolved
+}
+
+/// Message `message` of a thread: its author, its time (Unix seconds) and its text. Message `0`
+/// is the comment, the others its replies in order.
+#[must_use]
+pub fn message(placed: &PlacedThread, message: usize) -> Option<(&str, i64, &str)> {
+    let thread = &placed.thread;
+    if message == 0 {
+        return Some((&thread.author, thread.created_at, &thread.body));
+    }
+    let reply = thread.replies.get(message - 1)?;
+    Some((&reply.author, reply.created_at, &reply.body))
+}
+
+/// The rows of a thread: its header, then, unless `folded`, the code it was written on when
+/// that changed, and each message with its text cut into lines. `wrap` gives, for one line of
+/// text, the byte offsets where each further row starts.
+pub fn thread_parts(
+    placed: &PlacedThread,
+    folded: bool,
+    wrap: &mut dyn FnMut(&str) -> Vec<usize>,
+) -> Vec<ThreadPart> {
+    let mut parts = vec![ThreadPart::Header];
+    if folded {
+        return parts;
+    }
+    if !matches!(placed.placement, ReviewPlacement::At { .. }) {
+        parts.push(ThreadPart::Changed);
+        parts.extend((0..placed.thread.anchor.lines.len()).map(ThreadPart::Was));
+        parts.extend((0..placed.now.len()).map(ThreadPart::Now));
+    }
+    for index in 0..=placed.thread.replies.len() {
+        let Some((_, _, body)) = message(placed, index) else {
+            continue;
+        };
+        parts.push(ThreadPart::Author(index));
+        let mut offset = 0;
+        for line in body.split('\n') {
+            let mut start = 0;
+            for at in wrap(line) {
+                if at > start && at < line.len() && line.is_char_boundary(at) {
+                    parts.push(ThreadPart::Text {
+                        message: index,
+                        start: offset + start,
+                        end: offset + at,
+                    });
+                    start = at;
+                }
+            }
+            parts.push(ThreadPart::Text {
+                message: index,
+                start: offset + start,
+                end: offset + line.len(),
+            });
+            offset += line.len() + 1;
+        }
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +339,66 @@ mod tests {
         let threads = vec![a, b, c];
         let ids: Vec<u64> = ordered(&threads).iter().map(|p| p.thread.id).collect();
         assert_eq!(ids, vec![3, 2, 1]);
+    }
+
+    #[test]
+    fn a_thread_lists_each_message_with_its_text_cut_where_wrap_says() {
+        let mut thread = placed(1, ReviewStatus::Open, &["agent:claude"]);
+        thread.thread.body = "abcdef\nxy".into();
+        let mut wrap = |line: &str| if line.len() > 4 { vec![4] } else { Vec::new() };
+        let parts = thread_parts(&thread, false, &mut wrap);
+        assert_eq!(
+            parts,
+            vec![
+                ThreadPart::Header,
+                ThreadPart::Author(0),
+                ThreadPart::Text {
+                    message: 0,
+                    start: 0,
+                    end: 4
+                },
+                ThreadPart::Text {
+                    message: 0,
+                    start: 4,
+                    end: 6
+                },
+                ThreadPart::Text {
+                    message: 0,
+                    start: 7,
+                    end: 9
+                },
+                ThreadPart::Author(1),
+                ThreadPart::Text {
+                    message: 1,
+                    start: 0,
+                    end: 2
+                },
+            ]
+        );
+        let (_, _, body) = message(&thread, 0).unwrap();
+        assert_eq!(&body[7..9], "xy");
+        assert_eq!(
+            thread_parts(&thread, true, &mut wrap),
+            vec![ThreadPart::Header]
+        );
+    }
+
+    #[test]
+    fn a_thread_whose_lines_changed_shows_them_as_written_and_as_now() {
+        let mut thread = placed(1, ReviewStatus::Open, &[]);
+        thread.placement = ReviewPlacement::Changed { start: 2, end: 3 };
+        thread.now = vec!["a".into(), "b".into()];
+        let parts = thread_parts(&thread, false, &mut |_| Vec::new());
+        assert_eq!(
+            &parts[..5],
+            &[
+                ThreadPart::Header,
+                ThreadPart::Changed,
+                ThreadPart::Was(0),
+                ThreadPart::Now(0),
+                ThreadPart::Now(1),
+            ]
+        );
+        assert!(starts_folded(&placed(2, ReviewStatus::Resolved, &[])));
     }
 }

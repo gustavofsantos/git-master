@@ -1,6 +1,6 @@
 ---
 title: Diff and staging
-description: Reading diffs, staging and unstaging chunks and single lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
+description: Reading diffs, staging and unstaging chunks and single lines, review comments on lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
 order: 20
 ---
 
@@ -72,6 +72,49 @@ The viewer shows the file as it is on disk. This has two consequences:
 - In the **Unstaged** diff the line numbers are those of the file on disk. In the **Staged** diff, and in the diff of a commit or of a revision, they are the numbers of that version. When the file changed since, the marked line can be a few lines off.
 - A file the diff deletes is not on disk. The button is disabled and says **The file is deleted in the working tree.** A binary file has no lines to show, and its button is disabled too.
 
+## Review comments
+
+A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The window writes and reads the same comments as the [terminal companion](terminal-companion.md#review-comments) and [`gitmaster review`](../reference/cli.md#review): an agent lists the open ones in its shell, changes the code, and marks each one handled with a summary of what it did. You read what it did in the diff, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree.
+
+### Write a comment
+
+A comment is on lines of the working tree, so you write one where the lines shown are the working tree's:
+
+- On the **Unstaged** side of the Working Copy diff, and on the **Staged** side of a file with nothing unstaged.
+- On the **Branch** and **Compare** tabs of [Compare changes](compare-changes.md), when the diff ends at the commit you have checked out, on a file you have not changed since.
+
+There, a comment button shows in the gutter of a line when the pointer is over it. Click it to comment on that line. In the Working Copy diff you can also select lines, or put the cursor on one, and press `Ctrl+Shift+C` (`⇧⌘C` on macOS). A selection that holds removed lines comments on the lines around them that are still in the file.
+
+A box opens under the diff, with the lines quoted above it. Write the comment and press `Ctrl+Enter` (`⌘↵` on macOS) or click **Add Comment**. `Esc` or **Cancel** closes the box without writing. When the comment cannot be written, the box stays open and says why.
+
+### Read comments where they are
+
+Each comment shows under the last line it is on. Its header gives the lines, the number of messages, its state, and its actions; under it come the comment and each reply, with who wrote it and when. A message from an agent is marked **Agent**. Each line a comment that is not resolved is on has a bar in the gutter.
+
+| State | Meaning |
+| --- | --- |
+| **Open** | Waiting for someone to work on it. |
+| **Asked** | Open, and an agent's question is its last reply. Waiting for you. |
+| **Handled** | An agent worked on it and left a summary. Waiting for you. |
+| **Resolved** | Done. It shows folded to its header. |
+
+Click a comment's header to fold it to that one row or to unfold it. A folded comment shows the first line of its text.
+
+When the lines of a comment changed since it was written, as they do once an agent has done what you asked, the comment says **Its lines changed since the comment was written:** and shows the lines as you commented on them, removed, then what replaced them, added. It stays between the lines that were around it.
+
+Comments that an agent writes or answers from its shell show up on their own, as soon as the file that keeps them changes.
+
+### Reply, resolve and reopen
+
+The header of a comment that is not resolved has two buttons:
+
+- **Reply** opens the box to answer in the thread. A reply to a handled comment opens it again.
+- **Resolve** marks the comment done. Only you resolve a comment.
+
+A resolved comment has a **Reopen** button instead. It opens the box, where you can say why it opens again, or leave the box empty.
+
+The command palette lists **Comment on Lines**, **Reply to Comment**, **Resolve Comment** and **Reopen Comment**. Each one acts on lines or on a comment you pick in a diff, so the palette shows them dimmed.
+
 ## Binary files
 
 A binary file shows the notice **Binary file (n/a)** in the Working Copy diff, instead of lines. In the stacked diff of a commit, the notice is **Binary file: its contents are not shown.**
@@ -107,6 +150,7 @@ The diff views have no single-letter shortcuts. Every letter shortcut uses `Ctrl
 | `Ctrl+Shift+S` (`⇧⌘S` on macOS) | Stage the selected lines. |
 | `Ctrl+Shift+I` (`⇧⌘I` on macOS) | Unstage the selected lines. |
 | `Ctrl+Shift+O` (`⇧⌘O` on macOS) | Open the file at the first line in view. |
+| `Ctrl+Shift+C` (`⇧⌘C` on macOS) | Comment on the selected lines, or on the line at the cursor. |
 | `Esc` | Clear the selection. |
 
 ### Stacked commit diff

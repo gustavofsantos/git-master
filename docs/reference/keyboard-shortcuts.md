@@ -43,6 +43,14 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 | Unstage the selected lines | `Ctrl+Shift+I` | `⇧⌘I` |
 | Clear the selection | `Esc` | `Esc` |
 | Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` |
+| Comment on the selected lines, or on the line under the cursor | `Ctrl+Shift+C` | `⇧⌘C` |
+
+## Review comment box
+
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Write the comment, the reply or the reopen | `Ctrl+Enter` | `⌘↵` |
+| Close the box without writing | `Esc` | `Esc` |
 
 ## Commit diff (stacked)
 
