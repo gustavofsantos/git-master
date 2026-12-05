@@ -442,6 +442,7 @@ mod tests {
         app.apply(&Event::ReviewCommentsListed {
             id: OperationId(id),
             threads,
+            messages: std::collections::BTreeMap::new(),
         });
     }
 

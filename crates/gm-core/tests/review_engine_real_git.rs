@@ -252,3 +252,28 @@ fn the_threads_are_kept_in_the_git_directory_and_only_writes_are_logged() {
         .unwrap();
     assert!(status.stdout.is_empty());
 }
+
+#[test]
+fn the_review_message_of_a_branch_is_set_listed_and_removed() {
+    let dir = repo();
+    let mut s = Session::open(dir.path());
+    let messages = |events: Vec<Event>| {
+        assert_eq!(state_of(&events), Some(OperationState::Done), "{events:?}");
+        events
+            .into_iter()
+            .find_map(|event| match event {
+                Event::ReviewCommentsListed { messages, .. } => Some(messages),
+                _ => None,
+            })
+            .expect("the listing follows")
+    };
+    let set = |text: &str| CommandKind::SetReviewMessage {
+        branch: "topic".into(),
+        text: text.into(),
+    };
+    let listed = messages(s.run(set(" Start with the rounding. ")));
+    assert_eq!(listed["topic"], "Start with the rounding.");
+    let listed = messages(s.run(CommandKind::ListReviewComments));
+    assert_eq!(listed["topic"], "Start with the rounding.");
+    assert!(messages(s.run(set(""))).is_empty());
+}

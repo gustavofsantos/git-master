@@ -377,6 +377,30 @@ pub fn reopen(thread: &mut ReviewThread, author: &Author) -> Result<(), String> 
     Ok(())
 }
 
+/// Sets the Review message of `branch`: what the person says about the review as a whole. Only
+/// the person writes it; a blank `text` removes it. The text is kept as written, trimmed.
+pub fn set_message(
+    store: &mut ReviewStore,
+    author: &Author,
+    branch: &str,
+    text: &str,
+) -> Result<(), String> {
+    if let Author::Agent(_) = author {
+        return Err("only the person writes the Review message".to_owned());
+    }
+    let branch = branch.trim();
+    if branch.is_empty() {
+        return Err("the Review message belongs to a branch: check one out first".to_owned());
+    }
+    let text = text.trim();
+    if text.is_empty() {
+        store.messages.remove(branch);
+    } else {
+        store.messages.insert(branch.to_owned(), text.to_owned());
+    }
+    Ok(())
+}
+
 /// The review threads of one repository, in the folder `paths::review_dir` gives.
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -402,6 +426,7 @@ impl Store {
                     version: STORE_VERSION,
                     next_id: 1,
                     threads: Vec::new(),
+                    messages: std::collections::BTreeMap::new(),
                 });
             }
             Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
@@ -503,6 +528,17 @@ mod tests {
 
     fn anchor(start: u32, end: u32) -> ReviewAnchor {
         anchor_at("src/lib.rs", FILE, start, end, None, None).unwrap()
+    }
+
+    #[test]
+    fn the_review_message_is_the_persons_one_per_branch() {
+        let mut store = ReviewStore::default();
+        set_message(&mut store, &Author::Human, "topic", "  Look at rounding.\n").unwrap();
+        assert_eq!(store.messages["topic"], "Look at rounding.");
+        assert!(set_message(&mut store, &Author::agent("claude").unwrap(), "topic", "x").is_err());
+        assert!(set_message(&mut store, &Author::Human, " ", "x").is_err());
+        set_message(&mut store, &Author::Human, "topic", "  ").unwrap();
+        assert!(store.messages.is_empty());
     }
 
     #[test]

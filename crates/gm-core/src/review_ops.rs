@@ -20,6 +20,7 @@ pub(crate) fn is_review_command(kind: &CommandKind) -> bool {
             | CommandKind::ReplyReviewComment { .. }
             | CommandKind::ResolveReviewComment { .. }
             | CommandKind::ReopenReviewComment { .. }
+            | CommandKind::SetReviewMessage { .. }
     )
 }
 
@@ -77,11 +78,16 @@ pub(crate) fn run(
                 }
             })?;
         }
+        CommandKind::SetReviewMessage { branch, text } => {
+            store.update(|store| review::set_message(store, &person, branch, text))?;
+        }
         _ => return Err("not a review command".to_owned()),
     }
+    let store = store.load()?;
     events.push(Event::ReviewCommentsListed {
         id,
-        threads: placed(root, &store.load()?),
+        threads: placed(root, &store),
+        messages: store.messages,
     });
     Ok(events)
 }

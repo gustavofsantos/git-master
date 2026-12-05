@@ -549,6 +549,13 @@ pub enum CommandKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
+    /// Sets the Review message of `branch`, as the person: what they say about the review as a
+    /// whole. An empty `text` removes it. Recorded in the command log. Answers
+    /// `ReviewCommentsListed`.
+    SetReviewMessage {
+        branch: String,
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -898,6 +905,9 @@ pub enum Event {
     ReviewCommentsListed {
         id: OperationId,
         threads: Vec<PlacedThread>,
+        /// The Review message of each branch that has one, by branch name.
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        messages: std::collections::BTreeMap<String, String>,
     },
     /// Answers `AddReviewComment`: the id of the new thread.
     ReviewCommentAdded {

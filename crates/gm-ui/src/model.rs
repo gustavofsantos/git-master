@@ -1153,8 +1153,12 @@ impl Model {
         | Event::BlameLoaded { .. }
         // The new thread's id says nothing the listing after it does not.
         | Event::ReviewCommentAdded { .. } => None,
-            Event::ReviewCommentsListed { id, threads } => {
-                self.review.listed(id, threads);
+            Event::ReviewCommentsListed {
+                id,
+                threads,
+                messages,
+            } => {
+                self.review.listed(id, threads, messages);
                 None
             }
             // The read opens the resolver; the staged note is the resolver's own.

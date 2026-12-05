@@ -26,9 +26,12 @@ const USAGE: &str = "usage: gitmaster review list [--status open|handled|resolve
        gitmaster review handle <id> <summary|->
        gitmaster review resolve <id>
        gitmaster review reopen <id>
+       gitmaster review message [<text|->] [--branch <name>] [--clear]
 
 Every command takes --repo <path> to work on another repository, and --agent <name> to write as
 an agent (default: $GITMASTER_AGENT, else the person). A text of - is read from standard input.
+`message` prints the Review message of the branch checked out, or of --branch; with a text, or
+with --clear, the person sets or removes it.
 ";
 
 /// The variable that names the agent a command writes as, when `--agent` does not.
@@ -89,6 +92,7 @@ pub fn run(
         "add" => add(rest, env, stdin, out),
         "reply" | "handle" => answer(name, rest, env, stdin, out),
         "resolve" | "reopen" => decide(name, rest, env, out),
+        "message" => message(rest, env, stdin, out),
         "--help" | "-h" | "help" => {
             let _ = write!(out, "{USAGE}");
             Ok(())
@@ -610,6 +614,44 @@ fn decide(name: &str, words: &[String], env: &Env, out: &mut dyn Write) -> Resul
         "resolve" => review::resolve(thread, &author),
         _ => review::reopen(thread, &author),
     })
+}
+
+/// `message`: prints the Review message of a branch, or sets or removes it as the person.
+fn message(
+    words: &[String],
+    env: &Env,
+    stdin: &mut dyn Read,
+    out: &mut dyn Write,
+) -> Result<(), Failure> {
+    let args = Args::parse(words, &["repo", "agent", "branch"], &["clear"])?;
+    if args.positional.len() > 1 || (args.switch("clear") && !args.positional.is_empty()) {
+        return Err(Failure::Usage(
+            "expected one text, or --clear, or nothing to print the message".to_owned(),
+        ));
+    }
+    let root = toplevel(&base_dir(&args, env)?)?;
+    let branch = match args.option("branch") {
+        Some(branch) => branch.to_owned(),
+        None => git_maybe(&root, &["symbolic-ref", "--short", "-q", "HEAD"]).ok_or_else(|| {
+            Failure::Run("HEAD is detached: name the branch with --branch".to_owned())
+        })?,
+    };
+    let store = Checkout::at(root, String::new())?.store();
+    let text = match args.positional.first() {
+        Some(word) => text_of(word, stdin)?,
+        None if args.switch("clear") => String::new(),
+        None => {
+            let messages = store.load().map_err(Failure::Run)?.messages;
+            if let Some(text) = messages.get(&branch) {
+                writeln!(out, "{text}")?;
+            }
+            return Ok(());
+        }
+    };
+    let author = author(&args, env)?;
+    store
+        .update(|store| review::set_message(store, &author, &branch, &text))
+        .map_err(Failure::Run)
 }
 
 /// Changes thread `id` under the store's lock and prints it as CSV, as `list` does.

@@ -308,3 +308,42 @@ fn from_a_workspace_root_members_comments_are_named_by_member() {
     assert_eq!(code, 1);
     assert!(err.contains("no workspace member 'nobody'"), "{err}");
 }
+
+#[test]
+fn the_review_message_belongs_to_a_branch_and_every_worktree_reads_it() {
+    let scratch = Scratch::new();
+    let repo = scratch.repo("app");
+    let other = scratch.path().join("app-topic");
+    git_in(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "topic",
+            other.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(ok(&other, &["message"]), "");
+    let (code, _, err) = review(
+        &other,
+        Some("claude"),
+        &["message", "Mind the rounding."],
+        "",
+    );
+    assert_eq!(code, 1, "an agent does not write it");
+    assert!(err.contains("only the person"), "{err}");
+    let (code, _, _) = review(&other, None, &["message", "-"], "  Mind the rounding.\n");
+    assert_eq!(code, 0);
+    assert_eq!(ok(&other, &["message"]), "Mind the rounding.\n");
+    assert_eq!(ok(&repo, &["message"]), "", "main has none");
+    assert_eq!(
+        ok(&repo, &["message", "--branch", "topic"]),
+        "Mind the rounding.\n"
+    );
+    ok(&repo, &["message", "--branch", "topic", "--clear"]);
+    assert_eq!(ok(&other, &["message"]), "");
+    let (code, _, _) = review(&repo, None, &["message", "a", "b"], "");
+    assert_eq!(code, 2);
+}

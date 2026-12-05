@@ -328,6 +328,7 @@ gitmaster review reply <id> <text|->
 gitmaster review handle <id> <summary|->
 gitmaster review resolve <id>
 gitmaster review reopen <id>
+gitmaster review message [<text|->] [--branch <name>] [--clear]
 ```
 
 These subcommands read and write local review comments: notes on lines of code that you leave for yourself or for an agent, each the start of a thread of replies. An agent reads the open comments, works on the code, and marks each comment handled with a summary of what it did. You read the change and resolve the comment, or reopen it. The [window](../guide/diff-and-staging.md#review-comments) and the [terminal companion](../guide/terminal-companion.md#review-comments) write and read the same comments, under the lines they are on.
@@ -410,6 +411,18 @@ gitmaster review reopen 7
 ```
 
 `reply <id> <text>` adds a reply to the thread. `handle <id> <summary>` marks the comment handled and keeps the summary as a reply; marking it handled again adds another reply, so the thread keeps every answer. `resolve <id>` and `reopen <id>` are yours. Each prints the comment as `list` does, the header line and its row, with its new state.
+
+### The Review message
+
+A branch can have one **Review message**: what you say about the review as a whole, as when you submit a review of a pull request. It can point an agent to what matters first, or say what the review is about. It is optional.
+
+```sh
+gitmaster review message
+gitmaster review message "Start with the rounding; the CSV quoting can wait."
+gitmaster review message --clear
+```
+
+With no text, `message` prints the Review message of the branch checked out, or nothing when it has none. With a text, it sets it; `--clear` removes it. `--branch <name>` works on another branch than the one checked out, and is needed on a detached `HEAD`. Anyone reads the message; only you set or remove it. Like the comments, it is kept inside the repository's `.git` folder and every worktree of the clone reads it.
 
 ### In a workspace
 

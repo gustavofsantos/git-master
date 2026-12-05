@@ -1,6 +1,8 @@
 //! Local review: comments on lines of code, each the root of a thread of replies, kept by
 //! repository and placed again in whichever checkout reads them.
 
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -83,6 +85,10 @@ pub struct ReviewStore {
     /// The id the next thread takes.
     pub next_id: u64,
     pub threads: Vec<ReviewThread>,
+    /// The Review message of each branch, by branch name: what the person says about the
+    /// review as a whole, to direct an agent's attention. A branch with none is left out.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub messages: BTreeMap<String, String>,
 }
 
 /// Where a comment is in a checkout's copy of its file.

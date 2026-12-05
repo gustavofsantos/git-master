@@ -3,12 +3,16 @@
 //! what the comment box is writing. The rules of a thread (whose turn, its state word) are
 //! `gm_view::review`'s, shared with the terminal companion.
 
+use std::collections::BTreeMap;
+
 use gm_schema::{CommandKind, OperationId, PlacedThread};
 
 /// The review threads the window shows, and the reads and writes it waits for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReviewState {
     threads: Vec<PlacedThread>,
+    /// The Review message of each branch that has one.
+    messages: BTreeMap<String, String>,
     /// The operation whose listing is shown; an older one is dropped.
     shown: Option<OperationId>,
     /// The writes in flight, to say why one failed.
@@ -41,15 +45,21 @@ impl ReviewState {
     /// Takes a listing: the answer of a read, or the threads that follow a write. A listing
     /// older than the one shown is dropped, so a slow read never undoes a write. Returns whether
     /// the threads changed.
-    pub fn listed(&mut self, id: OperationId, threads: Vec<PlacedThread>) -> bool {
+    pub fn listed(
+        &mut self,
+        id: OperationId,
+        threads: Vec<PlacedThread>,
+        messages: BTreeMap<String, String>,
+    ) -> bool {
         if self.shown.is_some_and(|shown| id < shown) {
             return false;
         }
         self.shown = Some(id);
-        if self.threads == threads {
+        if self.threads == threads && self.messages == messages {
             return false;
         }
         self.threads = threads;
+        self.messages = messages;
         true
     }
 
@@ -174,12 +184,12 @@ mod tests {
     #[test]
     fn an_older_listing_never_replaces_a_newer_one() {
         let mut state = ReviewState::default();
-        assert!(state.listed(OperationId(5), vec![thread(1), thread(2)]));
-        assert!(!state.listed(OperationId(4), vec![thread(1)]));
+        assert!(state.listed(OperationId(5), vec![thread(1), thread(2)], BTreeMap::new()));
+        assert!(!state.listed(OperationId(4), vec![thread(1)], BTreeMap::new()));
         assert_eq!(state.threads().len(), 2);
-        assert!(state.listed(OperationId(6), vec![thread(1)]));
+        assert!(state.listed(OperationId(6), vec![thread(1)], BTreeMap::new()));
         assert_eq!(state.threads().len(), 1);
-        assert!(!state.listed(OperationId(7), vec![thread(1)]));
+        assert!(!state.listed(OperationId(7), vec![thread(1)], BTreeMap::new()));
     }
 
     #[test]
