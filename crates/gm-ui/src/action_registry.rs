@@ -201,8 +201,6 @@ pub enum Effect {
     ShowReflog,
     /// Opens the Members page of the workspace the window shows.
     ShowMembers,
-    /// Opens the Review page of the branch checked out.
-    ShowReview,
     /// Opens the Members page with the branch picker of this member, by its folder.
     OpenMemberBranchPicker(String),
     /// Opens the dialog that stashes the working copy's changes (B2).
@@ -899,7 +897,7 @@ pub enum Action {
     ResolveComment,
     /// Opens the comment box to reopen a resolved review comment.
     ReopenComment,
-    /// Opens the Review page of the branch checked out.
+    /// Shows the Review tab of the Changes page: the branch's comments and Review message.
     ShowReview,
     /// Copies the review of the branch checked out: its Review message and its open comments.
     CopyReview,
@@ -945,7 +943,6 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
         (Action::ShowMembers, _) => Effect::ShowMembers,
-        (Action::ShowReview, _) => Effect::ShowReview,
         _ => Effect::ShowHistory,
     }
 }
@@ -1355,7 +1352,6 @@ impl Action {
                 | Action::ShowStashes
                 | Action::ShowReflog
                 | Action::ShowMembers
-                | Action::ShowReview
         )
     }
 
@@ -1630,6 +1626,7 @@ impl Action {
             (Action::ShowUncommittedChanges, _) => Effect::ShowChangesTab(ChangesTab::Uncommitted),
             (Action::ShowBranchChanges, _) => Effect::ShowChangesTab(ChangesTab::Branch),
             (Action::CompareRevisions, _) => Effect::ShowChangesTab(ChangesTab::Compare),
+            (Action::ShowReview, _) => Effect::ShowChangesTab(ChangesTab::Review),
             (action, _) if action.opens_a_page() => navigation_effect(action, args),
             (action, _) if is_choice(action) => choice_effect(action),
             (Action::CopyCommitMessage, Args::Commit(text)) => Effect::CopyMessage(text.clone()),
@@ -2260,11 +2257,11 @@ mod tests {
     }
 
     #[test]
-    fn the_review_page_opens_and_copies_the_review_of_a_branch() {
+    fn the_review_tab_opens_and_copies_the_review_of_a_branch() {
         let context = ctx(&[], "");
         assert_eq!(
             Action::ShowReview.plan(&Args::None, &context),
-            Ok(Effect::ShowReview)
+            Ok(Effect::ShowChangesTab(ChangesTab::Review))
         );
         assert_eq!(
             Action::CopyReview.plan(&Args::None, &context),

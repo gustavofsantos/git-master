@@ -46,7 +46,7 @@ impl MemberPicker {
 impl StatusView {
     /// Opens the Members page. The rows come with every status of the workspace.
     pub(crate) fn show_members(&mut self, cx: &mut Context<Self>) {
-        self.set_screen(Screen::Members, cx);
+        self.screen = Screen::Members;
         cx.notify();
     }
 
@@ -65,7 +65,7 @@ impl StatusView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.set_screen(Screen::Members, cx);
+        self.screen = Screen::Members;
         if self.member_picker.member.as_deref() == Some(member) {
             self.close_member_picker(window, cx);
             return;

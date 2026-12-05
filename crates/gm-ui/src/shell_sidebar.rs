@@ -107,7 +107,6 @@ impl StatusView {
         let counts = sidebar_nav::Counts {
             changed: self.model.entry_count(),
             members,
-            unresolved: self.review_unresolved(),
         };
         div()
             .flex_none()

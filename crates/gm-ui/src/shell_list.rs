@@ -54,14 +54,14 @@ impl StatusView {
             .border_color(theme::hairline())
             .child(self.changes_tab_bar(cx));
         // Uncommitted is the Working Copy column as it always was; Branch and Compare are
-        // read-only and have no composer ((2)).
-        let column = if self.model.compare.tab == ChangesTab::Uncommitted {
-            column
+        // read-only and have no composer ((2)); Review holds the branch's Review message.
+        let column = match self.model.compare.tab {
+            ChangesTab::Uncommitted => column
                 .child(self.commit_block(commit_height, cx))
                 .child(self.heading())
-                .child(self.change_list(cx))
-        } else {
-            column.child(self.compare_column(cx))
+                .child(self.change_list(cx)),
+            ChangesTab::Review => column.child(self.review_message_column(cx)),
+            ChangesTab::Branch | ChangesTab::Compare => column.child(self.compare_column(cx)),
         };
         column.child(width_strip)
     }

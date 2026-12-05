@@ -1,20 +1,21 @@
 ---
 title: Compare changes
-description: The tabs of the Changes page that show the uncommitted changes, the changes of the branch against its base, and the changes between any two revisions.
+description: The tabs of the Changes page that show the uncommitted changes, the changes of the branch against its base, the changes between any two revisions, and the branch's review comments.
 order: 15
 ---
 
-The **Changes** page has three tabs at the top of its left column. Each tab answers one question about your code: what you have not committed, what your branch brings, and what separates two revisions.
+The **Changes** page has four tabs at the top of its left column. Each tab answers one question about your code: what you have not committed, what your branch brings, what separates two revisions, and what is left to do in the review of your branch.
 
 | Tab | Question it answers |
 | --- | --- |
 | **Uncommitted** | What have I changed since the last commit? |
 | **Branch** | What does this branch change compared with the default branch? |
 | **Compare** | What changed between this revision and that one? |
+| **Review** | Which review comments of this branch are still open, and what do I tell the agent? |
 
 **Uncommitted** is the [Working Copy](working-copy.md), with the commit composer, staging and every other action of that page. It is the tab that opens first. **Branch** and **Compare** are read-only: they never stage, discard or commit anything, and they have no commit composer.
 
-The tab you choose lasts while the window is open. Opening another repository goes back to **Uncommitted**. The command palette has one action per tab: **Show Uncommitted Changes**, **Show Branch Changes** and **Compare Revisions…**.
+The tab you choose lasts while the window is open. Opening another repository goes back to **Uncommitted**. The command palette has one action per tab: **Show Uncommitted Changes**, **Show Branch Changes**, **Compare Revisions…** and **Show Review**. The **Review** tab is described in [Review](review.md).
 
 ## Branch changes
 

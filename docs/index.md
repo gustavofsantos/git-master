@@ -43,7 +43,7 @@ GitMaster runs on Linux and macOS. Each release has prebuilt Linux binaries for 
 | Guide | [Working Copy](guide/working-copy.md) | Changes, staging and commits. |
 | Guide | [Diff and staging](guide/diff-and-staging.md) | Reading diffs, and staging chunks and lines. |
 | Guide | [Compare changes](guide/compare-changes.md) | The branch against the default branch, and any two revisions. |
-| Guide | [Review](guide/review.md) | A branch's changes, its review comments and the Review message. |
+| Guide | [Review](guide/review.md) | A branch's review comments, the Review message and Copy Review. |
 | Guide | [History](guide/history.md) | The commit graph and commit details. |
 | Guide | [Branches](guide/branches.md) | Switching, creating and deleting branches. |
 | Guide | [Worktrees](guide/worktrees.md) | Working on several branches at once in one window. |

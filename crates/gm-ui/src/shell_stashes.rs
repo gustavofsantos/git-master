@@ -165,7 +165,7 @@ impl StatusView {
     /// Shows the page: the stash list is read again, and the history's stacked
     /// diff closes, since the diff pane is shared.
     pub(crate) fn show_stashes(&mut self, cx: &mut Context<Self>) {
-        self.set_screen(Screen::Stashes, cx);
+        self.screen = Screen::Stashes;
         self.model.commit_stack.close();
         self.model.reflog_stack.close();
         self.show_commit_texts(cx);

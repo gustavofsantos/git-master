@@ -1,6 +1,6 @@
-//! The Review page of the window (docs/guide/review.md): the comments of one branch, the filter of
-//! its Review Notes, and the review the person copies for an agent. Pure, so every rule is tested
-//! without a window.
+//! The Review tab of the Changes page (docs/guide/review.md): the comments of one branch, the
+//! filter of its list, and the review the person copies for an agent. Pure, so every rule is
+//! tested without a window.
 
 use std::fmt::Write as _;
 

@@ -114,7 +114,7 @@ impl StatusView {
     /// Shows the page: its first page is read again, and the stacked diffs of the
     /// history and the Stashes page close, since the diff pane is shared.
     pub(crate) fn show_reflog(&mut self, cx: &mut Context<Self>) {
-        self.set_screen(Screen::Reflog, cx);
+        self.screen = Screen::Reflog;
         self.model.commit_stack.close();
         self.model.stash_stack.close();
         self.show_commit_texts(cx);

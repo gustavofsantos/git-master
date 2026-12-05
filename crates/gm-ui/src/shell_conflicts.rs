@@ -26,7 +26,7 @@ const NO_CONFLICT_OPEN: &str = "No conflict is open.";
 impl StatusView {
     /// Shows the Conflicts page for the file the model's resolver holds.
     pub(crate) fn show_conflicts(&mut self, cx: &mut Context<Self>) {
-        self.set_screen(Screen::Conflicts, cx);
+        self.screen = Screen::Conflicts;
         self.sync_conflict_result(cx);
         cx.notify();
     }

@@ -1,37 +1,28 @@
-//! The Review page (docs/guide/review.md): the review of the branch checked out. Its header names
-//! the branch and its base and copies the review; **Changed Files** is the Branch tab's range with
-//! its diff, where the comments show under their lines; **Review Notes** lists the branch's
-//! comments, with the Review message beside them.
-//!
-//! The page reads the same range as the Changes page's Branch tab (`CompareState::reviewing`), so
-//! the base picked on one is the base of the other.
+//! The Review tab of the Changes page (docs/guide/review.md): the review comments of the branch
+//! checked out, as cards filtered by state, and beside them, in the left column, the branch's
+//! Review message and Copy Review. The comments' lines are shown, written and answered in the
+//! diffs of the other tabs; this tab gathers them.
 
 use gm_schema::{CommandKind, Event, OperationId, PlacedThread, ReviewStatus};
-use gm_view::review_page::{self, NotesFilter};
+use gm_view::review_notes::{self, NotesFilter};
 use gpui::{
     Context, Div, Entity, FontWeight, KeyBinding, MouseButton, MouseDownEvent, Stateful,
     Subscription, Window, actions, div, prelude::*, px,
 };
 
 use crate::action_registry::{Action, Args, shortcut_text};
-use crate::compare::RangeView;
+use crate::compare::ChangesTab;
 use crate::diff_pane::{capitalised, state_colour, state_icon, state_label, tag, unix_now};
 use crate::icon;
 use crate::shell_history::action_button;
 use crate::text_area::TextArea;
 use crate::theme;
-use crate::view::{Screen, StatusView};
+use crate::view::StatusView;
 
-actions!(gitmaster_review_page, [SaveReviewMessage]);
+actions!(gitmaster_review_notes, [SaveReviewMessage]);
 
 /// The key context of the Review message box: its save key works only while it has the keyboard.
 const KEY_CONTEXT: &str = "ReviewMessage";
-
-/// The height of the page's tab bar, as the Changes page has it.
-const TAB_HEIGHT: f32 = 32.;
-
-/// The width of the Review message panel beside the notes.
-const SUMMARY_WIDTH: f32 = 340.;
 
 /// Registers the save key of the Review message. Call once at startup.
 pub fn bind_keys(cx: &mut gpui::App) {
@@ -42,17 +33,8 @@ pub fn bind_keys(cx: &mut gpui::App) {
     )]);
 }
 
-/// The tab of the Review page on screen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ReviewTab {
-    #[default]
-    Files,
-    Notes,
-}
-
-/// The state of the Review page that lasts while the window is open.
-pub(crate) struct ReviewPage {
-    pub(crate) tab: ReviewTab,
+/// The state of the Review tab that lasts while the window is open.
+pub(crate) struct ReviewNotes {
     pub(crate) filter: NotesFilter,
     message: Entity<TextArea>,
     /// The branch whose message the box shows, and the text the store held for it when the box
@@ -61,10 +43,12 @@ pub(crate) struct ReviewPage {
     loaded: Option<(String, String)>,
     /// The write of the message in flight.
     saving: Option<OperationId>,
+    /// The file Show in Diff opens on the Branch tab once its range is read.
+    jump: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
-impl ReviewPage {
+impl ReviewNotes {
     pub(crate) fn new(cx: &mut Context<StatusView>) -> Self {
         let message = cx.new(|cx| {
             TextArea::new(
@@ -76,35 +60,28 @@ impl ReviewPage {
         // The Save button follows the text.
         let subscriptions = vec![cx.observe(&message, |_, _, cx| cx.notify())];
         Self {
-            tab: ReviewTab::default(),
             filter: NotesFilter::default(),
             message,
             loaded: None,
             saving: None,
+            jump: None,
             _subscriptions: subscriptions,
         }
     }
 }
 
 impl StatusView {
-    /// Opens the Review page and reads the branch's range, as the Branch tab does.
-    pub(crate) fn show_review(&mut self, cx: &mut Context<Self>) {
-        self.set_screen(Screen::Review, cx);
-        self.fill_review_message(cx);
-        cx.notify();
-    }
-
     /// The comments of the review of the branch checked out.
     pub(crate) fn review_threads(&self) -> Vec<&PlacedThread> {
         match self.model.status().and_then(|s| s.branch.head.as_deref()) {
-            Some(branch) => review_page::of_branch(self.model.review.threads(), branch),
+            Some(branch) => review_notes::of_branch(self.model.review.threads(), branch),
             None => Vec::new(),
         }
     }
 
     /// How many comments of the branch's review are not resolved, for the sidebar's badge.
     pub(crate) fn review_unresolved(&self) -> usize {
-        review_page::unresolved(&self.review_threads())
+        review_notes::unresolved(&self.review_threads())
     }
 
     /// The Review message the store holds for the branch checked out.
@@ -121,10 +98,10 @@ impl StatusView {
     /// another window wrote shows here.
     pub(crate) fn fill_review_message(&mut self, cx: &mut Context<Self>) {
         let (Some(branch), stored) = self.stored_review_message() else {
-            self.review_page.loaded = None;
+            self.review_notes.loaded = None;
             return;
         };
-        let page = &mut self.review_page;
+        let page = &mut self.review_notes;
         if page.loaded.as_ref() == Some(&(branch.clone(), stored.clone())) {
             return;
         }
@@ -146,15 +123,15 @@ impl StatusView {
             self.notify_user("Check out a branch to review it.", cx);
             return;
         };
-        let text = self.review_page.message.read(cx).text().trim().to_owned();
-        if self.review_page.saving.is_some() || text == stored {
+        let text = self.review_notes.message.read(cx).text().trim().to_owned();
+        if self.review_notes.saving.is_some() || text == stored {
             return;
         }
         let id = self
             .engine
             .dispatch(CommandKind::SetReviewMessage { branch, text });
         self.model.review.wrote(id);
-        self.review_page.saving = Some(id);
+        self.review_notes.saving = Some(id);
         cx.notify();
     }
 
@@ -162,10 +139,10 @@ impl StatusView {
     /// its own again, so it reads as saved. A failure is the window's error to show.
     pub(crate) fn settle_review_message(&mut self, event: &Event) {
         if let Event::OperationChanged { id, state, .. } = event
-            && self.review_page.saving == Some(*id)
+            && self.review_notes.saving == Some(*id)
             && state.is_terminal()
         {
-            self.review_page.saving = None;
+            self.review_notes.saving = None;
         }
     }
 
@@ -182,9 +159,9 @@ impl StatusView {
             .branch_view
             .range()
             .map(|range| range.from_name.clone());
-        let message = self.review_page.message.read(cx).text().to_owned();
+        let message = self.review_notes.message.read(cx).text().to_owned();
         let text =
-            review_page::copy_text(&branch, base.as_deref(), &message, &self.review_threads());
+            review_notes::copy_text(&branch, base.as_deref(), &message, &self.review_threads());
         match text {
             Some(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
@@ -197,188 +174,49 @@ impl StatusView {
         }
     }
 
-    fn show_review_tab(&mut self, tab: ReviewTab, cx: &mut Context<Self>) {
-        self.review_page.tab = tab;
-        cx.notify();
+    /// Shows a comment's lines in a diff: the Uncommitted tab's when the file has changes in the
+    /// working tree, where the comment's lines are; else the Branch tab's, once its range is read,
+    /// when the branch changed it; else the file in the Code viewer.
+    fn show_note_in_diff(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.select_path(path) {
+            self.show_changes_tab(ChangesTab::Uncommitted, cx);
+            self.load_selected(cx);
+            return;
+        }
+        self.review_notes.jump = Some(path.to_owned());
+        self.show_changes_tab(ChangesTab::Branch, cx);
+        self.follow_review_jump(window, cx);
     }
 
-    /// Shows a comment's file: its diff on Changed Files when the branch changed it, else the
-    /// file in the Code viewer.
-    fn show_note_in_diff(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let index = self
-            .model
-            .compare
-            .branch_view
-            .range()
-            .and_then(|range| range.files.iter().position(|file| file.path == path));
-        match index {
+    /// Opens the file Show in Diff asked for, once the Branch tab shows a range: its diff when the
+    /// range lists it, else the file in the Code viewer. Called after every event.
+    pub(crate) fn follow_review_jump(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.compare.tab != ChangesTab::Branch {
+            self.review_notes.jump = None;
+            return;
+        }
+        let Some(range) = self.model.compare.branch_view.range() else {
+            return;
+        };
+        let Some(path) = self.review_notes.jump.take() else {
+            return;
+        };
+        match range.files.iter().position(|file| file.path == path) {
             Some(index) => {
-                self.review_page.tab = ReviewTab::Files;
+                // The whole range's diff is not needed: the file's opens instead.
+                let _ = self.model.compare.take_stack_request();
                 self.open_compare_file(index, window, cx);
             }
-            None => self.run_action(Action::ViewFile, &Args::File(path.to_owned()), window, cx),
+            None => self.run_action(Action::ViewFile, &Args::File(path), window, cx),
         }
     }
 
-    /// The page: its header, its tabs and the tab shown.
-    pub(crate) fn review_page(&self, left_width: f32, cx: &mut Context<Self>) -> Div {
-        let threads = self.review_threads();
-        let body = match self.review_page.tab {
-            ReviewTab::Files => div()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_row()
-                .child(
-                    div()
-                        .w(px(left_width))
-                        .flex_none()
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .border_r_1()
-                        .border_color(theme::hairline())
-                        .child(self.base_picker(cx))
-                        .child(self.compare_list(cx)),
-                )
-                .child(self.compare_diff_area(cx)),
-            ReviewTab::Notes => div()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_row()
-                .child(self.notes_column(&threads, cx))
-                .child(self.summary_panel(&threads, cx)),
-        };
-        div()
-            .flex_1()
-            .min_w(px(0.))
-            .min_h(px(0.))
-            .flex()
-            .flex_col()
-            .child(self.review_header(&threads, cx))
-            .child(self.review_tab_bar(&threads, cx))
-            .child(body)
-    }
-
-    /// `Review · topic → main`, the range's totals, and Copy Review.
-    fn review_header(&self, threads: &[&PlacedThread], cx: &Context<Self>) -> Div {
-        let range = self.model.compare.branch_view.range();
-        let title = match (self.head_name(), range) {
-            (Some(branch), Some(range)) => format!("Review · {branch} → {}", range.from_name),
-            (Some(branch), None) => format!("Review · {branch}"),
-            (None, _) => "Review".to_owned(),
-        };
-        let totals = match &self.model.compare.branch_view {
-            RangeView::Failed(message) => message.clone(),
-            view => view.range().map_or_default(crate::compare::totals),
-        };
-        let unresolved = review_page::unresolved(threads);
-        let copy = if unresolved > 0 {
-            format!("Copy Review ({unresolved})")
-        } else {
-            "Copy Review".to_owned()
-        };
-        div()
-            .h(px(44.))
-            .flex_none()
-            .px_4()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_3()
-            .border_b_1()
-            .border_color(theme::hairline())
-            .child(
-                div()
-                    .flex_none()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(title),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_xs()
-                    .text_color(theme::muted())
-                    .child(totals),
-            )
-            .child(button("review-copy", copy, true).on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| this.copy_review(cx)),
-            ))
-    }
-
-    /// **Changed Files (n)** and **Review Notes (n)**; the one shown is underlined.
-    fn review_tab_bar(&self, threads: &[&PlacedThread], cx: &Context<Self>) -> Div {
-        let files = self
-            .model
-            .compare
-            .branch_view
-            .range()
-            .map(|range| range.files.len() + range.more_files);
-        let tabs = [
-            (
-                ReviewTab::Files,
-                match files {
-                    Some(count) => format!("Changed Files ({count})"),
-                    None => "Changed Files".to_owned(),
-                },
-            ),
-            (
-                ReviewTab::Notes,
-                format!("Review Notes ({})", threads.len()),
-            ),
-        ];
-        let current = self.review_page.tab;
-        div()
-            .px_3()
-            .h(px(TAB_HEIGHT))
-            .flex_none()
-            .flex()
-            .flex_row()
-            .items_end()
-            .gap_1()
-            .border_b_1()
-            .border_color(theme::hairline())
-            .children(tabs.into_iter().map(|(tab, label)| {
-                let selected = tab == current;
-                div()
-                    .id(match tab {
-                        ReviewTab::Files => "review-tab-files",
-                        ReviewTab::Notes => "review-tab-notes",
-                    })
-                    .px_2()
-                    .h(px(TAB_HEIGHT - 4.))
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .border_b_2()
-                    .border_color(if selected {
-                        theme::accent()
-                    } else {
-                        theme::hairline()
-                    })
-                    .when(selected, |item| item.font_weight(FontWeight::MEDIUM))
-                    .when(!selected, |item| item.text_color(theme::muted()))
-                    .child(label)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                            this.show_review_tab(tab, cx);
-                        }),
-                    )
-            }))
-    }
-
-    /// The filter, then the comments it keeps, each a card; the comment box under them when it
-    /// is open.
-    fn notes_column(&self, threads: &[&PlacedThread], cx: &Context<Self>) -> Div {
-        let counts = review_page::filter_counts(threads);
-        let filter = self.review_page.filter;
+    /// The main area of the Review tab: the filter, then the comments it keeps, each a card;
+    /// the comment box under them when it is open.
+    pub(crate) fn review_notes_area(&self, cx: &Context<Self>) -> Div {
+        let threads = &self.review_threads();
+        let counts = review_notes::filter_counts(threads);
+        let filter = self.review_notes.filter;
         let kept: Vec<&PlacedThread> = threads
             .iter()
             .copied()
@@ -420,7 +258,7 @@ impl StatusView {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                                    this.review_page.filter = each;
+                                    this.review_notes.filter = each;
                                     cx.notify();
                                 }),
                             )
@@ -564,11 +402,13 @@ impl StatusView {
             .children(note_messages(placed))
     }
 
-    /// The Review message of the branch, saved with Save or ⌘↵, and Copy Review.
-    fn summary_panel(&self, threads: &[&PlacedThread], cx: &Context<Self>) -> Div {
+    /// The left column of the Review tab: the Review message of the branch, saved with Save or
+    /// ⌘↵, and Copy Review.
+    pub(crate) fn review_message_column(&self, cx: &Context<Self>) -> Div {
+        let threads = &self.review_threads();
         let (branch, stored) = self.stored_review_message();
-        let text = self.review_page.message.read(cx).text().trim().to_owned();
-        let saving = self.review_page.saving.is_some();
+        let text = self.review_notes.message.read(cx).text().trim().to_owned();
+        let saving = self.review_notes.saving.is_some();
         let changed = text != stored;
         let state = if saving {
             "Saving…"
@@ -579,19 +419,15 @@ impl StatusView {
         } else {
             "Saved"
         };
-        let unresolved = review_page::unresolved(threads);
+        let unresolved = review_notes::unresolved(threads);
         let save_key = shortcut_text("⌘↵");
         div()
-            .w(px(SUMMARY_WIDTH))
-            .flex_none()
-            .h_full()
+            .flex_1()
+            .min_h(px(0.))
             .flex()
             .flex_col()
             .gap_3()
-            .p_4()
-            .border_l_1()
-            .border_color(theme::hairline())
-            .bg(theme::panel())
+            .p_3()
             .child(
                 div()
                     .flex()
@@ -620,7 +456,7 @@ impl StatusView {
                     .on_action(cx.listener(|this, _: &SaveReviewMessage, _, cx| {
                         this.save_review_message(cx);
                     }))
-                    .child(self.review_page.message.clone()),
+                    .child(self.review_notes.message.clone()),
             )
             .child(
                 div()
@@ -648,11 +484,33 @@ impl StatusView {
                         ),
                     ),
             )
-            .child(div().text_xs().text_color(theme::muted()).child(
-                "The message and the comments stay on this computer, in the repository's .git \
-                 folder, where an agent reads them with gitmaster review.",
-            ))
+            .child(copy_section(unresolved, cx))
     }
+}
+
+/// Copy Review, counting the comments it copies, and what it is for.
+fn copy_section(unresolved: usize, cx: &Context<StatusView>) -> Div {
+    let copy = if unresolved > 0 {
+        format!("Copy Review ({unresolved})")
+    } else {
+        "Copy Review".to_owned()
+    };
+    div()
+        .pt_2()
+        .border_t_1()
+        .border_color(theme::hairline())
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(button("review-copy", copy, true).on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _: &MouseDownEvent, _, cx| this.copy_review(cx)),
+        ))
+        .child(div().text_xs().text_color(theme::muted()).child(
+            "Copies the message and the comments that are not resolved, for an agent. They \
+             stay on this computer, in the repository's .git folder, where an agent also reads \
+             them with gitmaster review.",
+        ))
 }
 
 /// The code a comment is on, numbered from `first` when it is placed.

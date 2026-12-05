@@ -26,9 +26,10 @@ const FIELD_LABEL_WIDTH: f32 = 40.;
 const PICKER_ROWS: u8 = 12;
 
 impl StatusView {
-    /// The three tabs at the top of the left column. The active one is underlined.
+    /// The four tabs at the top of the left column. The active one is underlined.
     pub(crate) fn changes_tab_bar(&self, cx: &Context<Self>) -> Div {
         let current = self.model.compare.tab;
+        let unresolved = self.review_unresolved();
         div()
             .px_3()
             .h(px(TAB_HEIGHT))
@@ -57,6 +58,17 @@ impl StatusView {
                     .when(selected, |item| item.font_weight(FontWeight::MEDIUM))
                     .when(!selected, |item| item.text_color(theme::muted()))
                     .child(tab.label())
+                    // The Review tab counts the branch's comments that are not resolved.
+                    .children((tab == ChangesTab::Review && unresolved > 0).then(|| {
+                        div()
+                            .ml_1()
+                            .px_1()
+                            .rounded_sm()
+                            .bg(theme::selected_row())
+                            .text_xs()
+                            .text_color(theme::accent())
+                            .child(unresolved.to_string())
+                    }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _: &MouseDownEvent, _, cx| {
@@ -84,7 +96,7 @@ impl StatusView {
         match self.model.compare.tab {
             ChangesTab::Branch => self.base_picker(cx),
             ChangesTab::Compare => self.compare_fields(cx),
-            ChangesTab::Uncommitted => div(),
+            ChangesTab::Uncommitted | ChangesTab::Review => div(),
         }
     }
 
@@ -231,7 +243,7 @@ impl StatusView {
     }
 
     /// The Base button, showing the base's name, and the list it opens.
-    pub(crate) fn base_picker(&self, cx: &Context<Self>) -> Div {
+    fn base_picker(&self, cx: &Context<Self>) -> Div {
         let shown_from = self
             .model
             .compare
@@ -333,7 +345,7 @@ impl StatusView {
         let Some(view) = self.model.compare.tab_view() else {
             return line;
         };
-        match compare::summary(self.model.compare.shown_tab(), view) {
+        match compare::summary(self.model.compare.tab, view) {
             Summary::Idle => line,
             Summary::Reading => line.text_color(theme::muted()).child("Reading…"),
             Summary::Failed(message) => line.text_color(theme::error()).child(message),
@@ -345,8 +357,8 @@ impl StatusView {
 
     /// The changed files of the shown range, each opening its diff on a click. A range with
     /// no files says why, in place of the list.
-    pub(crate) fn compare_list(&self, cx: &Context<Self>) -> Div {
-        let tab = self.model.compare.shown_tab();
+    fn compare_list(&self, cx: &Context<Self>) -> Div {
+        let tab = self.model.compare.tab;
         let shown = self.model.compare.tab_view().and_then(RangeView::range);
         let Some(range) = shown else {
             return div().flex_1().min_h(px(0.));
