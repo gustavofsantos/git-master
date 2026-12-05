@@ -137,6 +137,8 @@ pub enum Effect {
     FocusCommitMessage,
     /// Opens the comment box for a review comment, a reply or a reopen.
     OpenReviewComposer(Purpose),
+    /// Copies the review of the branch checked out, which the window writes out.
+    CopyReview,
     /// Opens the create-worktree dialog, with `branch` chosen as the branch
     /// to check out when there is one. Without it the dialog starts empty and
     /// the branch is typed or picked there.
@@ -199,6 +201,8 @@ pub enum Effect {
     ShowReflog,
     /// Opens the Members page of the workspace the window shows.
     ShowMembers,
+    /// Opens the Review page of the branch checked out.
+    ShowReview,
     /// Opens the Members page with the branch picker of this member, by its folder.
     OpenMemberBranchPicker(String),
     /// Opens the dialog that stashes the working copy's changes (B2).
@@ -266,7 +270,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 72] = [
+const SPECS: [Spec; 74] = [
     spec(
         "file.stage",
         "Stage File",
@@ -765,6 +769,20 @@ const SPECS: [Spec; 72] = [
         ArgKind::Thread,
         Category::Review,
     ),
+    spec(
+        "review.show",
+        "Show Review",
+        None,
+        ArgKind::None,
+        Category::Review,
+    ),
+    spec(
+        "review.copy",
+        "Copy Review",
+        None,
+        ArgKind::None,
+        Category::Review,
+    ),
 ];
 
 const fn spec(
@@ -881,6 +899,10 @@ pub enum Action {
     ResolveComment,
     /// Opens the comment box to reopen a resolved review comment.
     ReopenComment,
+    /// Opens the Review page of the branch checked out.
+    ShowReview,
+    /// Copies the review of the branch checked out: its Review message and its open comments.
+    CopyReview,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -923,6 +945,7 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
         (Action::ShowMembers, _) => Effect::ShowMembers,
+        (Action::ShowReview, _) => Effect::ShowReview,
         _ => Effect::ShowHistory,
     }
 }
@@ -1203,7 +1226,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 72] = [
+    pub const ALL: [Action; 74] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1276,6 +1299,8 @@ impl Action {
         Action::ReplyToComment,
         Action::ResolveComment,
         Action::ReopenComment,
+        Action::ShowReview,
+        Action::CopyReview,
     ];
 
     #[must_use]
@@ -1330,6 +1355,7 @@ impl Action {
                 | Action::ShowStashes
                 | Action::ShowReflog
                 | Action::ShowMembers
+                | Action::ShowReview
         )
     }
 
@@ -1479,7 +1505,8 @@ impl Action {
             | Action::QuickOpen
             | Action::ShowCode
             | Action::SearchText
-            | Action::ShowReflog => repository_open(ctx),
+            | Action::ShowReflog
+            | Action::ShowReview => repository_open(ctx),
             Action::ShowMembers => members_rule(ctx),
             Action::StageFolder | Action::UnstageFolder => folder_rule(self, args, ctx).map(|_| ()),
             Action::CheckoutBranch => {
@@ -1523,6 +1550,14 @@ impl Action {
             | Action::ReplyToComment
             | Action::ResolveComment
             | Action::ReopenComment => review_rule(self, args, ctx),
+            Action::CopyReview => {
+                repository_open(ctx)?;
+                if ctx.current_branch.is_some() {
+                    Ok(())
+                } else {
+                    Err("Check out a branch to review it.")
+                }
+            }
             // The New Workspace dialog needs no repository.
             Action::NewWorkspace => Ok(()),
             // An action with no rule is refused.
@@ -1562,6 +1597,7 @@ impl Action {
                 Effect::Reveal(PathBuf::from(ctx.root.unwrap_or_default()).join(path))
             }
             (Action::FocusCommitMessage, _) => Effect::FocusCommitMessage,
+            (Action::CopyReview, _) => Effect::CopyReview,
             (
                 Action::CommentOnLines
                 | Action::ReplyToComment
@@ -2221,6 +2257,28 @@ mod tests {
             untracked: true,
             ..entry(path, None, None)
         }
+    }
+
+    #[test]
+    fn the_review_page_opens_and_copies_the_review_of_a_branch() {
+        let context = ctx(&[], "");
+        assert_eq!(
+            Action::ShowReview.plan(&Args::None, &context),
+            Ok(Effect::ShowReview)
+        );
+        assert_eq!(
+            Action::CopyReview.plan(&Args::None, &context),
+            Ok(Effect::CopyReview)
+        );
+        let detached = Context {
+            current_branch: None,
+            ..ctx(&[], "")
+        };
+        assert_eq!(
+            Action::CopyReview.enabled(&Args::None, &detached),
+            Err("Check out a branch to review it.")
+        );
+        assert_eq!(Action::ShowReview.id(), "review.show");
     }
 
     fn ctx<'a>(entries: &'a [StatusEntry], message: &'a str) -> Context<'a> {

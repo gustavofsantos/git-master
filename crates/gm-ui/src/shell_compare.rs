@@ -231,7 +231,7 @@ impl StatusView {
     }
 
     /// The Base button, showing the base's name, and the list it opens.
-    fn base_picker(&self, cx: &Context<Self>) -> Div {
+    pub(crate) fn base_picker(&self, cx: &Context<Self>) -> Div {
         let shown_from = self
             .model
             .compare
@@ -333,7 +333,7 @@ impl StatusView {
         let Some(view) = self.model.compare.tab_view() else {
             return line;
         };
-        match compare::summary(self.model.compare.tab, view) {
+        match compare::summary(self.model.compare.shown_tab(), view) {
             Summary::Idle => line,
             Summary::Reading => line.text_color(theme::muted()).child("Reading…"),
             Summary::Failed(message) => line.text_color(theme::error()).child(message),
@@ -345,8 +345,8 @@ impl StatusView {
 
     /// The changed files of the shown range, each opening its diff on a click. A range with
     /// no files says why, in place of the list.
-    fn compare_list(&self, cx: &Context<Self>) -> Div {
-        let tab = self.model.compare.tab;
+    pub(crate) fn compare_list(&self, cx: &Context<Self>) -> Div {
+        let tab = self.model.compare.shown_tab();
         let shown = self.model.compare.tab_view().and_then(RangeView::range);
         let Some(range) = shown else {
             return div().flex_1().min_h(px(0.));
@@ -393,7 +393,11 @@ impl StatusView {
                                 .iter()
                                 .zip(range)
                                 .map(|(file, index)| {
-                                    compare_row(file, index, cx).into_any_element()
+                                    let comments = gm_view::review::unresolved_on(
+                                        this.model.review.threads(),
+                                        &file.path,
+                                    );
+                                    compare_row(file, index, comments, cx).into_any_element()
                                 })
                                 .collect()
                         },
@@ -754,12 +758,34 @@ fn suggestion_row(
         )
 }
 
-/// One changed file of the shown range. A right click opens its menu (Copy File Path).
-fn compare_row(file: &CommitFile, index: usize, cx: &mut Context<StatusView>) -> Stateful<Div> {
+/// One changed file of the shown range, with the count of its review comments that are not
+/// resolved. A right click opens its menu (Copy File Path).
+fn compare_row(
+    file: &CommitFile,
+    index: usize,
+    comments: usize,
+    cx: &mut Context<StatusView>,
+) -> Stateful<Div> {
     let path = file.path.clone();
     file_row(file, index, "compare-file", cx, move |this, window, cx| {
         this.open_compare_file(index, window, cx);
     })
+    .children((comments > 0).then(|| {
+        div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_0p5()
+            .text_xs()
+            .text_color(theme::accent())
+            .child(crate::icon::view(
+                crate::icon::Icon::Comment,
+                crate::icon::SMALL,
+                theme::accent(),
+            ))
+            .child(comments.to_string())
+    }))
     .on_mouse_down(
         MouseButton::Right,
         cx.listener(move |this, event: &MouseDownEvent, _, cx| {

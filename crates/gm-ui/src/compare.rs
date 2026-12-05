@@ -217,6 +217,9 @@ pub struct StackRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CompareState {
     pub tab: ChangesTab,
+    /// The Review page is on screen: it reads the Branch tab's range, whatever tab the Changes
+    /// page shows.
+    pub reviewing: bool,
     /// The base of the Branch tab; `None` is the default branch.
     pub base: Option<String>,
     /// Whether the Base picker is open. It closes on a pick and when the tab changes.
@@ -242,6 +245,16 @@ pub struct CompareState {
 }
 
 impl CompareState {
+    /// The tab whose range is read and shown: the Branch tab while the Review page is on screen.
+    #[must_use]
+    pub fn shown_tab(&self) -> ChangesTab {
+        if self.reviewing {
+            ChangesTab::Branch
+        } else {
+            self.tab
+        }
+    }
+
     pub fn set_tab(&mut self, tab: ChangesTab) {
         if self.tab != tab {
             self.base_open = false;
@@ -306,7 +319,7 @@ impl CompareState {
     /// Compare tab reads only when both fields are filled.
     #[must_use]
     pub fn active_command(&self) -> Option<CommandKind> {
-        match self.tab {
+        match self.shown_tab() {
             ChangesTab::Uncommitted => None,
             ChangesTab::Branch => Some(CommandKind::LoadBranchChange {
                 base: self.base.clone(),
@@ -348,7 +361,7 @@ impl CompareState {
     /// The view of the shown tab: the Branch tab's or the Compare tab's. `None` on Uncommitted.
     #[must_use]
     pub fn tab_view(&self) -> Option<&RangeView> {
-        match self.tab {
+        match self.shown_tab() {
             ChangesTab::Uncommitted => None,
             ChangesTab::Branch => Some(&self.branch_view),
             ChangesTab::Compare => Some(&self.compare_view),
@@ -660,6 +673,19 @@ mod tests {
     use gm_schema::{Change, CommitFile};
 
     use super::*;
+
+    #[test]
+    fn the_review_page_reads_the_branch_range_whatever_the_tab() {
+        let mut state = CompareState::default();
+        assert_eq!(state.active_command(), None);
+        state.reviewing = true;
+        assert_eq!(state.shown_tab(), ChangesTab::Branch);
+        assert_eq!(
+            state.active_command(),
+            Some(CommandKind::LoadBranchChange { base: None })
+        );
+        assert_eq!(state.tab, ChangesTab::Uncommitted);
+    }
 
     fn id(n: u64) -> OperationId {
         OperationId(n)

@@ -117,6 +117,7 @@ impl StatusView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.settle_review_message(event);
         let Event::OperationChanged {
             id, state, detail, ..
         } = event
@@ -155,6 +156,7 @@ impl StatusView {
         self.compare_diff_pane.update(cx, |pane, cx| {
             pane.set_review(threads, scope, cx);
         });
+        self.fill_review_message(cx);
     }
 
     /// The lines of the Branch or Compare diff that are the working tree's: none unless the
@@ -187,7 +189,9 @@ impl StatusView {
 
     /// Gives the keyboard to the diff shown on the Changes page.
     fn focus_shown_diff(&self, window: &mut Window, cx: &Context<Self>) {
-        let pane = if self.model.compare.tab == crate::compare::ChangesTab::Uncommitted {
+        let pane = if self.screen != crate::view::Screen::Review
+            && self.model.compare.tab == crate::compare::ChangesTab::Uncommitted
+        {
             &self.diff_pane
         } else {
             &self.compare_diff_pane

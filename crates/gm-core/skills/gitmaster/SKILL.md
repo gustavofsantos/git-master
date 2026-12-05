@@ -17,7 +17,15 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
 
 ## The loop
 
-1. List the work:
+1. Read the Review message of the branch, if the user left one: what the review is about and where to start. Follow it when you choose the order of the work.
+
+   ```sh
+   gitmaster review message
+   ```
+
+   It prints nothing when there is none. Never set or clear it: it is the user's.
+
+2. List the work:
 
    ```sh
    gitmaster review list --status open --format json
@@ -25,7 +33,7 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
 
    Each object has `id`, `path`, `start_line`, `end_line` (where the comment is in this checkout, `null` when `outdated` is true), `changed` (`true` when the commented lines were edited since: the comment then sits on what replaced them), `anchor_text` (the lines the user commented on), `body` (the comment) and `replies` (oldest first). A comment the user replied to after you handled it is `open` again; read its last reply.
 
-2. For one comment, read it whole with the code around it:
+3. For one comment, read it whole with the code around it:
 
    ```sh
    gitmaster review show <id>
@@ -33,9 +41,9 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
 
    Then open the file at those lines with your own tools.
 
-3. Change the code to address the comment. Keep the change to what the comment asks.
+4. Change the code to address the comment. Keep the change to what the comment asks.
 
-4. Report it, in one or two sentences that say what changed and where:
+5. Report it, in one or two sentences that say what changed and where:
 
    ```sh
    gitmaster review handle <id> "Return LedgerError::Empty instead of unwrapping; the caller shows it."
@@ -50,7 +58,7 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
    TEXT
    ```
 
-5. If the comment is unclear, or you disagree, ask instead of guessing. A reply leaves the comment open:
+6. If the comment is unclear, or you disagree, ask instead of guessing. A reply leaves the comment open:
 
    ```sh
    gitmaster review reply <id> "Should an empty ledger be an error, or a total of zero?"
@@ -58,7 +66,7 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
 
    Then go on with the other comments and tell the user which ones wait for an answer.
 
-6. When done, list again (`gitmaster review list --status open`) and tell the user which comments you handled, which you asked about, and which are outdated.
+7. When done, list again (`gitmaster review list --status open`) and tell the user which comments you handled, which you asked about, and which are outdated.
 
 ## Outdated comments
 

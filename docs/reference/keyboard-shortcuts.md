@@ -52,6 +52,12 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 | Write the comment, the reply or the reopen | `Ctrl+Enter` | `⌘↵` |
 | Close the box without writing | `Esc` | `Esc` |
 
+## Review message
+
+| Action | Linux and Windows | macOS |
+|---|---|---|
+| Save the [Review message](../guide/review.md#the-review-message) | `Ctrl+Enter` | `⌘↵` |
+
 ## Commit diff (stacked)
 
 | Action | Linux and Windows | macOS |

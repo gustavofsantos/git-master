@@ -8,4 +8,5 @@ pub mod diff_rows;
 pub mod history_graph;
 pub mod merge_rows;
 pub mod review;
+pub mod review_page;
 pub mod time;

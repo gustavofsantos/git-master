@@ -65,7 +65,7 @@ impl StatusView {
     /// Opens the Code page. The file list is read again, so it is current, and
     /// the root of the tree is listed.
     pub(crate) fn show_code(&mut self, cx: &mut Context<Self>) {
-        self.screen = Screen::Code;
+        self.set_screen(Screen::Code, cx);
         self.engine.dispatch(CommandKind::IndexFiles);
         if !self.model.code.has_root() {
             self.request_listing("");

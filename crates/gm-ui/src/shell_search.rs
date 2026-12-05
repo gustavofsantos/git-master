@@ -58,7 +58,7 @@ pub(crate) fn subscriptions(
 impl StatusView {
     /// Opens the page with the cursor in the text box.
     pub(crate) fn show_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.screen = Screen::Search;
+        self.set_screen(Screen::Search, cx);
         self.search_view
             .query
             .update(cx, |area, cx| area.focus(window, cx));

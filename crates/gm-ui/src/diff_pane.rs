@@ -2172,7 +2172,7 @@ fn thread_card(colour: Hsla, content: impl IntoElement) -> Div {
 const TEXT_SIZE: f32 = 14.;
 
 /// Now, in Unix seconds, for the relative time of a message.
-fn unix_now() -> i64 {
+pub(crate) fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -2181,7 +2181,7 @@ fn unix_now() -> i64 {
 }
 
 /// The word with its first letter in capitals: `You`, `Claude`.
-fn capitalised(word: &str) -> String {
+pub(crate) fn capitalised(word: &str) -> String {
     let mut chars = word.chars();
     chars.next().map_or_else(String::new, |first| {
         first.to_uppercase().chain(chars).collect()
@@ -2194,7 +2194,7 @@ fn first_line(text: &str) -> String {
 }
 
 /// The state of a thread as its header says it.
-fn state_label(placed: &PlacedThread) -> &'static str {
+pub(crate) fn state_label(placed: &PlacedThread) -> &'static str {
     match gm_view::review::state_word(placed) {
         "asked" => "Asked",
         "handled" => "Handled",
@@ -2204,7 +2204,7 @@ fn state_label(placed: &PlacedThread) -> &'static str {
 }
 
 /// The colour of a thread's state: what waits for the person stands out, resolved is quiet.
-fn state_colour(placed: &PlacedThread) -> Hsla {
+pub(crate) fn state_colour(placed: &PlacedThread) -> Hsla {
     match (placed.thread.status, gm_view::review::turn(placed)) {
         (ReviewStatus::Resolved, _) => theme::muted(),
         (ReviewStatus::Handled, _) => theme::added_fg(),
@@ -2214,7 +2214,7 @@ fn state_colour(placed: &PlacedThread) -> Hsla {
 }
 
 /// The icon of a thread's state, as the terminal companion has it.
-fn state_icon(placed: &PlacedThread) -> Icon {
+pub(crate) fn state_icon(placed: &PlacedThread) -> Icon {
     match gm_view::review::state_word(placed) {
         "asked" => Icon::Question,
         "handled" => Icon::Check,
@@ -2224,7 +2224,7 @@ fn state_icon(placed: &PlacedThread) -> Icon {
 }
 
 /// A small word in a rounded outline: a thread's state, or `Agent`.
-fn tag(text: &'static str, colour: Hsla) -> Div {
+pub(crate) fn tag(text: &'static str, colour: Hsla) -> Div {
     div()
         .flex_none()
         .px_1()

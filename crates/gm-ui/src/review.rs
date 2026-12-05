@@ -26,6 +26,12 @@ impl ReviewState {
         &self.threads
     }
 
+    /// The Review message of `branch`; empty when it has none.
+    #[must_use]
+    pub fn message(&self, branch: &str) -> &str {
+        self.messages.get(branch).map_or("", String::as_str)
+    }
+
     /// A write was sent: its failure is the person's to read.
     pub fn wrote(&mut self, id: OperationId) {
         self.writes.push(id);

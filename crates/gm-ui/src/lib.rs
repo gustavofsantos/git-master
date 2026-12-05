@@ -57,6 +57,7 @@ mod shell_list;
 mod shell_members;
 mod shell_reflog;
 mod shell_review;
+mod shell_review_page;
 mod shell_search;
 mod shell_sidebar;
 mod shell_stashes;
@@ -214,6 +215,7 @@ fn bind_keys(cx: &mut App) {
     composer::bind_keys(cx);
     diff_pane::bind_keys(cx);
     shell_review::bind_keys(cx);
+    shell_review_page::bind_keys(cx);
 }
 
 /// The window is the app: closing it quits, and so does ⌘Q from the app menu.

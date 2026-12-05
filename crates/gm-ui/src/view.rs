@@ -103,6 +103,9 @@ pub(crate) enum Screen {
     Conflicts,
     /// The members of the workspace the window shows, each with its branch.
     Members,
+    /// The review of the branch checked out: its changed files, its comments and its Review
+    /// message.
+    Review,
 }
 
 pub struct StatusView {
@@ -182,6 +185,8 @@ pub struct StatusView {
     pub(crate) new_stash_dialog: Option<NewStashDialog>,
     /// The comment box under the diff, while it is open.
     pub(crate) review_box: Option<crate::shell_review::ReviewBox>,
+    /// The Review page's tab, filter and Review message box.
+    pub(crate) review_page: crate::shell_review_page::ReviewPage,
     /// The Result pane of the conflict resolver; its text is the resolver's result (C3b).
     pub(crate) conflict_result: Entity<TextArea>,
     /// The delete-branch dialog, while it is open.
@@ -283,6 +288,7 @@ impl StatusView {
         let compare_to =
             cx.new(|cx| TextArea::new("Newer revision, such as HEAD", cx).with_lines(1, 1));
         let composer = cx.new(Composer::new);
+        let review_page = crate::shell_review_page::ReviewPage::new(cx);
         let diff_pane = cx.new(DiffPane::new);
         let commit_diff_pane = cx.new(DiffPane::read_only);
         let compare_diff_pane = cx.new(DiffPane::read_only);
@@ -449,6 +455,7 @@ impl StatusView {
             history_scope_menu: false,
             new_stash_dialog: None,
             review_box: None,
+            review_page,
             conflict_result,
             delete_dialog: None,
             discard_dialog: None,
@@ -804,6 +811,7 @@ impl StatusView {
             .children((self.screen == Screen::Reflog).then(|| self.reflog_page(cx)))
             .children((self.screen == Screen::Conflicts).then(|| self.conflicts_page(cx)))
             .children((self.screen == Screen::Members).then(|| self.members_page(cx)))
+            .children((self.screen == Screen::Review).then(|| self.review_page(left_width, cx)))
     }
 
     pub(crate) fn head_name(&self) -> Option<String> {
@@ -907,6 +915,7 @@ impl StatusView {
             Screen::Stashes => self.show_stashes(cx),
             Screen::Reflog => self.show_reflog(cx),
             Screen::Members => self.show_members(cx),
+            Screen::Review => self.show_review(cx),
             // The resolver belongs to the repository left, so its page is not brought back.
             Screen::WorkingCopy | Screen::Conflicts => self.show_working_copy(cx),
         }
@@ -915,7 +924,7 @@ impl StatusView {
     /// Opens the history page and asks for the commits of HEAD. The Stashes
     /// page's stacked diff closes, since the diff pane is shared.
     pub(crate) fn show_history(&mut self, cx: &mut Context<Self>) {
-        self.screen = Screen::History;
+        self.set_screen(Screen::History, cx);
         self.model.stash_stack.close();
         self.model.reflog_stack.close();
         self.show_commit_texts(cx);
@@ -923,9 +932,22 @@ impl StatusView {
         cx.notify();
     }
 
+    /// Puts `screen` on the window. The Review page reads the Branch tab's range whatever tab the
+    /// Changes page shows, so going to it or leaving it reads the range of the page shown.
+    pub(crate) fn set_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.screen = screen;
+        let reviewing = screen == Screen::Review;
+        if self.model.compare.reviewing != reviewing {
+            self.model.compare.reviewing = reviewing;
+            self.model.compare.forget_stack();
+            self.model.compare_stack.close();
+            self.read_changes_tab(cx);
+        }
+    }
+
     /// Shows the Working Copy again; the history listing is kept for the next visit.
     pub(crate) fn show_working_copy(&mut self, cx: &mut Context<Self>) {
-        self.screen = Screen::WorkingCopy;
+        self.set_screen(Screen::WorkingCopy, cx);
         cx.notify();
     }
 
@@ -938,7 +960,7 @@ impl StatusView {
             self.model.compare_stack.close();
         }
         self.model.compare.set_tab(tab);
-        self.screen = Screen::WorkingCopy;
+        self.set_screen(Screen::WorkingCopy, cx);
         if tab == ChangesTab::Compare {
             self.prepare_compare_fields(cx);
             if previous != ChangesTab::Compare {
@@ -959,7 +981,7 @@ impl StatusView {
             return;
         };
         let id = self.engine.dispatch(kind);
-        match self.model.compare.tab {
+        match self.model.compare.shown_tab() {
             ChangesTab::Branch => self.model.request_branch_view(id),
             ChangesTab::Compare => self.model.request_compare_view(id),
             ChangesTab::Uncommitted => {}
@@ -1246,6 +1268,8 @@ impl StatusView {
                 self.move_file_to(&path, target, window, cx);
             }
             Ok(Effect::ShowMembers) => self.show_members(cx),
+            Ok(Effect::ShowReview) => self.show_review(cx),
+            Ok(Effect::CopyReview) => self.copy_review(cx),
             Ok(Effect::OpenMemberBranchPicker(member)) => {
                 self.open_member_branch_picker(&member, window, cx);
             }

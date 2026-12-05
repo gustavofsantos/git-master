@@ -74,7 +74,7 @@ The viewer shows the file as it is on disk. This has two consequences:
 
 ## Review comments
 
-A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The window writes and reads the same comments as the [terminal companion](terminal-companion.md#review-comments) and [`gitmaster review`](../reference/cli.md#review): an agent lists the open ones in its shell, changes the code, and marks each one handled with a summary of what it did. You read what it did in the diff, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree.
+A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The window writes and reads the same comments as the [terminal companion](terminal-companion.md#review-comments) and [`gitmaster review`](../reference/cli.md#review): an agent lists the open ones in its shell, changes the code, and marks each one handled with a summary of what it did. You read what it did in the diff, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree. The [Review page](review.md) gathers the comments of a branch with its changes.
 
 ### Write a comment
 
