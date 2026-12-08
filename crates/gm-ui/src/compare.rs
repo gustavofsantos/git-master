@@ -709,6 +709,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.to_owned(),
             is_remote: remote,
             is_current: false,

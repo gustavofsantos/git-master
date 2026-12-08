@@ -1859,7 +1859,8 @@ impl Engine {
 
     fn list_worktrees(&self, id: OperationId) -> Result<Vec<Event>, String> {
         let root = self.open_root()?;
-        let worktrees = self.git.worktrees(&root).map_err(|e| e.0)?;
+        let mut worktrees = self.git.worktrees(&root).map_err(|e| e.0)?;
+        self.count_worktree_changes(&mut worktrees, None);
         Ok(vec![Event::WorktreesLoaded { id, worktrees }])
     }
 
@@ -2298,11 +2299,35 @@ impl Engine {
         root: &std::path::Path,
         status: gm_schema::RepoStatus,
     ) -> Result<Vec<Event>, String> {
-        let worktrees = self.git.worktrees(root).map_err(|e| e.0)?;
+        let mut worktrees = self.git.worktrees(root).map_err(|e| e.0)?;
+        self.count_worktree_changes(&mut worktrees, Some((root, &status)));
         let mut events = vec![Event::StatusLoaded { id, status }];
         events.extend(self.member_statuses(id, root));
         events.push(Event::WorktreesLoaded { id, worktrees });
         Ok(events)
+    }
+
+    /// Counts the files with uncommitted changes in each worktree, for the Worktrees page.
+    /// `known` is a status already read, for its root, so that one is not read twice. A
+    /// folder that is gone, or a status Git cannot read, is left uncounted.
+    fn count_worktree_changes(
+        &self,
+        worktrees: &mut [gm_schema::WorktreeEntry],
+        known: Option<(&std::path::Path, &gm_schema::RepoStatus)>,
+    ) {
+        let count = |status: &gm_schema::RepoStatus| {
+            u32::try_from(status.entries.len()).unwrap_or(u32::MAX)
+        };
+        for entry in worktrees {
+            let path = std::path::Path::new(&entry.path);
+            if entry.bare || !path.is_dir() {
+                continue;
+            }
+            entry.changes = match known {
+                Some((root, status)) if same_folder(root, &entry.path) => Some(count(status)),
+                _ => self.git.status(path).ok().map(|status| count(&status)),
+            };
+        }
     }
 
     fn reload_status(&self, id: OperationId, root: &std::path::Path) -> Result<Vec<Event>, String> {
@@ -3013,6 +3038,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: "main".into(),
             is_remote: false,
             is_current: true,
@@ -3670,6 +3697,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_remote: false,
             is_current: head == Some(name),
@@ -3721,6 +3750,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: "origin/develop".into(),
             is_remote: true,
             is_current: false,
@@ -3784,6 +3815,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: "feature".into(),
             is_remote: false,
             is_current: true,
@@ -4025,6 +4058,7 @@ mod tests {
             is_main: path == "/r",
             locked: None,
             prunable: None,
+            changes: None,
         }
     }
 

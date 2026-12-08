@@ -12,16 +12,16 @@ The header shows the number of local branches, the search box, **Local** and **R
 
 The branch you are on comes first, with a **Current** tag. The branches without a prefix follow, then each prefix under its heading with how many branches it holds: a branch named `feature/login` is listed under `feature/`. A branch checked out in another worktree has a **worktree** tag.
 
-Each row shows the branch name, the subject of its latest commit, how far it is from its upstream, and how long ago its latest commit was made, such as `2d`. `↑2` means the branch has 2 commits its upstream does not have; `↓5` means the upstream has 5 commits the branch does not have.
+Each row shows the branch name, the subject of its latest commit, how far it is from the default branch, and how long ago its latest commit was made, such as `2d`. `↑2` means the branch has 2 commits the default branch does not have; `↓5` means the default branch has 5 commits the branch does not have. The default branch is the one `origin/HEAD` names, else the first of `main`, `master`, `trunk` and `develop` that exists. The default branch itself is counted against its upstream. Remote branches show no count.
 
 Click a branch to show it in the panel on the right:
 
 - Its name, and the upstream it tracks.
-- How far it is ahead of and behind its upstream.
+- How far it is ahead of and behind the default branch, such as **2 ahead of main** and **5 behind main**. The default branch shows how far it is from its upstream instead.
 - **Checkout Branch**, with a line under it that says what will happen, such as **Your 3 uncommitted files come along.**, or why it cannot run, such as **You are on this branch.**
 - **Compare with Current Branch**, which opens **Changes** against this branch. See [Compare changes](compare-changes.md).
 - **Show History**, which opens **History** on the commits of this branch.
-- Its latest commit.
+- **LATEST COMMITS**: its three newest commits, each with its short id, subject and age.
 
 **⋯** opens the branch menu, described below. Double-click a branch to check it out.
 

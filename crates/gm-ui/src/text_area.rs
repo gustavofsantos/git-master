@@ -72,6 +72,8 @@ pub struct TextArea {
     max_lines: usize,
     style: TextStyle,
     read_only: bool,
+    /// The owner draws a filled field around the box, so it has no rule of its own.
+    in_field: bool,
 }
 
 impl TextArea {
@@ -86,6 +88,7 @@ impl TextArea {
             max_lines: 10,
             style: TextStyle::default(),
             read_only: false,
+            in_field: false,
         }
     }
 
@@ -95,6 +98,13 @@ impl TextArea {
     pub fn with_lines(mut self, min: usize, max: usize) -> Self {
         self.min_lines = min;
         self.max_lines = max.max(min);
+        self
+    }
+
+    /// Drops the rule under the box: its owner draws a filled field around it.
+    #[must_use]
+    pub fn in_field(mut self) -> Self {
+        self.in_field = true;
         self
     }
 
@@ -237,7 +247,7 @@ impl Render for TextArea {
             .on_action(cx.listener(|_, _: &Escape, _, cx| cx.emit(TextAreaEvent::Cancel)))
             // The frame belongs to an editable box: a 1px rule under it whose
             // colour follows focus, so focus never moves the layout.
-            .when(!self.read_only, |el| {
+            .when(!self.read_only && !self.in_field, |el| {
                 el.px(px(2.))
                     .py(px(4.))
                     .border_b_1()

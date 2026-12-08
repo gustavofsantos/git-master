@@ -13,7 +13,7 @@ It is the **Uncommitted** list of the **Changes** page. Under it, the page lists
 The list is headed **Uncommitted**, with how many of its files are selected for the commit, for example **1 of 6 selected**. It groups the changed files under their folder:
 
 - A folder takes one row, with its path, such as `src/ui/`, in a muted color. The row has a box, described in [Folders](#folders).
-- The files of a folder follow its row, indented. Each file shows its name, not its full path.
+- The files of a folder follow its row, indented. Each file shows its name, not its full path, and at its right the lines it adds and removes, staged and unstaged together, such as `+42 −8`. An untracked or binary file shows no count.
 - A file at the root of the repository has no folder row. Such files come first in the list.
 
 Only the direct parent folder is a group. A file in `src/ui/widgets/` is listed under the folder row `src/ui/widgets/`, and not under `src/ui/`. Each folder has its own row.
@@ -94,7 +94,7 @@ To stage part of a file, see [Diff and staging](diff-and-staging.md).
 
 The composer sits at the bottom of the left column, under the lists. It holds the commit message and the **Commit** button, which names how many files it commits, such as **Commit 1 File**. The line under the button says what the commit will do, such as **Commits review.rs to main.**, or why it cannot run yet, such as **Write a message to commit.**
 
-The first line of the message is the subject. A character counter shows the length of the subject, and it turns red when the subject is longer than 72 characters. Drag the top edge of the composer to make it taller or shorter. Double-click that edge to reset its height.
+The first line of the message is the subject. Once you type, a character counter above the message shows the length of the subject, and it turns red when the subject is longer than 72 characters. Drag the top edge of the composer to make it taller or shorter. Double-click that edge to reset its height.
 
 1. Stage the changes you want in the commit. Only staged changes are committed.
 2. Type the commit message in the composer.

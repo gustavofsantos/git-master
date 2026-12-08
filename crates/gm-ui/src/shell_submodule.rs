@@ -84,7 +84,6 @@ impl StatusView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme::ground())
             .child(header)
             .child(body)
     }

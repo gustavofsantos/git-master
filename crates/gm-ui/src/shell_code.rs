@@ -271,7 +271,6 @@ impl StatusView {
             .h_full()
             .flex()
             .flex_col()
-            .bg(theme::ground())
             .border_r_1()
             .border_color(theme::hairline())
             .child(

@@ -3069,6 +3069,7 @@ mod tests {
             is_main,
             locked: None,
             prunable: None,
+            changes: None,
         }
     }
 
@@ -3079,6 +3080,7 @@ mod tests {
             listed("/r-feature", "feature", false),
             WorktreeEntry {
                 prunable: Some(String::new()),
+                changes: None,
                 ..listed("/r-gone", "gone", false)
             },
         ];
@@ -4088,6 +4090,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_remote: true,
             is_current: false,

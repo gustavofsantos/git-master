@@ -29,7 +29,7 @@ pub struct Composer {
 
 impl Composer {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let area = cx.new(|cx| TextArea::new("Commit message", cx));
+        let area = cx.new(|cx| TextArea::new("Commit message", cx).in_field());
         Self { area }
     }
 
