@@ -77,7 +77,7 @@ impl StatusView {
             .items_center()
             .gap_2()
             .rounded(px(10.))
-            .bg(theme::panel())
+            .bg(theme::ground())
             .child(icon::view(Icon::MagnifyingGlass, icon::SMALL, theme::muted()).flex_none())
             .child(
                 div()
@@ -229,16 +229,17 @@ impl StatusView {
                 this.open_branch_menu(&menu_name, event.position, cx);
             }),
         );
+        let against = branch.compared_with.as_deref().unwrap_or("its upstream");
         let chips =
             div()
                 .flex()
                 .flex_row()
                 .gap_2()
                 .children((branch.ahead > 0).then(|| {
-                    components::chip(format!("{} ahead of its upstream", branch.ahead), false)
+                    components::chip(format!("{} ahead of {against}", branch.ahead), false)
                 }))
                 .children((branch.behind > 0).then(|| {
-                    components::chip(format!("{} behind its upstream", branch.behind), true)
+                    components::chip(format!("{} behind {against}", branch.behind), true)
                 }));
         let (consequence, blocked) =
             branch_page::checkout_consequence(branch, self.model.entry_count());
@@ -287,7 +288,7 @@ impl StatusView {
             .child(chips)
             .child(primary_block(primary, consequence, blocked))
             .child(links)
-            .children(latest_commit(branch))
+            .children(latest_commits(branch))
     }
 
     // Worktrees
@@ -320,14 +321,7 @@ impl StatusView {
                 let path = row.entry.path.clone();
                 let menu_path = path.clone();
                 let open_path = path.clone();
-                let state = if row.missing {
-                    Some(("Folder missing", theme::error()))
-                } else {
-                    row.entry
-                        .locked
-                        .as_ref()
-                        .map(|_| ("Locked", theme::warn_fg()))
-                };
+                let (tag, state) = worktree_marks(row);
                 components::list_row(("worktree-row", index), TWO_LINE_ROW, index == selected)
                     .child(
                         div()
@@ -342,9 +336,7 @@ impl StatusView {
                             .branch
                             .clone()
                             .unwrap_or_else(|| "detached HEAD".to_owned()),
-                        row.here.then(|| {
-                            components::tag("Open here", theme::accent(), theme::selection())
-                        }),
+                        tag,
                     ))
                     .children(state.map(|(text, colour)| {
                         div().flex_none().text_xs().text_color(colour).child(text)
@@ -380,10 +372,13 @@ impl StatusView {
     fn worktree_inspector(&self, row: &worktree_list::Row<'_>, cx: &mut Context<Self>) -> Div {
         let path = row.entry.path.clone();
         let branch = row.entry.branch.clone();
-        let detail = match &branch {
+        let mut detail = match &branch {
             Some(branch) => format!("On {branch}"),
             None => "Detached HEAD".to_owned(),
         };
+        if let Some((changes, _)) = branch_page::worktree_changes(row.entry.changes) {
+            detail = format!("{detail} · {}", changes.to_lowercase());
+        }
         let menu_path = path.clone();
         let more = components::more_button("worktree-more").on_mouse_down(
             MouseButton::Left,
@@ -626,7 +621,7 @@ fn branch_row(
                 .children(
                     marks
                         .worktree
-                        .then(|| components::tag("worktree", theme::muted(), theme::panel())),
+                        .then(|| components::tag("worktree", theme::muted(), theme::ground())),
                 ),
         )
         .child(
@@ -685,16 +680,48 @@ fn branch_row(
         )
 }
 
-/// The branch tip's subject and age, under LATEST COMMIT.
-fn latest_commit(branch: &BranchEntry) -> Option<Div> {
-    let subject = branch.tip_subject.clone()?;
-    let age = branch.tip_time.map(|time| {
-        div()
-            .flex_none()
-            .text_xs()
-            .text_color(theme::muted())
-            .child(branch_page::short_age(unix_now(), time))
-    });
+/// The marks of a worktree row: its tag after the name (Open here, Missing or Locked), and
+/// what its right side says about its files, with the colour to say it in.
+fn worktree_marks(row: &worktree_list::Row<'_>) -> (Option<Div>, Option<(String, gpui::Hsla)>) {
+    let tag = if row.here {
+        Some(components::tag(
+            "Open here",
+            theme::accent(),
+            theme::selection(),
+        ))
+    } else if row.missing {
+        Some(components::tag(
+            "Missing",
+            theme::error(),
+            theme::removed_bg(),
+        ))
+    } else {
+        row.entry
+            .locked
+            .as_ref()
+            .map(|_| components::tag("Locked", theme::warn_fg(), theme::warn_bg()))
+    };
+    let state = if row.missing {
+        Some(("Folder missing".to_owned(), theme::error()))
+    } else {
+        branch_page::worktree_changes(row.entry.changes).map(|(text, warn)| {
+            let colour = if warn {
+                theme::warn_fg()
+            } else {
+                theme::staged()
+            };
+            (text, colour)
+        })
+    };
+    (tag, state)
+}
+
+/// LATEST COMMITS: the newest commits of the branch, each with its short id and age.
+fn latest_commits(branch: &BranchEntry) -> Option<Div> {
+    if branch.recent.is_empty() {
+        return None;
+    }
+    let now = unix_now();
     Some(
         div()
             .flex()
@@ -702,25 +729,43 @@ fn latest_commit(branch: &BranchEntry) -> Option<Div> {
             .gap_1()
             .child(
                 div()
+                    .pb_1()
                     .text_xs()
                     .text_color(theme::muted())
-                    .child("LATEST COMMIT"),
+                    .child("LATEST COMMITS"),
             )
-            .child(
+            .children(branch.recent.iter().map(|commit| {
                 div()
+                    .h(px(32.))
                     .flex()
                     .flex_row()
+                    .items_center()
                     .gap_3()
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(theme::code_font())
+                            .text_xs()
+                            .text_color(theme::muted())
+                            .child(commit.short_id.clone()),
+                    )
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.))
                             .overflow_hidden()
+                            .whitespace_nowrap()
                             .text_ellipsis()
-                            .child(subject),
+                            .child(commit.subject.clone()),
                     )
-                    .children(age),
-            ),
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .text_color(theme::muted())
+                            .child(branch_page::short_age(now, commit.time)),
+                    )
+            })),
     )
 }
 
@@ -808,9 +853,12 @@ fn path_box(path: &str) -> Div {
         .px_3()
         .py_2p5()
         .rounded(px(8.))
-        .bg(theme::panel())
+        .bg(theme::ground())
         .font_family(theme::code_font())
         .text_xs()
         .text_color(theme::muted())
-        .child(path.to_owned())
+        .child(branch_page::home_relative(
+            path,
+            std::env::var("HOME").ok().as_deref(),
+        ))
 }

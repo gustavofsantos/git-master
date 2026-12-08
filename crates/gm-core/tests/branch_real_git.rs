@@ -78,6 +78,8 @@ fn entry(name: &str, is_remote: bool, is_current: bool, upstream: Option<&str>) 
         tip_time: None,
         ahead: 0,
         behind: 0,
+        compared_with: None,
+        recent: Vec::new(),
         name: name.into(),
         is_remote,
         is_current,
@@ -87,11 +89,16 @@ fn entry(name: &str, is_remote: bool, is_current: bool, upstream: Option<&str>) 
     }
 }
 
-/// The listing without the tip's subject and time, which the fixtures do not fix.
+/// The listing without what each test of it does not fix: the newest commits and the counts
+/// against the default branch.
 fn without_tips(mut branches: Vec<BranchEntry>) -> Vec<BranchEntry> {
     for branch in &mut branches {
         branch.tip_subject = None;
         branch.tip_time = None;
+        branch.ahead = 0;
+        branch.behind = 0;
+        branch.compared_with = None;
+        branch.recent.clear();
     }
     branches
 }
@@ -298,6 +305,8 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
                 tip_time: None,
                 ahead: 0,
                 behind: 0,
+                compared_with: None,
+                recent: Vec::new(),
                 name: "feature".into(),
                 is_remote: false,
                 is_current: true,
@@ -309,6 +318,8 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
                 tip_time: None,
                 ahead: 0,
                 behind: 0,
+                compared_with: None,
+                recent: Vec::new(),
                 name: "main".into(),
                 is_remote: false,
                 is_current: false,
@@ -324,7 +335,7 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
 }
 
 #[test]
-fn each_branch_carries_its_tip_and_how_far_it_is_from_its_upstream() {
+fn each_branch_carries_its_newest_commits_and_how_far_it_is_from_the_default_branch() {
     let (_base, clone) = fixture();
     write(&clone, "b.txt", "local\n");
     git_in(&clone, &["add", "."]);
@@ -332,10 +343,17 @@ fn each_branch_carries_its_tip_and_how_far_it_is_from_its_upstream() {
 
     let branches = SubprocessGit::default().branches(&clone).unwrap();
 
+    // The default branch is counted against its upstream.
     let main = branches.iter().find(|b| b.name == "main").unwrap();
     assert_eq!(main.tip_subject.as_deref(), Some("local work"));
     assert!(main.tip_time.is_some_and(|time| time > 0));
     assert_eq!((main.ahead, main.behind), (1, 0));
+    assert_eq!(main.compared_with.as_deref(), Some("origin/main"));
+    let subjects: Vec<&str> = main.recent.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, ["local work", "init"]);
+    assert_eq!(main.recent[0].short_id.len(), 7);
+    // Any other branch against the default branch, through its remote branch.
     let wip = branches.iter().find(|b| b.name == "wip").unwrap();
     assert_eq!((wip.ahead, wip.behind), (0, 0));
+    assert_eq!(wip.compared_with.as_deref(), Some("main"));
 }

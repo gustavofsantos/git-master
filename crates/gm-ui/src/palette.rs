@@ -791,6 +791,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_current: current,
             is_remote: false,
@@ -831,6 +833,7 @@ mod tests {
             is_main,
             locked: None,
             prunable: None,
+            changes: None,
         }
     }
 

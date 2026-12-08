@@ -83,7 +83,6 @@ impl StatusView {
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .bg(theme::ground())
             .child(header)
             .child(body)
     }

@@ -8,7 +8,7 @@ A worktree is a second folder of the same repository, with its own checked-out b
 
 ## The Worktrees page
 
-Click **Worktrees** in the sidebar, under **REPOSITORY**, or run **Show Worktrees** from the command palette. The main checkout, the folder you opened the repository from, is always the first row. The other worktrees follow it. Each row shows the worktree's folder name over its branch, or a detached HEAD.
+Click **Worktrees** in the sidebar, under **REPOSITORY**, or run **Show Worktrees** from the command palette. The main checkout, the folder you opened the repository from, is always the first row. The other worktrees follow it. Each row shows the worktree's folder name over its branch, or a detached HEAD. At its right, the row says how many files have changes that are not committed, such as **3 uncommitted**, or **Clean**.
 
 Each worktree gets a color from its name, so the same worktree keeps the same color in every session.
 
@@ -17,10 +17,10 @@ Tags mark the state of a row:
 | Tag | Meaning |
 |---|---|
 | **Open here** | The worktree that the window you are in shows. |
-| **Folder missing** | Its folder is gone. Git can prune its record. |
+| **Missing** | Its folder is gone, and the row says **Folder missing** at its right. Git can prune its record. |
 | **Locked** | Git has the worktree locked. Removing it is blocked by default. |
 
-Click a row to show it in the inspector on the right. The inspector shows the folder of the worktree, the button **Switch to Worktree** with what it does under it, and the links **Open in New Window**, **Show Branch** and **Open Folder**. **Show Branch** opens the Branches page with the worktree's branch selected. The **⋯** button opens the menu of the worktree, the same menu as a right-click on its row.
+Click a row to show it in the inspector on the right. The inspector shows the branch and the uncommitted count under the name, the folder of the worktree, written from `~` when it is in your home folder, the button **Switch to Worktree** with what it does under it, and the links **Open in New Window**, **Show Branch** and **Open Folder**. **Show Branch** opens the Branches page with the worktree's branch selected. The **⋯** button opens the menu of the worktree, the same menu as a right-click on its row.
 
 **New Worktree…**, in the page header, starts a new worktree.
 

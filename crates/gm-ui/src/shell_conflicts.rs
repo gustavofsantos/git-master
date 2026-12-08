@@ -158,13 +158,7 @@ impl StatusView {
 
     /// The whole page: the header, the note, then the three panes.
     pub(crate) fn conflicts_page(&self, cx: &Context<Self>) -> Div {
-        let page = div()
-            .flex_1()
-            .min_w(px(0.))
-            .min_h(px(0.))
-            .flex()
-            .flex_col()
-            .bg(theme::ground());
+        let page = div().flex_1().min_w(px(0.)).min_h(px(0.)).flex().flex_col();
         let Some(conflict) = self.model.conflict.as_ref() else {
             return page.child(
                 div()

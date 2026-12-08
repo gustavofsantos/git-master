@@ -108,6 +108,8 @@ pub struct Model {
     pub reflog_checkout: DetachedCheckout,
     /// The submodules of the status: the state each read answered, and the reads in flight.
     pub submodules: Submodules,
+    /// The lines each changed file adds and removes, for the rows of the Changes list.
+    pub change_stats: gm_schema::ChangeStats,
     /// Quick Open: its query, the search in flight and the last answer (N1).
     pub quick_open: QuickOpen,
     /// The Code page: the folder tree and the file viewer (N2).
@@ -1051,6 +1053,10 @@ impl Model {
                 self.list_reflog(id, skip, entries, has_more);
                 None
             }
+            Event::ChangeStatsLoaded { stats, .. } => {
+                self.change_stats = stats;
+                None
+            }
             // A submodule's state is kept for its row and its commit pane.
             Event::SubmoduleLoaded { id, submodule } => {
                 self.submodules.loaded(id, submodule);
@@ -1137,9 +1143,7 @@ impl Model {
         | Event::BranchDescriptionRead { .. }
         // Images are drawn by the terminal companion; the window does not ask.
         | Event::ImageRead { .. }
-        // Line counts and whole-file blame are read by the terminal companion; the window does
-        // not ask.
-        | Event::ChangeStatsLoaded { .. }
+        // Whole-file blame is read by the terminal companion; the window does not ask.
         | Event::BlameLoaded { .. }
         // The new thread's id says nothing the listing after it does not.
         | Event::ReviewCommentAdded { .. } => None,
@@ -2082,6 +2086,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.to_owned(),
             is_remote: false,
             is_current: current,
@@ -2139,6 +2145,7 @@ mod tests {
             is_main: false,
             locked: None,
             prunable: None,
+            changes: None,
         };
         let mut model = Model::default();
         let _ = model.apply(Event::WorktreesLoaded {
@@ -3404,6 +3411,8 @@ mod workspace_tests {
                 tip_time: None,
                 ahead: 0,
                 behind: 0,
+                compared_with: None,
+                recent: Vec::new(),
                 name: "main".to_owned(),
                 is_remote: false,
                 is_current: true,

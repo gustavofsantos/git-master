@@ -13,8 +13,8 @@ use git2::{BranchType, ErrorCode, ObjectType, Oid, Repository};
 use gm_schema::{
     BranchEntry, BranchInfo, Change, ChangeStats, CommitFile, ConflictFileRead, ConflictOperation,
     DiffSide, FileDiff, Hunk, HunkId, LineCounts, MergedBranch, PruneCandidate, RangeMode,
-    RecordedResolution, ReflogEntry, RepoStatus, RevisionRange, StageTarget, StashEntry,
-    StatusEntry, SubmoduleDetail, WorktreeEntry, WorktreeMode,
+    RecentCommit, RecordedResolution, ReflogEntry, RepoStatus, RevisionRange, StageTarget,
+    StashEntry, StatusEntry, SubmoduleDetail, WorktreeEntry, WorktreeMode,
 };
 
 use crate::blame;
@@ -1376,6 +1376,8 @@ impl GitPort for SubprocessGit {
         let repo = open(root)?;
         let current = current_branch(&repo)?;
         let mut local = Vec::new();
+        // The upstream of each local branch, kept for the comparison below.
+        let mut upstream_tips = Vec::new();
         for item in repo
             .branches(Some(BranchType::Local))
             .map_err(|e| git_err(&e))?
@@ -1384,16 +1386,15 @@ impl GitPort for SubprocessGit {
             let name = branch_name(&branch)?;
             let upstream_branch = branch.upstream().ok();
             let upstream = upstream_branch.as_ref().map(branch_name).transpose()?;
-            let (ahead, behind) = upstream_branch
-                .as_ref()
-                .and_then(|up| ahead_behind(&repo, &branch, up))
-                .unwrap_or_default();
-            let (tip_subject, tip_time) = tip_summary(&branch);
+            upstream_tips.push(upstream_branch.and_then(|up| up.get().target()));
+            let recent = recent_commits(&branch);
             local.push(BranchEntry {
-                tip_subject,
-                tip_time,
-                ahead,
-                behind,
+                tip_subject: recent.first().map(|commit| commit.subject.clone()),
+                tip_time: recent.first().map(|commit| commit.time),
+                ahead: 0,
+                behind: 0,
+                compared_with: None,
+                recent,
                 is_current: current.as_deref() == Some(name.as_str()),
                 author_email: tip_author_email(&branch),
                 name,
@@ -1412,12 +1413,14 @@ impl GitPort for SubprocessGit {
             if name.ends_with("/HEAD") {
                 continue;
             }
-            let (tip_subject, tip_time) = tip_summary(&branch);
+            let recent = recent_commits(&branch);
             remote.push(BranchEntry {
-                tip_subject,
-                tip_time,
+                tip_subject: recent.first().map(|commit| commit.subject.clone()),
+                tip_time: recent.first().map(|commit| commit.time),
                 ahead: 0,
                 behind: 0,
+                compared_with: None,
+                recent,
                 author_email: tip_author_email(&branch),
                 name,
                 is_remote: true,
@@ -1425,6 +1428,7 @@ impl GitPort for SubprocessGit {
                 upstream: None,
             });
         }
+        compare_with_base(&repo, &mut local, &upstream_tips, &remote);
         local.sort_by(|a, b| a.name.cmp(&b.name));
         remote.sort_by(|a, b| a.name.cmp(&b.name));
         local.extend(remote);
@@ -2744,30 +2748,94 @@ fn current_branch(repo: &Repository) -> Result<Option<String>, GitError> {
         .map(str::to_owned))
 }
 
-/// The author email of the commit a branch points at. A tip that cannot be
-/// read gives `None` rather than failing the whole listing.
-/// The subject and commit time of a branch's tip, for the Branches page.
-fn tip_summary(branch: &git2::Branch<'_>) -> (Option<String>, Option<i64>) {
-    let Ok(commit) = branch.get().peel_to_commit() else {
-        return (None, None);
+/// How many commits of a branch's newest are read for the Branches page.
+const RECENT_COMMITS: usize = 3;
+
+/// The newest commits of `branch`, the tip first, following first parents.
+fn recent_commits(branch: &git2::Branch<'_>) -> Vec<RecentCommit> {
+    let Ok(mut commit) = branch.get().peel_to_commit() else {
+        return Vec::new();
     };
-    let subject = commit.summary().ok().flatten().map(str::to_owned);
-    (subject, Some(commit.time().seconds()))
+    let mut recent = Vec::new();
+    loop {
+        let short_id = commit
+            .as_object()
+            .short_id()
+            .ok()
+            .and_then(|buf| buf.as_str().ok().map(str::to_owned))
+            .unwrap_or_else(|| commit.id().to_string().chars().take(7).collect());
+        recent.push(RecentCommit {
+            short_id,
+            subject: commit
+                .summary()
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_owned(),
+            time: commit.time().seconds(),
+        });
+        if recent.len() == RECENT_COMMITS {
+            break;
+        }
+        match commit.parent(0) {
+            Ok(parent) => commit = parent,
+            Err(_) => break,
+        }
+    }
+    recent
 }
 
-/// How many commits `branch` has that `upstream` lacks, and the reverse.
-fn ahead_behind(
+/// Counts each local branch against the default branch (`branch::default_base`): the
+/// default branch itself against its upstream, every other one against the default branch.
+/// `upstreams` holds the upstream tip of each entry of `local`, in order.
+fn compare_with_base(
     repo: &git2::Repository,
-    branch: &git2::Branch<'_>,
-    upstream: &git2::Branch<'_>,
-) -> Option<(u32, u32)> {
-    let local = branch.get().target()?;
-    let remote = upstream.get().target()?;
-    let (ahead, behind) = repo.graph_ahead_behind(local, remote).ok()?;
-    Some((
-        u32::try_from(ahead).unwrap_or(u32::MAX),
-        u32::try_from(behind).unwrap_or(u32::MAX),
-    ))
+    local: &mut [BranchEntry],
+    upstreams: &[Option<git2::Oid>],
+    remote: &[BranchEntry],
+) {
+    let origin_head = repo
+        .find_reference("refs/remotes/origin/HEAD")
+        .ok()
+        .and_then(|reference| {
+            reference
+                .symbolic_target()
+                .ok()
+                .flatten()
+                .map(str::to_owned)
+        })
+        .and_then(|target| target.strip_prefix("refs/remotes/").map(str::to_owned));
+    let listed: Vec<BranchEntry> = local.iter().chain(remote).cloned().collect();
+    let Some(base) = crate::branch::default_base(origin_head.as_deref(), &listed) else {
+        return;
+    };
+    let base_tip = repo
+        .revparse_single(&base.compared)
+        .ok()
+        .and_then(|object| object.peel_to_commit().ok())
+        .map(|commit| commit.id());
+    for (entry, upstream) in local.iter_mut().zip(upstreams) {
+        let (against, label) = if entry.name == base.name {
+            (*upstream, entry.upstream.clone())
+        } else {
+            (base_tip, Some(base.name.clone()))
+        };
+        let Some(tip) = repo
+            .revparse_single(&format!("refs/heads/{}", entry.name))
+            .ok()
+            .and_then(|object| object.peel_to_commit().ok())
+            .map(|commit| commit.id())
+        else {
+            continue;
+        };
+        let Some(against) = against else { continue };
+        let Ok((ahead, behind)) = repo.graph_ahead_behind(tip, against) else {
+            continue;
+        };
+        entry.ahead = u32::try_from(ahead).unwrap_or(u32::MAX);
+        entry.behind = u32::try_from(behind).unwrap_or(u32::MAX);
+        entry.compared_with = label;
+    }
 }
 
 fn tip_author_email(branch: &git2::Branch<'_>) -> Option<String> {
