@@ -21,9 +21,9 @@ use gpui::{
 
 use crate::action_registry::{Action, Args};
 use crate::diff_rows::{
-    Cell, Diffs, Layout, LineKey, Mode, Row, Selection, Side, SplitRow, SplitRows, StackFile,
-    build_rows, build_stack, change_counts, changed_keys_between, concat_hunks, controls,
-    default_side, file_at_row, file_notice, file_open_line, hunk_header_text, hunks_of,
+    Cell, Diffs, Layout, LineKey, Mode, Notice, Row, Selection, Side, SplitRow, SplitRows,
+    StackFile, build_rows, build_stack, change_counts, changed_keys_between, concat_hunks,
+    controls, default_side, file_at_row, file_notice, file_open_line, hunk_header_text, hunks_of,
     max_scroll_columns, next_changed_line, next_hunk_header, no_newline_mark, notice_text,
     open_file_refusal, open_target, prev_changed_line, prev_hunk_header, scroll_padding,
     split_cell_on_cursor, split_new_lines, split_rows, step_from_top, unified_new_lines,
@@ -317,6 +317,12 @@ pub struct DiffPane {
     base_of_slot: Vec<usize>,
     /// The file of each hunk of a stack, by hunk index.
     hunk_file: Vec<usize>,
+    /// A stack's hunk range and notice of each file, kept to lay the stack out again when a
+    /// file is marked viewed.
+    stack_specs: Vec<StackFile>,
+    /// The files marked viewed, by `viewed_key`. Kept while the app runs, across reads: a file
+    /// that changes since gets a new key and shows again.
+    viewed: HashSet<String>,
     /// The word marks and syntax colors of each hunk, by side and hunk index.
     marks: HashMap<(Side, usize), HunkMarks>,
     /// The width the threads' text was cut to: the list's, when it was last drawn.
@@ -378,6 +384,8 @@ impl DiffPane {
             base_of_slot: Vec::new(),
             hunk_file: Vec::new(),
             marks: HashMap::new(),
+            stack_specs: Vec::new(),
+            viewed: HashSet::new(),
             wrap_width: px(0.),
         }
     }
@@ -435,6 +443,56 @@ impl DiffPane {
         cx.notify();
     }
 
+    /// The key a file is marked viewed by: its path and its counts, so a file that changes
+    /// after it was viewed shows again.
+    fn viewed_key(file: &CommitFile) -> String {
+        format!("{}\0{}\0{}", file.path, file.added, file.deleted)
+    }
+
+    /// Lays the stack's rows out from its files, folding the files marked viewed.
+    fn lay_out_stack(&mut self) {
+        for (spec, file) in self.stack_specs.iter_mut().zip(&self.stack_files) {
+            spec.viewed = self.viewed.contains(&Self::viewed_key(file));
+        }
+        let stacked = build_stack(
+            hunks_of(self.unstaged.as_ref()),
+            &self.stack_specs,
+            self.stack_more,
+        );
+        self.unified_starts = stacked.unified_starts;
+        self.split_starts = stacked.split_starts;
+        self.rows = stacked.rows;
+        self.split = SplitRows {
+            rows: stacked.split,
+            of_unified: Vec::new(),
+        };
+    }
+
+    /// How many files of the stack are marked viewed.
+    fn viewed_count(&self) -> usize {
+        self.stack_specs.iter().filter(|spec| spec.viewed).count()
+    }
+
+    /// Marks file `file` of the stack viewed, folding its hunks, or shows them again. A file at
+    /// the top stays at the top.
+    fn toggle_viewed(&mut self, file: usize, cx: &mut Context<Self>) {
+        let Some(meta) = self.stack_files.get(file) else {
+            return;
+        };
+        let key = Self::viewed_key(meta);
+        if !self.viewed.remove(&key) {
+            self.viewed.insert(key);
+        }
+        let at_top =
+            file_at_row(self.starts_for(self.layout), self.base_of(self.top_row())) == file;
+        self.lay_out_stack();
+        self.rebuild_slots(cx);
+        if at_top {
+            self.scroll_to_file(file);
+        }
+        cx.notify();
+    }
+
     /// Shows every file of a commit (H4c) in one list, the first `files.len()`
     /// of them, and scrolls it so that file `focus` is at the top. `diffs` has
     /// one diff per file, in order. Nothing is selected and there is no cursor.
@@ -453,20 +511,21 @@ impl DiffPane {
             .enumerate()
             .flat_map(|(file, range)| range.clone().map(move |_| file))
             .collect();
-        let spec: Vec<StackFile> = files
+        self.stack_specs = files
             .iter()
             .zip(ranges)
             .map(|(file, hunks)| {
                 let renamed = file.old_path.is_some();
                 let notice = file_notice(file.change, renamed, file.binary, !hunks.is_empty());
-                StackFile { hunks, notice }
+                StackFile {
+                    hunks,
+                    notice,
+                    viewed: false,
+                }
             })
             .collect();
-        let stacked = build_stack(&hunks, &spec, more);
         self.stack_files = files;
         self.stack_more = more;
-        self.unified_starts = stacked.unified_starts;
-        self.split_starts = stacked.split_starts;
         self.unstaged = Some(FileDiff {
             path: String::new(),
             old_path: None,
@@ -475,11 +534,7 @@ impl DiffPane {
         });
         self.staged = None;
         self.side = Side::Unstaged;
-        self.rows = stacked.rows;
-        self.split = SplitRows {
-            rows: stacked.split,
-            of_unified: Vec::new(),
-        };
+        self.lay_out_stack();
         self.scroll_columns = 0;
         self.selection.clear();
         self.visual = None;
@@ -867,6 +922,10 @@ impl DiffPane {
     fn scroll_across(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let dx = event.delta.pixel_delta(px(ROW_HEIGHT)).x;
         if dx == px(0.) {
+            // A stack's pinned file header follows the file at the top.
+            if !self.stack_files.is_empty() {
+                cx.notify();
+            }
             return;
         }
         let max = max_scroll_columns(self.diffs(), self.side);
@@ -1360,8 +1419,7 @@ impl DiffPane {
                     .min_w(px(0.))
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_color(theme::muted())
-                    .child(hunk_header_text(hunk)),
+                    .child(hunk_title(hunk)),
             )
             .children(controls(self.mode).chunk_actions.then_some(buttons))
             .into_any_element()
@@ -1454,6 +1512,44 @@ impl DiffPane {
     fn banner_row(&self, row: Row, cx: &Context<Self>) -> AnyElement {
         match row {
             Row::FileHeader { file } => self.file_row(file, cx),
+            Row::Notice {
+                file,
+                notice: Notice::Viewed,
+            } => div()
+                .id(("diff-viewed-notice", file))
+                .h(px(ROW_HEIGHT))
+                .w_full()
+                .px_3()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_color(theme::muted())
+                .child("Viewed.")
+                .child(
+                    div()
+                        .text_color(theme::accent())
+                        .cursor_pointer()
+                        .hover(gpui::Styled::underline)
+                        .child("Show diff"),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.toggle_viewed(file, cx);
+                }))
+                .into_any_element(),
+            Row::Notice {
+                notice: notice @ Notice::Unchanged(_),
+                ..
+            } => div()
+                .h(px(ROW_HEIGHT))
+                .w_full()
+                .pl(px(THREAD_INSET + 44. * 2. + 8.))
+                .flex()
+                .items_center()
+                .bg(theme::panel())
+                .text_xs()
+                .text_color(theme::muted())
+                .child(notice_text(notice))
+                .into_any_element(),
             Row::Notice { notice, .. } => text_row(&notice_text(notice), theme::muted()),
             Row::MoreFiles { count } => text_row(
                 &format!("and {count} more files, not shown."),
@@ -1509,6 +1605,47 @@ impl DiffPane {
                     .child(file_counts(meta)),
             )
             .child(self.open_file_control(file, cx))
+            .child(self.viewed_control(file, cx))
+            .into_any_element()
+    }
+
+    /// In a stack, the header of the file at the top of the list, pinned over the list once the
+    /// file's own header has scrolled out of view.
+    fn pinned_header(&self, cx: &Context<Self>) -> Option<Div> {
+        if self.mode != Mode::ReadOnly || self.stack_files.is_empty() {
+            return None;
+        }
+        let top = self.base_of(self.top_row());
+        let starts = self.starts_for(self.layout);
+        let file = file_at_row(starts, top);
+        if starts.get(file).is_none_or(|&start| start >= top) {
+            return None;
+        }
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .shadow_sm()
+                .child(self.file_row(file, cx)),
+        )
+    }
+
+    /// The Viewed box of file `file`'s header: checked folds the file's hunks away.
+    fn viewed_control(&self, file: usize, cx: &Context<Self>) -> AnyElement {
+        let checked = self.stack_specs.get(file).is_some_and(|spec| spec.viewed);
+        let view = cx.entity().downgrade();
+        div()
+            .flex_none()
+            .child(crate::components::check_row(
+                ("diff-viewed", file),
+                checked,
+                "Viewed",
+                move |_, cx| {
+                    let _ = view.update(cx, |this, cx| this.toggle_viewed(file, cx));
+                },
+            ))
             .into_any_element()
     }
 
@@ -1553,11 +1690,32 @@ impl DiffPane {
     /// The header above a stack: how many files it lists, and the layout switch.
     fn stack_header(&self, cx: &Context<Self>) -> Div {
         let count = self.stack_files.len();
+        let viewed = self.viewed_count();
         let label = match (count, self.stack_more > 0) {
-            (1, false) => "1 file".to_owned(),
-            (count, false) => format!("{count} files"),
-            (count, true) => format!("First {count} files"),
+            (1, false) => format!("{viewed} of 1 file viewed"),
+            (count, false) => format!("{viewed} of {count} files viewed"),
+            (count, true) => format!("{viewed} of the first {count} files viewed"),
         };
+        #[allow(clippy::cast_precision_loss)]
+        let share = if count == 0 {
+            0.
+        } else {
+            viewed as f32 / count as f32
+        };
+        let progress = div()
+            .flex_none()
+            .w(px(160.))
+            .h(px(4.))
+            .rounded(px(2.))
+            .bg(theme::hairline())
+            .overflow_hidden()
+            .child(
+                div()
+                    .h_full()
+                    .w(px(160. * share))
+                    .rounded(px(2.))
+                    .bg(theme::accent()),
+            );
         div()
             .flex()
             .flex_row()
@@ -1569,7 +1727,15 @@ impl DiffPane {
             .bg(theme::panel())
             .border_b_1()
             .border_color(theme::hairline())
-            .child(div().text_color(theme::muted()).child(label))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .child(div().text_color(theme::muted()).child(label))
+                    .child(progress),
+            )
             .when(self.layout_switch, |row| {
                 row.child(self.layout_selector(cx))
             })
@@ -2137,6 +2303,33 @@ pub(crate) fn state_icon(placed: &PlacedThread) -> Icon {
     }
 }
 
+/// A hunk header's text: the code it is in, then the commit that wrote it, when known.
+fn hunk_title(hunk: &gm_schema::Hunk) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .min_w(px(0.))
+                .overflow_hidden()
+                .text_ellipsis()
+                .text_color(theme::muted())
+                .child(hunk_header_text(hunk)),
+        )
+        .children(hunk.commit.clone().map(|commit| {
+            div()
+                .flex_none()
+                .px(px(7.))
+                .rounded(px(9.))
+                .text_xs()
+                .bg(theme::ground())
+                .text_color(theme::muted())
+                .child(format!("in {commit}"))
+        }))
+}
+
 /// A small word in a rounded outline: a thread's state, or `Agent`.
 pub(crate) fn tag(text: &'static str, colour: Hsla) -> Div {
     div()
@@ -2287,15 +2480,25 @@ fn binding(action: &str, keys: &'static str, context: &'static str) -> KeyBindin
 impl Render for DiffPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_width(cx);
-        let body = match self.placeholder() {
-            Some(message) => div()
+        let body = if let Some(message) = self.placeholder() {
+            div()
                 .flex_1()
                 .px_3()
                 .py_2()
                 .text_color(theme::muted())
                 .child(message)
-                .into_any_element(),
-            None => self.list(cx, self.padding_rows(window)),
+                .into_any_element()
+        } else {
+            let list = self.list(cx, self.padding_rows(window));
+            div()
+                .flex_1()
+                .min_h(px(0.))
+                .relative()
+                .flex()
+                .flex_col()
+                .child(list)
+                .children(self.pinned_header(cx))
+                .into_any_element()
         };
         let context = match self.mode {
             Mode::Working => CONTEXT,
