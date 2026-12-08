@@ -39,7 +39,7 @@ use crate::new_stash::NewStashDialog;
 use crate::palette::Palette;
 use crate::palette_view::PaletteView;
 use crate::project_menu::ProjectMenu;
-use crate::quick_open_view::{self, QuickOpenView};
+use crate::quick_open_view::QuickOpenView;
 use crate::recent::{self, Recents};
 use crate::reflog;
 use crate::resize;
@@ -266,13 +266,9 @@ impl StatusView {
         let code_focus = cx.focus_handle();
         let recent_store = recent::default_file().map(|file| Arc::new(recent::Store::new(file)));
         let recents = recent_store.as_ref().map_or_default(|store| store.load());
-        let project_menu = ProjectMenu::new(cx.focus_handle());
-        let branch_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
-        let branch_menu = BranchMenu::new(branch_filter.clone());
+        let project_menu = ProjectMenu::default();
+        let branch_menu = BranchMenu::new(window, cx);
         let member_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
-        let quick_open_input = cx.new(|cx| {
-            TextArea::new("Find a file by name  (name:line opens at a line)", cx).with_lines(1, 1)
-        });
         let search_query =
             cx.new(|cx| TextArea::new("Search the text of the files", cx).with_lines(1, 1));
         let search_paths = cx.new(|cx| {
@@ -316,9 +312,6 @@ impl StatusView {
         commit_diff_pane.update(cx, |pane, cx| pane.set_layout(settings.diff_layout, cx));
         compare_diff_pane.update(cx, |pane, cx| pane.set_layout(settings.diff_layout, cx));
         let mut subscriptions = vec![
-            cx.observe(&branch_filter, |this, filter, cx| {
-                this.on_branch_filter_changed(&filter, cx);
-            }),
             cx.observe(&member_filter, |this, _, cx| {
                 this.on_member_filter_changed(cx);
             }),
@@ -334,13 +327,6 @@ impl StatusView {
             cx.observe(&conflict_result, |this, _, cx| {
                 this.on_conflict_result_changed(cx);
             }),
-            cx.subscribe_in(
-                &branch_filter,
-                window,
-                |this, _, event: &TextAreaEvent, window, cx| {
-                    this.on_branch_filter_event(*event, window, cx);
-                },
-            ),
             cx.subscribe_in(
                 &composer,
                 window,
@@ -385,11 +371,6 @@ impl StatusView {
                 cx.notify();
             }),
         ];
-        subscriptions.extend(quick_open_view::subscriptions(
-            &quick_open_input,
-            window,
-            cx,
-        ));
         subscriptions.extend(shell_search::subscriptions(
             &search_query,
             &search_paths,
@@ -439,7 +420,7 @@ impl StatusView {
             context_menu: ContextMenu::default(),
             palette: Palette::default(),
             palette_view: PaletteView::new(window, cx),
-            quick_open_view: QuickOpenView::new(quick_open_input),
+            quick_open_view: QuickOpenView::new(window, cx),
             code_view: CodeView::new(),
             search_view: SearchView::new(search_query, search_paths),
             worktree_dialog: None,
@@ -1535,6 +1516,7 @@ impl StatusView {
 impl Render for StatusView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_context_menu(window, cx);
+        self.sync_project_menu(window, cx);
         let (sidebar_width, left_width, commit_height) = self.fitted_sizes(window);
         window_chrome::sync_client_inset(window);
         let app = div()
