@@ -19,7 +19,6 @@ use crate::palette::{self, Candidate, Choice, Hit, Line, Palette, Stage};
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::theme;
 use crate::view::StatusView;
-use crate::window_chrome;
 
 const ROW_HEIGHT: f32 = 24.;
 const WIDTH: f32 = 560.;
@@ -596,7 +595,7 @@ fn row_element(
             row.hover(|style| style.bg(theme::cursor_row()))
         })
         .when(name_fit::needs_hover(&full), |row| {
-            row.tooltip(window_chrome::hint(full))
+            row.tooltip(crate::components::hint(full))
         })
         .child(name_label(&candidate.label, &found.ranges))
         .children(note.map(|text| {

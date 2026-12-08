@@ -187,3 +187,12 @@ pub fn check_row(
         .text_sm()
         .on_click(move |_, window, cx| on_toggle(window, cx))
 }
+
+/// A hint card for `.tooltip(...)`: the full name of an item or the title of an
+/// icon-only button's action (DESIGN.md, Notices and tooltips).
+pub fn hint(
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+    let text: SharedString = text.into();
+    move |window, cx| gpui::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+}

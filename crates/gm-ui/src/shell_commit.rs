@@ -12,7 +12,6 @@ use crate::resize::{self, COMMIT};
 use crate::resize_handle::{self, Edge};
 use crate::theme;
 use crate::view::StatusView;
-use crate::window_chrome;
 
 /// The subject length a commit should not pass.
 const SUBJECT_LIMIT: usize = 72;
@@ -33,7 +32,7 @@ fn commit_button(branch: &str, enabled: bool, cx: &mut Context<StatusView>) -> S
         .id("commit-button")
         .w_full()
         .when(name_fit::needs_hover(&full), |this| {
-            this.tooltip(window_chrome::hint(full))
+            this.tooltip(crate::components::hint(full))
         })
         .h(px(28.))
         .flex()

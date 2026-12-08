@@ -14,7 +14,6 @@ use crate::reflog;
 use crate::stashes;
 use crate::theme;
 use crate::view::StatusView;
-use crate::window_chrome;
 use crate::workspace_list;
 
 const ROW_HEIGHT: f32 = 24.;
@@ -565,7 +564,7 @@ impl StatusView {
                     .child(text)
             }));
         let row = match reason {
-            Some(reason) if shortcut.is_some() => row.tooltip(window_chrome::hint(reason)),
+            Some(reason) if shortcut.is_some() => row.tooltip(crate::components::hint(reason)),
             _ => row,
         };
         row.on_mouse_down(

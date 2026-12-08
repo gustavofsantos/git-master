@@ -15,7 +15,6 @@ use crate::model::{CommitPage, CommitPane};
 use crate::sync_state::{self, Standing};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::window_chrome;
 
 /// Height of the title bar: the name row over the subtitle row.
 pub(crate) const HEIGHT: Pixels = px(44.);
@@ -260,7 +259,9 @@ impl StatusView {
                         this.run_action(action, &args, window, cx);
                     }),
                 ),
-            (_, Some(reason)) => main.cursor_default().tooltip(window_chrome::hint(reason)),
+            (_, Some(reason)) => main
+                .cursor_default()
+                .tooltip(crate::components::hint(reason)),
             (None, None) => main.cursor_default(),
         };
         let caret = div()
