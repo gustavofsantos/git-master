@@ -4,12 +4,14 @@
 //! nothing that a key or a button would refuse. A click on an enabled item runs
 //! it through `run_action`, like every other path.
 
+use gpui::component::menu::{PopupMenu, PopupMenuItem};
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, Pixels, Point, Stateful, Window, anchored, deferred,
-    div, prelude::*, px,
+    Context, DismissEvent, Div, Entity, Focusable as _, Pixels, Point, Subscription, WeakEntity,
+    Window, anchored, deferred, div, prelude::*, px,
 };
 
 use crate::action_registry::{Action, Args, Context as ActionContext, Reason};
+use crate::components::{self, Tone};
 use crate::reflog;
 use crate::stashes;
 use crate::theme;
@@ -302,9 +304,12 @@ pub(crate) struct Open {
     armed: Option<Item>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct ContextMenu {
     pub(crate) open: Option<Open>,
+    /// The kit's menu drawn for `open`, and the target it was built for. Made at
+    /// the next frame, when a window is at hand.
+    kit: Option<(Entity<PopupMenu>, Target, Subscription)>,
 }
 
 impl StatusView {
@@ -462,116 +467,95 @@ impl StatusView {
         }
     }
 
+    /// Makes or drops the kit's menu so it matches the open menu. Called at
+    /// every frame before the layer is drawn; a new menu takes the keyboard.
+    pub(crate) fn sync_context_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self
+            .context_menu
+            .open
+            .as_ref()
+            .map(|open| open.target.clone());
+        let built = self
+            .context_menu
+            .kit
+            .as_ref()
+            .map(|(_, target, _)| target.clone());
+        if wanted == built {
+            return;
+        }
+        self.context_menu.kit = None;
+        let Some(target) = wanted else { return };
+        let items = self.menu_items(&target);
+        let view = cx.entity().downgrade();
+        // The keyboard goes back to the file list when the menu closes.
+        let back = self.list_focus.clone();
+        let menu = PopupMenu::build(window, cx, move |mut menu, _, _| {
+            menu = menu
+                .action_context(back)
+                .min_w(px(MENU_WIDTH))
+                .max_w(px(MENU_MAX_WIDTH));
+            for (section, group) in sections(&items).into_iter().enumerate() {
+                if section > 0 {
+                    menu = menu.separator();
+                }
+                for item in group {
+                    menu = menu.item(kit_item(item, view.clone()));
+                }
+            }
+            menu
+        });
+        // The kit closes its menu on Escape, a click outside or a chosen item; a
+        // destructive item keeps the menu open for its question.
+        let subscription = cx.subscribe(&menu, |this, _, _: &DismissEvent, cx| {
+            if this
+                .context_menu
+                .open
+                .as_ref()
+                .is_some_and(|open| open.armed.is_none())
+            {
+                this.close_context_menu(cx);
+            }
+        });
+        window.focus(&menu.focus_handle(cx), cx);
+        self.context_menu.kit = Some((menu, target, subscription));
+    }
+
     /// The menu and the layer under it that closes it on any click outside.
     /// Drawn last, so it sits above the whole window.
     pub(crate) fn context_menu_layer(&self, cx: &Context<Self>) -> Div {
         let Some(open) = self.context_menu.open.as_ref() else {
             return div();
         };
-        let items = self.menu_items(&open.target);
-        let groups = sections(&items);
-        let outside = div()
-            .absolute()
-            .size_full()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_context_menu(cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_context_menu(cx)),
-            );
         let body = if let Some(item) = &open.armed {
-            Self::confirm_panel(item, &open.target, cx).into_any_element()
+            div()
+                .min_w(px(MENU_WIDTH))
+                .max_w(px(MENU_MAX_WIDTH))
+                .bg(theme::panel())
+                .border_1()
+                .border_color(theme::hairline_strong())
+                .rounded_md()
+                .shadow_lg()
+                .occlude()
+                .child(Self::confirm_panel(item, &open.target, cx))
+                .into_any_element()
+        } else if let Some((menu, _, _)) = &self.context_menu.kit {
+            menu.clone().into_any_element()
         } else {
-            let mut body = div().flex().flex_col().py_1();
-            for (section, group) in groups.iter().enumerate() {
-                if section > 0 {
-                    body = body.child(separator());
-                }
-                for item in *group {
-                    body = body.child(Self::item_row(item, cx));
-                }
-            }
-            body.into_any_element()
+            div().into_any_element()
         };
+        let view = cx.entity().downgrade();
         // Anchored at the pointer and measured by GPUI, so the menu stays inside
         // the window whatever its height.
-        div().absolute().inset_0().child(outside).child(deferred(
-            anchored()
-                .position(open.position)
-                .snap_to_window_with_margin(px(MARGIN))
-                .child(
-                    div()
-                        // Sized to the longest label and reason, between the two widths above.
-                        .min_w(px(MENU_WIDTH))
-                        .max_w(px(MENU_MAX_WIDTH))
-                        .overflow_hidden()
-                        .bg(theme::panel())
-                        .border_1()
-                        .border_color(theme::hairline_strong())
-                        .rounded_md()
-                        .shadow_lg()
-                        .occlude()
-                        .child(body),
-                ),
-        ))
-    }
-
-    /// One item: its title, and on the right its shortcut or, when it cannot run,
-    /// the reason. A destructive item is red.
-    fn item_row(item: &Item, cx: &Context<Self>) -> Stateful<Div> {
-        let index = item.action as usize;
-        let enabled = item.state.is_ok();
-        let colour = if !enabled {
-            theme::faint()
-        } else if item.destructive() {
-            theme::removed_fg()
-        } else {
-            theme::text()
-        };
-        // The shortcut stays on the row even when the item cannot run yet; the
-        // reason then moves to a hint. Without a shortcut the reason is the note.
-        let reason = item.state.err();
-        let shortcut = item.action.shortcut_label();
-        let note = shortcut.clone().or_else(|| reason.map(str::to_owned));
-        let clicked = item.clone();
-        let row = div()
-            .id(("menu-item", index))
-            .h(px(ROW_HEIGHT))
-            .px_3()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_4()
-            .text_color(colour)
-            .when(enabled, |row| {
-                row.cursor_pointer()
-                    .hover(|style| style.bg(theme::selected_row()))
-            })
-            .child(div().flex_none().whitespace_nowrap().child(item.label()))
-            .children(note.map(|text| {
-                // The note gives way first: a reason that does not fit ends in an ellipsis.
-                div()
-                    .min_w(px(0.))
-                    .overflow_hidden()
-                    .text_xs()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_color(theme::muted())
-                    .child(text)
-            }));
-        let row = match reason {
-            Some(reason) if shortcut.is_some() => row.tooltip(crate::components::hint(reason)),
-            _ => row,
-        };
-        row.on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.choose_menu_item(clicked.clone(), window, cx);
-            }),
+        components::modal(
+            deferred(
+                anchored()
+                    .position(open.position)
+                    .snap_to_window_with_margin(px(MARGIN))
+                    .child(body),
+            ),
+            move |_, cx| {
+                let _ = view.update(cx, StatusView::close_context_menu);
+            },
         )
     }
 
@@ -580,13 +564,13 @@ impl StatusView {
     fn confirm_panel(item: &Item, target: &Target, cx: &Context<Self>) -> Div {
         let subject = target.subject();
         let confirm = item.clone();
-        let confirm_destructive = item.destructive();
         div()
             .px_3()
             .py_2()
             .flex()
             .flex_col()
             .gap_2()
+            .text_color(theme::text())
             .child(if item.destructive() {
                 format!("{} to {subject}? This cannot be undone.", item.label())
             } else {
@@ -600,50 +584,80 @@ impl StatusView {
                     .flex()
                     .flex_row()
                     .gap_2()
-                    .child(
-                        div()
-                            .id("menu-confirm-cancel")
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(theme::button_border())
-                            .cursor_pointer()
-                            .child("Cancel")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                                    this.close_context_menu(cx);
-                                }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("menu-confirm")
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(theme::button_border())
-                            .when(confirm_destructive, |this| {
-                                this.text_color(theme::removed_fg())
-                            })
-                            .cursor_pointer()
-                            .child(item.label())
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                                    this.close_context_menu(cx);
-                                    this.run_action(confirm.action, &confirm.args, window, cx);
-                                }),
-                            ),
-                    ),
+                    .child(components::action(
+                        "menu-confirm-cancel",
+                        "Cancel",
+                        Tone::Quiet,
+                        cx.listener(|this, _, _, cx| this.close_context_menu(cx)),
+                    ))
+                    .child(components::action(
+                        "menu-confirm",
+                        item.label(),
+                        if item.destructive() {
+                            Tone::Destructive
+                        } else {
+                            Tone::Primary
+                        },
+                        cx.listener(move |this, _, window, cx| {
+                            this.close_context_menu(cx);
+                            this.run_action(confirm.action, &confirm.args, window, cx);
+                        }),
+                    )),
             )
     }
 }
 
-fn separator() -> Div {
-    div().h(px(1.)).my_1().bg(theme::hairline())
+/// One item of the kit's menu: its title, red when destructive, and on the right
+/// its shortcut or, when it cannot run, the reason. An item that cannot run is
+/// dimmed and skipped by the keyboard; its reason stays readable.
+fn kit_item(item: &Item, view: WeakEntity<StatusView>) -> PopupMenuItem {
+    let enabled = item.state.is_ok();
+    let colour = if !enabled {
+        theme::faint()
+    } else if item.destructive() {
+        theme::removed_fg()
+    } else {
+        theme::text()
+    };
+    let label = item.label();
+    // The shortcut stays on the row even when the item cannot run yet; the
+    // reason then moves to a hint. Without a shortcut the reason is the note.
+    let shortcut = item.action.shortcut_label();
+    let reason = item.state.err();
+    let hint = reason.filter(|_| shortcut.is_some());
+    let note = shortcut.or_else(|| reason.map(str::to_owned));
+    let id = item.action as usize;
+    let chosen = item.clone();
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .id(("menu-item", id))
+            .when_some(hint, |row, reason| row.tooltip(components::hint(reason)))
+            .h(px(ROW_HEIGHT))
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .text_color(colour)
+            .child(div().flex_none().whitespace_nowrap().child(label))
+            .children(note.clone().map(|text| {
+                // The note gives way first: a reason that does not fit ends in an ellipsis.
+                div()
+                    .min_w(px(0.))
+                    .overflow_hidden()
+                    .text_xs()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_color(theme::muted())
+                    .child(text)
+            }))
+    })
+    .disabled(!enabled)
+    .on_click(move |_, window, cx| {
+        let item = chosen.clone();
+        let _ = view.update(cx, |this, cx| this.choose_menu_item(item, window, cx));
+    })
 }
 
 #[cfg(test)]
