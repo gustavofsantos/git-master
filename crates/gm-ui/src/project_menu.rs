@@ -82,7 +82,7 @@ impl StatusView {
         }
         self.branch_menu.open = false;
         self.project_menu.open = true;
-        self.project_menu.focus.focus(window);
+        self.project_menu.focus.focus(window, cx);
         // The directory checks run off the UI thread; the rows say "missing"
         // once they are known.
         let paths = self.recents.paths().to_vec();
@@ -106,7 +106,7 @@ impl StatusView {
 
     pub(crate) fn close_project_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.project_menu.open = false;
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 

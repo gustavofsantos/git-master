@@ -2,8 +2,8 @@
 //! plus the commit shortcut and a subject-line check.
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, KeyBinding, Render,
-    Window, actions, div, prelude::*,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Window,
+    actions, div, prelude::*,
 };
 
 use crate::text_area::{self, TextArea};
@@ -60,7 +60,7 @@ impl Composer {
 /// Registers the composer's keys and the text area's keys. Call once at startup.
 pub fn bind_keys(cx: &mut App) {
     text_area::bind_keys(cx);
-    cx.bind_keys([KeyBinding::new(
+    cx.bind_keys([crate::key_binding::bind(
         "secondary-enter",
         CommitRequested,
         Some(KEY_CONTEXT),
@@ -116,7 +116,8 @@ mod tests {
     #[test]
     fn the_commit_shortcut_is_a_valid_key_binding() {
         // A malformed keystroke panics when bound at startup; this catches it earlier.
-        let binding = KeyBinding::new("secondary-enter", CommitRequested, Some(KEY_CONTEXT));
+        let binding =
+            crate::key_binding::bind("secondary-enter", CommitRequested, Some(KEY_CONTEXT));
         assert_eq!(binding.keystrokes().len(), 1);
     }
 

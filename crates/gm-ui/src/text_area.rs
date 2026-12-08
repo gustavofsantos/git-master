@@ -183,7 +183,7 @@ impl TextArea {
 
     /// Focuses the area and starts its caret blinking.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.restart_blink(window, cx);
     }
 
@@ -491,7 +491,7 @@ impl Render for TextArea {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll))
+            .on_scroll(cx.listener(Self::on_scroll))
             // The clip keeps scrolled text inside the rows; the padding sits
             // outside it so no half row shows above or below.
             .child(

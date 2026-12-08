@@ -3,8 +3,8 @@
 //! open while the engine writes, and shows the engine's refusal in place.
 
 use gpui::{
-    App, Context, Div, Entity, FontWeight, KeyBinding, MouseButton, MouseDownEvent, Stateful,
-    Subscription, Window, actions, div, prelude::*, px,
+    App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription,
+    Window, actions, div, prelude::*, px,
 };
 
 use std::collections::HashSet;
@@ -38,7 +38,7 @@ pub(crate) struct ReviewBox {
 
 /// Registers the box's send key. Call once at startup.
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new(
+    cx.bind_keys([crate::key_binding::bind(
         "secondary-enter",
         SendReviewComment,
         Some(KEY_CONTEXT),
@@ -188,13 +188,14 @@ impl StatusView {
     }
 
     /// Gives the keyboard to the diff shown on the Changes page.
-    fn focus_shown_diff(&self, window: &mut Window, cx: &Context<Self>) {
+    fn focus_shown_diff(&self, window: &mut Window, cx: &mut Context<Self>) {
         let pane = if self.model.compare.tab == crate::compare::ChangesTab::Uncommitted {
             &self.diff_pane
         } else {
             &self.compare_diff_pane
         };
-        window.focus(&pane.read(cx).focus_handle());
+        let handle = pane.read(cx).focus_handle();
+        window.focus(&handle, cx);
     }
 
     /// The box, under the diff, when it is open.

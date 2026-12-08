@@ -392,7 +392,7 @@ impl StatusView {
         else {
             return;
         };
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         self.select_row(index, cx);
         self.open_menu(Target::File(path), position, cx);
     }

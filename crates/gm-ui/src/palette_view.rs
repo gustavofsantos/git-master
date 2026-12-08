@@ -117,7 +117,7 @@ impl StatusView {
     /// Closes the palette and gives the keys back to the change list.
     pub(crate) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.palette.close();
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -413,7 +413,7 @@ impl StatusView {
                     },
                 ),
             )
-            .track_scroll(self.palette_view.scroll.clone())
+            .track_scroll(&self.palette_view.scroll)
             .h(px(height))
             .into_any_element()
         }

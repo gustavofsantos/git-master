@@ -181,7 +181,7 @@ impl StatusView {
         });
         self.model.removal.begin_inspect(id, path.to_owned());
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.removal_dialog = Some(RemoveDialog {
             path: path.to_owned(),
             confirmed: false,
@@ -193,7 +193,7 @@ impl StatusView {
 
     pub(crate) fn close_remove_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.removal_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -257,7 +257,7 @@ impl StatusView {
         match outcome {
             Ok(path) => {
                 self.removal_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&format!("Removed worktree at {path}"), cx);
             }
             Err(message) => match self.removal_dialog.as_mut() {

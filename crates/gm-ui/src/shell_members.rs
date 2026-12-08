@@ -88,7 +88,7 @@ impl StatusView {
 
     pub(crate) fn close_member_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.member_picker.member = None;
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 

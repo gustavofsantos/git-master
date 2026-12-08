@@ -597,7 +597,7 @@ impl StatusView {
 
     pub(crate) fn close_workspace_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.workspace_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -1005,13 +1005,13 @@ impl StatusView {
             Ok(path) if adding.is_some() => {
                 self.workspace_dialog = None;
                 self.model.members.forget();
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 let name = crate::workspace_list::folder_name(&path);
                 self.notify_user(&format!("Added to workspace {name}"), cx);
             }
             Ok(path) => {
                 self.workspace_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&format!("Created workspace at {path}"), cx);
                 self.open_worktree(&path, cx);
             }

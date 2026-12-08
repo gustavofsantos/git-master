@@ -139,7 +139,7 @@ impl StatusView {
 
     pub(crate) fn close_prune_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.prune_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -174,7 +174,7 @@ impl StatusView {
         match outcome {
             Ok(count) => {
                 self.prune_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 let plural = if count == 1 { "" } else { "s" };
                 self.notify_user(&format!("Pruned {count} worktree record{plural}."), cx);
             }

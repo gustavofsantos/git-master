@@ -124,7 +124,7 @@ impl StatusView {
     /// Closes the list and gives the keys back to the change list.
     pub(crate) fn close_branch_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.branch_menu.open = false;
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -266,7 +266,7 @@ impl StatusView {
                     },
                 ),
             )
-            .track_scroll(self.branch_menu.scroll.clone())
+            .track_scroll(&self.branch_menu.scroll)
             .h(px(height))
             .into_any_element()
         };

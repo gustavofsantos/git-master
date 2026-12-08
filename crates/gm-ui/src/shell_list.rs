@@ -117,8 +117,8 @@ impl StatusView {
             }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window: &mut Window, _| {
-                    this.list_focus.focus(window);
+                cx.listener(|this, _: &MouseDownEvent, window: &mut Window, cx| {
+                    this.list_focus.focus(window, cx);
                 }),
             )
             .child(match self.placeholder() {
@@ -171,7 +171,7 @@ impl StatusView {
                         },
                     ),
                 )
-                .track_scroll(self.scroll.clone())
+                .track_scroll(&self.scroll)
                 .flex_1()
                 .min_h(px(0.))
                 .into_any_element(),

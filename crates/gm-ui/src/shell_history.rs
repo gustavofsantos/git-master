@@ -1106,7 +1106,7 @@ impl StatusView {
     ) {
         self.select_commit_file(index, cx);
         let handle = self.commit_diff_pane.read(cx).focus_handle();
-        window.focus(&handle);
+        window.focus(&handle, cx);
     }
 
     /// Back to the commit view, from its button or Escape.

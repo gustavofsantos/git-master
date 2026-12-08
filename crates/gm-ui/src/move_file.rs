@@ -1311,14 +1311,14 @@ impl StatusView {
     pub(crate) fn close_move_popover_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_move_popover(cx);
         self.move_popover = None;
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
     }
 
     /// Once the state has closed the popover (a move succeeded), the view lets it go too.
-    pub(crate) fn sync_move_popover(&mut self, window: &mut Window) {
+    pub(crate) fn sync_move_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.move_popover.is_some() && self.model.move_file.popover.is_none() {
             self.move_popover = None;
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
     }
 

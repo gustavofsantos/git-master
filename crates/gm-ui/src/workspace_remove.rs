@@ -249,7 +249,7 @@ impl StatusView {
             .workspace_removal
             .begin_inspect(id, path.to_owned());
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.workspace_removal_dialog = Some(RemoveWorkspaceDialog {
             path: path.to_owned(),
             member: None,
@@ -281,7 +281,7 @@ impl StatusView {
             .workspace_removal
             .begin_inspect(id, member_key(&workspace, &member));
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.workspace_removal_dialog = Some(RemoveWorkspaceDialog {
             path: workspace,
             member: Some(member),
@@ -299,7 +299,7 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         if self.workspace_removal_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -381,7 +381,7 @@ impl StatusView {
             (Ok(_), Some(member)) => {
                 self.workspace_removal_dialog = None;
                 self.model.members.forget();
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.request_workspaces();
                 self.notify_user(&format!("Removed {member} from the workspace"), cx);
             }
@@ -411,7 +411,7 @@ impl StatusView {
                     return;
                 }
                 self.workspace_removal_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.request_workspaces();
                 self.notify_user(&format!("Removed workspace at {path}"), cx);
             }

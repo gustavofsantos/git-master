@@ -380,8 +380,8 @@ impl StatusView {
             .track_focus(&self.list_focus)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window: &mut Window, _| {
-                    this.list_focus.focus(window);
+                cx.listener(|this, _: &MouseDownEvent, window: &mut Window, cx| {
+                    this.list_focus.focus(window, cx);
                 }),
             )
             .child(
@@ -514,7 +514,7 @@ impl StatusView {
     ) {
         self.select_compare_file(index, cx);
         let handle = self.compare_diff_pane.read(cx).focus_handle();
-        window.focus(&handle);
+        window.focus(&handle, cx);
     }
 
     /// Escape in the diff: the file's diff closes and the list is shown alone.

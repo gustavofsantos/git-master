@@ -128,7 +128,7 @@ impl StatusView {
             return;
         };
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.drop_stash_dialog = Some(DropStashDialog {
             entry,
             focus,
@@ -139,7 +139,7 @@ impl StatusView {
 
     pub(crate) fn close_drop_stash_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.drop_stash_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -170,7 +170,7 @@ impl StatusView {
         match outcome {
             Outcome::Dropped(index) => {
                 self.drop_stash_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&dropped_notice(index), cx);
             }
             Outcome::Failed(message) => match self.drop_stash_dialog.as_mut() {
