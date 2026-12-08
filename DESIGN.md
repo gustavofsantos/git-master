@@ -255,7 +255,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 
 ## Components
 
-Every component below is built from `crates/gm-ui/src/components.rs`, the design's vocabulary on GPUI Kit; a screen composes those and never styles a button, checkbox or dialog by hand. A new component goes there first.
+Every component below is built on GPUI Kit: buttons, checkboxes, dialogs, hints and tabs through `crates/gm-ui/src/components.rs`, the design's vocabulary on the kit; text boxes through `text_area.rs`; context, repository and branch menus on the kit's popup menu; the palette, Quick Open and the branch list on the kit's command list; panel edges on the kit's resize handle. A screen composes those and never styles a control by hand. A new component, or a v2 change to one, goes there first, so every screen picks it up.
 
 ### Buttons
 
@@ -290,7 +290,7 @@ Context menus and the branch and repository menus are floating panels with the s
 
 ### Command palette
 
-`⌘K` / `Ctrl+K`. A floating panel with an input, a result count (`3 results`) and sections **Actions**, **Worktrees**, **Branches** (branches only after typing). Fuzzy match with the matched characters highlighted. Shortcut right-aligned on each row. Enabled actions first; disabled ones collapse into one line, **N unavailable — show**, and once shown are dimmed with the reason in place of the shortcut (`Nothing is staged.`). `Tab` moves to choosing a target ("Move File to Branch…: choose a branch"); `Esc` steps back, then closes. Quick Open (`⌘P` / `Ctrl+P`) has the same look, 640 px wide, for files.
+`⌘K` / `Ctrl+K`. A floating panel with an input, a result count (`3 results`) and sections **Actions**, **Worktrees**, **Branches** (branches only after typing). Fuzzy match with the matched characters highlighted. Shortcut right-aligned on each row. Enabled actions first; disabled ones collapse into one line, **N unavailable — show**, and once shown are dimmed with the reason in place of the shortcut (`Nothing is staged.`). `Tab` moves to choosing a target ("Move File to Branch…: choose a branch"); `Esc` clears the input, then steps back, then closes. The arrows skip disabled rows. Quick Open (`⌘P` / `Ctrl+P`) has the same look, 640 px wide, for files.
 
 ### Notices and tooltips
 

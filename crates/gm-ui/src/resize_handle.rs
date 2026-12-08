@@ -1,22 +1,16 @@
-//! The thin strip on a panel's edge that is dragged to resize it. The
-//! math and the limits live in `resize`; this draws the strip, follows the
-//! pointer and calls back with the size the drag asks for.
-//!
-//! Adapted from rvw's `crates/rvw-gui/src/resize_handle.rs` (MIT, same author).
+//! The strip on a panel's edge that is dragged to resize it: GPUI Kit's resize
+//! handle, which owns the band, its cursor and its look. The math and the
+//! limits live in `resize`; this follows the pointer and calls back with the
+//! size the drag asks for, so sizes stay in the model and are saved.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui::component::resizable::{HandleEdge, ResizeHandle, resize_handle};
 use gpui::prelude::*;
-use gpui::{
-    App, ClickEvent, Context, DragMoveEvent, ElementId, Entity, Render, Stateful, Window, div, px,
-};
+use gpui::{App, Axis, ClickEvent, Context, DragMoveEvent, ElementId, Entity, Render, Window, div};
 
 use crate::resize::{self, Limits};
-use crate::theme;
-
-/// The width of the strip's hit area.
-const THICKNESS: f32 = 5.;
 
 /// Which edge of its panel the strip is on. Both edges are the panel's far
 /// side, so dragging away from the panel enlarges it.
@@ -37,14 +31,14 @@ impl Edge {
 /// The drag in flight: the strip it belongs to, the size when it started, and
 /// where the pointer was at its first move. Made at render, so each drag has
 /// its own.
-struct Resizing {
+pub struct Resizing {
     owner: ElementId,
     size: f32,
     origin: Rc<Cell<Option<f32>>>,
 }
 
 /// What a drag shows under the pointer: nothing.
-struct Ghost;
+pub struct Ghost;
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -62,7 +56,7 @@ pub fn handle<V: 'static>(
     set: impl Fn(&mut V, f32, &mut Context<V>) + 'static,
     reset: impl Fn(&mut V, &mut Context<V>) + 'static,
     cx: &mut Context<V>,
-) -> Stateful<gpui::Div> {
+) -> ResizeHandle<Resizing, Ghost> {
     let id = id.into();
     let value = Resizing {
         owner: id.clone(),
@@ -70,24 +64,14 @@ pub fn handle<V: 'static>(
         origin: Rc::new(Cell::new(None)),
     };
     let owner = id.clone();
-    let strip = div()
-        .id(id)
-        .absolute()
-        .hover(|style| style.bg(theme::hairline_strong()));
-    let strip = match edge {
-        Edge::Right => strip
-            .top_0()
-            .right_0()
-            .h_full()
-            .w(px(THICKNESS))
-            .cursor_col_resize(),
-        Edge::Bottom => strip
-            .bottom_0()
-            .left_0()
-            .w_full()
-            .h(px(THICKNESS))
-            .cursor_row_resize(),
+    let axis = if edge.vertical() {
+        Axis::Vertical
+    } else {
+        Axis::Horizontal
     };
+    let strip = resize_handle::<Resizing, Ghost>(id, axis)
+        .with_appearance(gpui::component::resizable::resize_handle_appearance())
+        .inside(HandleEdge::Trailing);
     strip
         .on_drag(value, |_: &Resizing, _, _, cx: &mut App| {
             let ghost: Entity<Ghost> = cx.new(|_| Ghost);
