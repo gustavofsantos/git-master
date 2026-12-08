@@ -43,7 +43,7 @@ For example, to move a file to another branch:
 
 1. Select the file in the [Working Copy](working-copy.md).
 2. Press `Ctrl+K`, type `move file to branch`, and press **Tab**.
-3. Type part of the branch name, and press **Enter**. The move popover opens, as it does when you drag the file.
+3. Type part of the branch name, and press **Enter**. The move popover opens.
 
 Press **Esc** to clear what you typed. With nothing typed, **Esc** leaves the target step, and from the top level it closes the palette.
 
@@ -61,9 +61,10 @@ The **⋯** button in the header of the **Changes** page opens the command palet
 
 A context menu lists the actions for the thing you point at. Open one in one of these ways:
 
-- Right-click a branch in the sidebar.
+- Right-click a branch on the Branches page, or click **⋯** in its inspector.
 - Right-click a file in the Working Copy list.
-- Right-click a worktree row in the Worktrees section.
+- Right-click a worktree row on the Worktrees page, or click **⋯** in its inspector.
+- Right-click a workspace row on the Workspaces page, or click **⋯** in its inspector.
 - Select a file in the Working Copy list and press `Shift+F10`. Press **Esc** to close the menu.
 
 The rules are the same for every menu:
@@ -91,8 +92,6 @@ The file menu lists, in groups:
 For a conflicted file, **Resolve Conflict** comes first.
 
 See [Resolving conflicts](conflicts.md).
-
-Moving a file is also possible by dragging the file onto the sidebar. See [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree).
 
 ### Worktree menu
 

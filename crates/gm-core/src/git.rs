@@ -1382,12 +1382,18 @@ impl GitPort for SubprocessGit {
         {
             let (branch, _) = item.map_err(|e| git_err(&e))?;
             let name = branch_name(&branch)?;
-            let upstream = branch
-                .upstream()
-                .ok()
-                .map(|up| branch_name(&up))
-                .transpose()?;
+            let upstream_branch = branch.upstream().ok();
+            let upstream = upstream_branch.as_ref().map(branch_name).transpose()?;
+            let (ahead, behind) = upstream_branch
+                .as_ref()
+                .and_then(|up| ahead_behind(&repo, &branch, up))
+                .unwrap_or_default();
+            let (tip_subject, tip_time) = tip_summary(&branch);
             local.push(BranchEntry {
+                tip_subject,
+                tip_time,
+                ahead,
+                behind,
                 is_current: current.as_deref() == Some(name.as_str()),
                 author_email: tip_author_email(&branch),
                 name,
@@ -1406,7 +1412,12 @@ impl GitPort for SubprocessGit {
             if name.ends_with("/HEAD") {
                 continue;
             }
+            let (tip_subject, tip_time) = tip_summary(&branch);
             remote.push(BranchEntry {
+                tip_subject,
+                tip_time,
+                ahead: 0,
+                behind: 0,
                 author_email: tip_author_email(&branch),
                 name,
                 is_remote: true,
@@ -2735,6 +2746,30 @@ fn current_branch(repo: &Repository) -> Result<Option<String>, GitError> {
 
 /// The author email of the commit a branch points at. A tip that cannot be
 /// read gives `None` rather than failing the whole listing.
+/// The subject and commit time of a branch's tip, for the Branches page.
+fn tip_summary(branch: &git2::Branch<'_>) -> (Option<String>, Option<i64>) {
+    let Ok(commit) = branch.get().peel_to_commit() else {
+        return (None, None);
+    };
+    let subject = commit.summary().ok().flatten().map(str::to_owned);
+    (subject, Some(commit.time().seconds()))
+}
+
+/// How many commits `branch` has that `upstream` lacks, and the reverse.
+fn ahead_behind(
+    repo: &git2::Repository,
+    branch: &git2::Branch<'_>,
+    upstream: &git2::Branch<'_>,
+) -> Option<(u32, u32)> {
+    let local = branch.get().target()?;
+    let remote = upstream.get().target()?;
+    let (ahead, behind) = repo.graph_ahead_behind(local, remote).ok()?;
+    Some((
+        u32::try_from(ahead).unwrap_or(u32::MAX),
+        u32::try_from(behind).unwrap_or(u32::MAX),
+    ))
+}
+
 fn tip_author_email(branch: &git2::Branch<'_>) -> Option<String> {
     let commit = branch.get().peel_to_commit().ok()?;
     clean_email(commit.author().email().ok()?)

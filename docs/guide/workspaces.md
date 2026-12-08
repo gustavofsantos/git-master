@@ -26,15 +26,15 @@ A workspace is a Git repository of its own. Each repository in it is a submodule
 
 The workspace repository is yours to write in. Your service repositories are not touched: GitMaster writes nothing into their working trees, and adds nothing to them but the worktree records Git keeps in their `.git` folder.
 
-## The Workspaces section
+## The Workspaces page
 
-The **Workspaces** section of the sidebar lists the workspaces under the workspace root, by name, in every window. A **here** badge marks the workspace the window shows. Click a row to switch the window to that workspace; see [Work in a workspace](#work-in-a-workspace).
+Click **Workspaces** in the sidebar, under **REPOSITORY**, or run **Show Workspaces** from the command palette. The page lists the workspaces under the workspace root, by name over folder, in every window. An **Open here** tag marks the workspace the window shows. Click a row to show it in the inspector on the right, and double-click it, or click **Open Workspace** in the inspector, to switch the window to that workspace; see [Work in a workspace](#work-in-a-workspace). The inspector also has the links **Open in New Window** and **Open Folder**. With no workspace yet, the page says so.
 
-The **+** in the section header opens **New Workspace…**. The menu of a row has **Switch to Workspace**, **Open in New Window**, **Add Repository to Workspace…**, **Reveal in File Manager** and **Remove Workspace**. A **×** appears when you point at a row: it removes that workspace, as **Remove Workspace** does. The section starts folded, like **Branches** and **Worktrees**: click its header to open it; see [Branches](branches.md#fold-the-sections).
+**New Workspace…**, in the page header, creates a workspace. The menu of a row, opened by a right-click or by **⋯** in the inspector, has **Switch to Workspace**, **Open in New Window**, **Add Repository to Workspace…**, **Reveal in File Manager** and **Remove Workspace**.
 
 ## Create a workspace
 
-1. Run **New Workspace…** from the command palette, or click **+** in the **Workspaces** section of the sidebar.
+1. Run **New Workspace…** from the command palette, or click **New Workspace…** in the header of the Workspaces page.
 2. Name the workspace.
 3. Add a member for each repository: choose the repository, then its branch. The repository list offers the repository of the window, your recent repositories, **Choose Folder…** and **Clone from URL…** (see [Add a repository from a URL](#add-a-repository-from-a-url)). The branch button opens the repository's branches, local ones first, then the remote ones that have no local branch, marked as remote. A filter at the top narrows the list as you type, and a name that matches no branch offers **Create branch** with that name. A branch checked out in another worktree, such as `main` in your clone, is offered as a [mirror](#share-a-repository-between-workspaces) of its remote branch, as **Mirror origin/main**, and the last line, **Mirror a remote branch…**, lists the remote branches to mirror any of them. **Branch for all** fills the same branch into every member that does not mirror.
 4. Check the folder and click **Create workspace**.
@@ -191,8 +191,7 @@ Running it again right away answers **up to date** for every member that moved, 
 
 A workspace stays until you remove it. Remove it from wherever you are:
 
-- the **×** on its row in the **Workspaces** section;
-- **Remove Workspace** in the menu of its row, or in the command palette, picking the workspace with **Tab**;
+- **Remove Workspace** in the menu of its row on the Workspaces page, or in the command palette, picking the workspace with **Tab**;
 - **Remove Workspace** while the window shows the workspace: once it is removed, the window switches back to the repository it showed before, or closes when there was none;
 - `gitmaster workspace remove` on the command line; see [Command line](../reference/cli.md#remove-a-workspace).
 

@@ -3009,6 +3009,10 @@ mod tests {
     #[test]
     fn list_branches_emits_the_branches_it_read() {
         let branches = vec![gm_schema::BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: "main".into(),
             is_remote: false,
             is_current: true,
@@ -3662,6 +3666,10 @@ mod tests {
         drop(engine);
         git.set_status(Ok(status));
         let local = |name: &str| gm_schema::BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.into(),
             is_remote: false,
             is_current: head == Some(name),
@@ -3709,6 +3717,10 @@ mod tests {
     fn a_branch_change_without_a_base_uses_origin_head_then_the_first_local_base_name() {
         let (mut engine, git) = branch_engine(Some("feature"), Some("c"));
         let remote = gm_schema::BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: "origin/develop".into(),
             is_remote: true,
             is_current: false,
@@ -3768,6 +3780,10 @@ mod tests {
     fn no_default_branch_and_no_base_asks_for_a_base() {
         let (mut engine, git) = branch_engine(Some("feature"), Some("c"));
         git.set_branches(Ok(vec![gm_schema::BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: "feature".into(),
             is_remote: false,
             is_current: true,

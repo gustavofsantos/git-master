@@ -1,39 +1,33 @@
 ---
 title: Branches
-description: The branch sidebar, the branch search, switching, creating and deleting branches, and the Fetch, Pull and Push with lease commands.
+description: The Branches page, the branch search, switching, creating and deleting branches, and the Fetch, Pull and Push with lease commands.
 order: 40
 ---
 
-The sidebar lists the local and remote branches of the repository. Use it to see which branch HEAD points at, to search the list, and to open a branch's menu. Check out, create and delete branches from the branch menu, the branch picker in the top bar or the command palette. The command palette runs the remote commands: **Fetch**, **Pull** and **Push with lease**.
+The **Branches** page lists the branches of the repository. Open it from **Branches** under **REPOSITORY** in the sidebar, or run **Show Branches** from the command palette. Use it to see where each branch stands, to search the list, and to check a branch out. Check out, create and delete branches from the page, the branch menu, the branch picker in the top bar or the command palette. The command palette runs the remote commands: **Fetch**, **Pull** and **Push with lease**.
 
-## The branch sidebar
+## The Branches page
 
-The **BRANCHES** section groups branches by their prefix. A branch named `feature/login` is listed under the `feature/` group. Local and remote branches are both listed. The branch that HEAD points at has a **HEAD** badge.
+The header shows the number of local branches, the search box, **Local** and **Remote**, which choose the list, and **New Branch…**.
 
-Long names keep their end visible. The last 16 characters always stay on screen, and the start of the name shrinks with an ellipsis when the row is narrow. A name longer than 24 characters shows its full text in a tooltip when you hover over it.
+The branch you are on comes first, with a **Current** tag. The branches without a prefix follow, then each prefix under its heading with how many branches it holds: a branch named `feature/login` is listed under `feature/`. A branch checked out in another worktree has a **worktree** tag.
 
-The worktrees of the repository are listed in their own section below the branches. For that section, see [Worktrees](worktrees.md).
+Each row shows the branch name, the subject of its latest commit, how far it is from its upstream, and how long ago its latest commit was made, such as `2d`. `↑2` means the branch has 2 commits its upstream does not have; `↓5` means the upstream has 5 commits the branch does not have.
 
-### Resize the sidebar
+Click a branch to show it in the panel on the right:
 
-1. Drag the edge of the sidebar to change its width.
-2. The sidebar stays between 200 px and 40% of the window width. The main area keeps at least 320 px.
+- Its name, and the upstream it tracks.
+- How far it is ahead of and behind its upstream.
+- **Checkout Branch**, with a line under it that says what will happen, such as **Your 3 uncommitted files come along.**, or why it cannot run, such as **You are on this branch.**
+- **Compare with Current Branch**, which opens **Changes** against this branch. See [Compare changes](compare-changes.md).
+- **Show History**, which opens **History** on the commits of this branch.
+- Its latest commit.
 
-The sidebar starts at 240 px. Its width is not kept between runs.
-
-## Fold the sections
-
-The sidebar has three sections: **BRANCHES · <repo name>**, **WORKTREES** and **WORKSPACES**. Click a section's header to fold it, and click it again to open it. A caret before the title shows the state: it points down when the section is open and to the right when it is folded. A folded section shows its header only, so the sections you do not need leave room for the others. The **+** at the end of the BRANCHES and WORKTREES headers still works while the section is folded.
-
-**BRANCHES**, **WORKTREES** and **WORKSPACES** are folded when the window starts. Which sections are folded is not kept between runs.
+**⋯** opens the branch menu, described below. Double-click a branch to check it out.
 
 ## Search the branches
 
-The list shows every local and remote branch of the repository. The search box above the list narrows it by name, and the count on the right shows `N of M`: the branches shown, and the total.
-
-The search matches the letters of the full branch name in order, so `flg` finds `feature/login`. The search text is not saved between runs.
-
-When nothing matches, the sidebar says **No branches match** and offers a link, **Clear the search**.
+The search box narrows the list by name. It matches the letters of the full branch name in order, so `flg` finds `feature/login`. The search text is not saved between runs. When nothing matches, the page says **No branch matches the filter.**
 
 The branch picker in the top bar and the command palette always list every branch, whatever the search.
 
@@ -42,10 +36,8 @@ The branch picker in the top bar and the command palette always list every branc
 Use any of these ways:
 
 1. Open the branch picker in the top bar, type to filter, and choose a branch.
-2. Right-click a branch in the sidebar and choose **Checkout Branch**.
+2. Select a branch on the **Branches** page and click **Checkout Branch**, or double-click it.
 3. Run **Checkout Branch** from the command palette (`Ctrl+K`, `⌘K` on macOS), then press `Tab` and choose the branch.
-
-A left click on a branch in the sidebar does not check it out. On the History page, the same click shows that branch's commits instead. See [Scope of the list](history.md#scope-of-the-list).
 
 Choosing a remote branch that has no local copy creates a local branch that tracks the remote one.
 
@@ -55,7 +47,7 @@ GitMaster does not stash or carry your uncommitted changes across a checkout. If
 
 ## Create a branch
 
-1. Run **New Branch…** from the command palette, from the branch menu, or with the **+** button in the **BRANCHES** header.
+1. Run **New Branch…** from the command palette, from the branch menu, or with **New Branch…** in the header of the **Branches** page.
 2. Type the **New branch name**. The form shows the reason when the name is not valid. A branch name follows Git's rules: it cannot contain spaces or `..`, and no part of it can end with `.lock`.
 3. Optionally, type the **Branch, tag or commit** to start from. When it is empty, the new branch starts from HEAD. The branch menu fills this field with the branch you chose.
 4. Tick **Check out the new branch** to switch to the new branch as well. The dialog shows the Git command it will run: `git branch` with the name and the start point, or `git checkout -b` when the box is ticked.
@@ -63,10 +55,10 @@ GitMaster does not stash or carry your uncommitted changes across a checkout. If
 
 ### Example: a branch for a fix
 
-1. Right-click `main` in the sidebar and choose **New Branch…**. The dialog opens with `main` in **Branch, tag or commit**.
+1. Right-click `main` on the **Branches** page and choose **New Branch…**. The dialog opens with `main` in **Branch, tag or commit**.
 2. Type `fix/login-timeout` in **New branch name**.
 3. Tick **Check out the new branch**.
-4. Click **Create branch**. The HEAD badge moves to `fix/login-timeout`.
+4. Click **Create branch**. The **Current** tag moves to `fix/login-timeout`.
 
 ## Delete a branch
 
@@ -129,7 +121,7 @@ GitMaster also runs **Fetch** in the background every 10 minutes, while the curr
 
 ## The branch menu
 
-Right-click a branch in the sidebar to open its menu. The items appear in this order, split into groups by separators.
+Right-click a branch on the **Branches** page, or click **⋯** in its panel, to open its menu. The items appear in this order, split into groups by separators.
 
 | Item | What it does |
 | --- | --- |
@@ -150,8 +142,8 @@ A branch can have a description: what the branch is for. Git keeps it in the rep
 
 ## Move a file to a branch
 
-Drag a changed file from the Working Copy and drop it on a branch row. A popover asks for the commit message, and the change is committed on that branch. You stay on your current branch, and the file leaves the Working Copy. Drop the file on the **Branches** header or on a prefix group to create a new branch for it. The rules are on the [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree) page.
+Run **Move File to Branch…** from the command palette or from a changed file's menu, and choose the branch. A popover asks for the commit message, and the change is committed on that branch. You stay on your current branch, and the file leaves the Working Copy. The rules are on the [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree) page.
 
 ## Reflog and stashes
 
-The footer of the sidebar lists **Stashes** and **Reflog**. Stashes lists the changes you have saved aside. Reflog lists the past positions of HEAD and of the branches.
+**HISTORY TOOLS** in the sidebar lists **Stashes** and **Reflog**. Stashes lists the changes you have saved aside. Reflog lists the past positions of HEAD and of the branches.

@@ -84,7 +84,7 @@ Not in the product (do not draw them): stacks and restack, agents, threads, memo
 
 1. **Calm and dense.** The screen is a working tool for long sessions. Neutral warm greys carry the layout; color is spent on state and on code. Show a lot, but never crowd: one hairline, one row height, one rhythm.
 2. **State is always visible; actions appear on intent.** Sync state, the current branch, counts, conflicts and failures never hide. Buttons for an item appear when it is selected, hovered or asked for in the palette. A control earns permanent space only when the current state makes it relevant.
-3. **Keyboard first, pointer complete.** Every action has a keyboard path; every pointer gesture (drag a file onto a branch) also has a palette and menu path.
+3. **Keyboard first, pointer complete.** Every action has a keyboard path; every pointer gesture (double-click a branch to check it out) also has a palette and menu path.
 4. **One action registry.** A shortcut, a menu item, a top bar button and a palette row are the same action, with the same name, the same enabled rule and the same reason when disabled.
 5. **Show what Git says.** Labels use Git's terms. Git's errors appear unchanged. The UI never guesses state, never shows a stale value as current, and refreshes by itself.
 6. **The UI never blocks.** Long work streams in place with a progress label (**Fetching…**) and can be cancelled. Errors appear in the window, not in a blocking dialog. Settings save as they change; there is no Save button.
@@ -238,9 +238,10 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 ```
 
 - **Top bar**, three zones: left, the repository name over **on <branch> ▾** (repository menu, branch picker; no path). Middle, **Selected** with the kind and name of the selection and up to three actions from its context menu (enabled, not destructive, not ask-first, in menu order, primary first and highlighted), then **⋯** with the palette shortcut, which opens the palette filtered to that selection. Right, one sync button whose label is the state: **Up to date**, **Push ↑N**, **Pull ↓N**, **Pull ↓N ↑M**, **Publish**, or **Fetching…** / **Pulling…** / **Pushing…** while it runs; its ▾ holds **Fetch**, **Pull**, **Push with lease**.
-- **Sidebar** on `ground`: the pages (**Changes** with a count badge, **History**, **Code**), then the folding sections **BRANCHES · <repo>** (filter box with `N of M`, prefix groups such as `feature/`, **HEAD** badge, **+**), **WORKTREES** (main checkout first; **here**, missing, locked; **+**, **×** on hover) and **WORKSPACES**. Sections start folded. Footer: **Stashes** with a count, **Reflog**, **Settings**.
+- **Sidebar** on `ground`, 36 px rows: the pages (**Changes** with a count badge, **History**, **Code**, **Members** in a workspace), then **REPOSITORY** (**Branches** with the local count, **Worktrees**, **Workspaces**) and **HISTORY TOOLS** (**Stashes** with a count, **Reflog**). Branches, Worktrees and Workspaces are pages, not sidebar trees.
+- **List + Inspector pages** (Branches, Worktrees, Workspaces): a page header with title, count and one quiet button (**New …**); a list of two-line rows (48 px branches, 64 px worktrees) with tags such as **Current**, **Open here**, **Folder missing**, **Locked**; a 380 px inspector with the one filled primary action and its consequence line, quiet links under it, and the whole menu behind **⋯** (destructive items last).
 - **Main area** on `editor`/`panel`: one page at a time. Pages with tabs draw one tab strip (Code: **Files | Search**; Changes: **Uncommitted | Branch | Compare | Review**).
-- **Status bar:** transient notices, what a drop will do during a drag, and the **Git commands** button, which turns red while the newest command failed. No path, no counts.
+- **Status bar:** transient notices and the **Git commands** button, which turns red while the newest command failed. No path, no counts.
 - **One window, many roots:** switching worktree or workspace replaces the view in place and restores the page, selected file and draft message left there.
 
 ## Pages

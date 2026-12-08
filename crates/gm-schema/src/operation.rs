@@ -1065,6 +1065,10 @@ mod tests {
         let event = Event::BranchesLoaded {
             id: OperationId(2),
             branches: vec![BranchEntry {
+                tip_subject: None,
+                tip_time: None,
+                ahead: 0,
+                behind: 0,
                 name: "main".into(),
                 is_remote: false,
                 is_current: true,
@@ -1093,6 +1097,10 @@ mod tests {
             id: OperationId(3),
             repo: "/home/me/src/billing".into(),
             branches: vec![BranchEntry {
+                tip_subject: None,
+                tip_time: None,
+                ahead: 0,
+                behind: 0,
                 name: "origin/feat".into(),
                 is_remote: true,
                 is_current: false,

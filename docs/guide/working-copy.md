@@ -139,17 +139,15 @@ A discard is refused, and its menu item is disabled, when there is nothing to th
 
 ## Move a file to a branch or a worktree
 
-You can move the changes of one file out of the Working Copy and into another branch or another worktree, without switching to it. The file leaves the Working Copy, with its staged, unstaged and untracked state together, and the change is recorded where you drop it.
+You can move the changes of one file out of the Working Copy and into another branch or another worktree, without switching to it. The file leaves the Working Copy, with its staged, unstaged and untracked state together, and the change is recorded where you send it.
 
-To move a file, drag its row from the changed-files list and drop it on a row of the sidebar. The file name follows the pointer while you drag. You move one file at a time.
+Select the file and run **Move File to Branch…** or **Move File to Worktree…** from its menu or from the [command palette](command-palette.md), then press **Tab** to choose the target. You move one file at a time. The actions have no default shortcut.
 
-Each row of the sidebar answers while you drag over it. A row that accepts the file is highlighted. A row that cannot accept it is dimmed, and the pointer shows that dropping is not allowed. The status bar says what a drop will do, for example **Commit to `<branch>`** or **Move to `<worktree>`**, or why it will be refused.
-
-The branch you are on and the worktree marked **here** never accept a file.
+The branch you are on and the worktree the window shows never accept a file.
 
 ### Move to a worktree
 
-Drop the file on a row of the **Worktrees** section. The change is applied to the same path in that worktree, and nothing is committed. The move runs at once, with no confirmation, and the status bar tells you it is done and offers **Switch to Worktree**.
+Choose the worktree. The change is applied to the same path in that worktree, and nothing is committed. The move runs at once, with no confirmation, and the status bar tells you it is done and offers **Switch to Worktree**.
 
 In the target worktree the change arrives unstaged. A new file arrives untracked. The index of the target worktree is not touched.
 
@@ -163,11 +161,11 @@ The target worktree may have changes of its own. GitMaster merges your change in
 
 A locked worktree accepts a file, because the lock only protects it from removal.
 
-If the target file changes between the check and the write, the move is refused. Drop the file again.
+If the target file changes between the check and the write, the move is refused. Move the file again.
 
 ### Move to a branch
 
-Drop the file on a branch row of the **Branches** section. A popover opens on that row with the commit message, filled with the file name. Press `Enter` to move, or `Esc` to cancel.
+Choose the branch. A popover opens with the commit message, filled with the file name. Press `Enter` to move, or `Esc` to cancel.
 
 GitMaster creates a commit on that branch with your change and leaves the checked-out branch, the index and the rest of the Working Copy alone. It does not run Git hooks such as `pre-commit`, because it does not check the branch out. The popover says so. You stay on your current branch.
 
@@ -175,12 +173,7 @@ The move is refused when:
 
 - Your change conflicts with the tip of the target branch. The hint lists the files in conflict, and nothing changes.
 - The branch is checked out in another worktree. Move the file to that worktree instead.
-- The branch moved while the popover was open. Drop the file again.
-
-### Move to a new branch or a new worktree
-
-- Drop the file on the **Worktrees** header, or on its **+** button, to create a worktree for it. The dialog of [New Worktree](worktrees.md#create-a-worktree) opens with a new branch, and the file moves when the worktree exists.
-- Drop the file on the **Branches** header, or on a prefix group such as `feature/`, to create a branch for it. The popover asks for the branch name, which starts with the prefix, and for the commit message. The new branch starts at the commit you are on.
+- The branch moved while the popover was open. Move the file again.
 
 ### What stays in the Working Copy
 
@@ -188,13 +181,9 @@ After a successful move the file is gone from the Working Copy. GitMaster checks
 
 The move is recorded in the [Git commands panel](#git-commands-panel).
 
-### From the keyboard
-
-**Move File to Branch…** and **Move File to Worktree…** are in the file menu and in the [command palette](command-palette.md). Select a file, run the action, and press **Tab** to choose the target. They have no default shortcut. Every rule above applies to them.
-
 ### Requirements
 
-Moving a file needs Git 2.38 or newer. With an older Git, the drop is refused and the reason reads **Requires Git 2.38 or newer**. The rest of the app does not need 2.38.
+Moving a file needs Git 2.38 or newer. With an older Git, the move fails and the message reads `moving needs Git 2.38 or newer (found …)`, with the version you have. The rest of the app does not need 2.38.
 
 ## Git commands panel
 
