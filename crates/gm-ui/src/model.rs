@@ -3866,11 +3866,11 @@ mod compare_tests {
     }
 
     #[test]
-    fn a_new_repository_takes_the_compare_tab_back_to_uncommitted() {
+    fn a_new_repository_takes_the_compare_tab_back_to_branch() {
         let mut model = Model::default();
         model.compare.set_tab(ChangesTab::Compare);
         assert_eq!(model.compare.tab, ChangesTab::Compare);
         model.compare.reset_for_new_repo();
-        assert_eq!(model.compare.tab, ChangesTab::Uncommitted);
+        assert_eq!(model.compare.tab, ChangesTab::Branch);
     }
 }

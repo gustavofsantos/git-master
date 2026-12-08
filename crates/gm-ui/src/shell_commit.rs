@@ -1,12 +1,12 @@
 //! The commit box at the bottom of the left column: the message, its subject
-//! counter and hint, and the Commit button under it.
+//! counter and hint, the Commit button (the page's primary action) and the line
+//! under it that says what the commit will do.
 
 use gpui::{Context, Div, KeyDownEvent, div, prelude::*, px};
 
 use crate::action_registry::{Action, Args};
 use crate::components;
 use crate::composer;
-use crate::name_fit::{self, name_label};
 use crate::resize::{self, COMMIT};
 use crate::resize_handle::{self, Edge};
 use crate::theme;
@@ -15,37 +15,64 @@ use crate::view::StatusView;
 /// The subject length a commit should not pass.
 const SUBJECT_LIMIT: usize = 72;
 
-/// The commit button under the message box: the page's primary action when it
-/// can run; outlined with muted text when not, still taking the click so the
-/// action says why.
+/// The page's primary action under the message box: "Commit N Files ⌘↵". It
+/// is filled when it can run; when not, it still takes the click so the action
+/// says why.
 fn commit_button(
-    branch: &str,
+    count: usize,
     enabled: bool,
     cx: &mut Context<StatusView>,
 ) -> gpui::component::button::Button {
-    let tone = if enabled {
-        components::Tone::Primary
-    } else {
-        components::Tone::Quiet
-    };
-    let full = branch.to_owned();
-    components::action_with(
+    let label = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(commit_title(count))
+        .child(
+            div()
+                .opacity(0.7)
+                .child(crate::action_registry::shortcut_text("⌘↵")),
+        );
+    components::primary_action(
         "commit-button",
-        commit_label(branch),
-        tone,
+        label,
+        enabled,
         cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
             this.run_action(Action::Commit, &Args::None, window, cx);
         }),
     )
-    .w_full()
-    .h(px(28.))
-    .when(!enabled, |button| {
-        button
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .text_color(theme::muted())
-    })
-    .when(name_fit::needs_hover(&full), |button| button.tooltip(full))
+}
+
+/// The verb and object of the Commit button.
+fn commit_title(count: usize) -> String {
+    match count {
+        0 => "Commit".to_owned(),
+        1 => "Commit 1 File".to_owned(),
+        n => format!("Commit {n} Files"),
+    }
+}
+
+/// The line under the Commit button: what the commit will do, or why it cannot run yet, and
+/// whether it is the reason. `name` is the one staged file's name, when there is one.
+fn commit_consequence(
+    count: usize,
+    name: Option<&str>,
+    branch: &str,
+    has_message: bool,
+) -> (String, bool) {
+    if count == 0 {
+        return ("Select the files to commit.".to_owned(), true);
+    }
+    if !has_message {
+        return ("Write a message to commit.".to_owned(), true);
+    }
+    let what = match (count, name) {
+        (1, Some(name)) => name.to_owned(),
+        (1, None) => "1 file".to_owned(),
+        (n, _) => format!("{n} files"),
+    };
+    (format!("Commits {what} to {branch}."), false)
 }
 
 impl StatusView {
@@ -78,15 +105,28 @@ impl StatusView {
                 .and_then(|status| status.branch.head.as_deref()),
         };
         let branch = head.unwrap_or("detached HEAD").to_owned();
-        let title = member.map_or_else(
-            || "Message".to_owned(),
-            crate::member_changes::committing_in,
-        );
+        let title = member.map_or_default(crate::member_changes::committing_in);
         let enabled = self.commit_enabled(&text);
-        let button = commit_button(&branch, enabled, cx);
+        let count = self.model.commit_staged_count();
+        let staged_name = (count == 1)
+            .then(|| {
+                self.model
+                    .entries()
+                    .iter()
+                    .find(|entry| entry.staged.is_some())
+                    .map(|entry| file_name(&entry.path).to_owned())
+            })
+            .flatten();
+        let (consequence, blocked) = commit_consequence(
+            count,
+            staged_name.as_deref(),
+            &branch,
+            !text.trim().is_empty(),
+        );
+        let button = commit_button(count, enabled, cx);
         let height_strip = resize_handle::handle(
             "commit-height-resize",
-            Edge::Bottom,
+            Edge::Top,
             height,
             COMMIT,
             |this: &mut StatusView, height, _| this.commit_height = height,
@@ -101,7 +141,7 @@ impl StatusView {
             .gap_2()
             .p_3()
             .bg(theme::panel())
-            .border_b_1()
+            .border_t_1()
             .border_color(theme::hairline())
             .child(
                 div()
@@ -128,13 +168,9 @@ impl StatusView {
                     .capture_key_down(cx.listener(|_, _: &KeyDownEvent, _, cx| cx.notify()))
                     .child(self.composer.clone()),
             )
-            .child(
-                div()
-                    .h(px(18.))
-                    .text_color(theme::warn_fg())
-                    .child(hint.unwrap_or("")),
-            )
+            .children(hint.map(|hint| div().text_color(theme::warn_fg()).child(hint)))
             .child(button)
+            .child(components::consequence(consequence, blocked))
             .child(height_strip)
     }
 
@@ -145,15 +181,42 @@ impl StatusView {
     }
 }
 
-/// "Commit on" and the branch: the name is the part that gives way when the
-/// panel is narrow, so the label never wraps inside the fixed-height button.
-fn commit_label(branch: &str) -> Div {
-    div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .min_w(px(0.))
-        .overflow_hidden()
-        .child(div().flex_none().whitespace_nowrap().child("Commit on "))
-        .child(name_label(branch, &[]))
+/// The last part of `path`.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_button_names_how_many_files_it_commits() {
+        assert_eq!(commit_title(0), "Commit");
+        assert_eq!(commit_title(1), "Commit 1 File");
+        assert_eq!(commit_title(3), "Commit 3 Files");
+    }
+
+    #[test]
+    fn the_line_under_says_what_the_commit_does_or_why_it_cannot() {
+        assert_eq!(
+            commit_consequence(1, Some("review.rs"), "feature/x", true),
+            ("Commits review.rs to feature/x.".to_owned(), false)
+        );
+        assert_eq!(
+            commit_consequence(3, None, "main", true),
+            ("Commits 3 files to main.".to_owned(), false)
+        );
+        assert!(commit_consequence(0, None, "main", true).1);
+        assert_eq!(
+            commit_consequence(2, None, "main", false),
+            ("Write a message to commit.".to_owned(), true)
+        );
+    }
+
+    #[test]
+    fn a_file_name_is_the_last_part_of_its_path() {
+        assert_eq!(file_name("src/a/review.rs"), "review.rs");
+        assert_eq!(file_name("a.txt"), "a.txt");
+    }
 }

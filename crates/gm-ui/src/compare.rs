@@ -9,36 +9,18 @@ use gm_schema::{BranchEntry, CommandKind, CommitFile, OperationId, RangeMode, Re
 
 use crate::fuzzy::fuzzy_match;
 
-/// The tab of the Changes page on screen. The choice lasts while the
-/// window is open; opening another repository goes back to `Uncommitted`.
+/// The scope of the Changes page on screen. The page opens on `Branch`: the uncommitted files
+/// over what the branch committed since its base, so a review starts against the main branch.
+/// The choice lasts while the window is open; opening another repository goes back to `Branch`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChangesTab {
-    #[default]
+    /// Only the uncommitted files.
     Uncommitted,
+    #[default]
     Branch,
     Compare,
     /// The review comments of the branch checked out, with its Review message.
     Review,
-}
-
-impl ChangesTab {
-    /// The tabs in the order the tab bar draws them.
-    pub const ALL: [ChangesTab; 4] = [
-        ChangesTab::Uncommitted,
-        ChangesTab::Branch,
-        ChangesTab::Compare,
-        ChangesTab::Review,
-    ];
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            ChangesTab::Uncommitted => "Uncommitted",
-            ChangesTab::Branch => "Branch",
-            ChangesTab::Compare => "Compare",
-            ChangesTab::Review => "Review",
-        }
-    }
 }
 
 /// The answer a read-only tab shows. Engine range reads supersede each other, so
@@ -526,6 +508,30 @@ pub fn base_label(base: Option<&str>, shown_from: Option<&str>) -> String {
     base.or(shown_from).unwrap_or("default branch").to_owned()
 }
 
+/// What the scope pill of the Changes page says for `tab`, `base` being the branch the Branch
+/// scope compares against.
+#[must_use]
+pub fn scope_label(tab: ChangesTab, base: &str) -> String {
+    match tab {
+        ChangesTab::Branch => format!("against {base}"),
+        ChangesTab::Uncommitted => "only uncommitted".to_owned(),
+        ChangesTab::Compare => "two revisions".to_owned(),
+        ChangesTab::Review => "review comments".to_owned(),
+    }
+}
+
+/// The counts in the Changes header: the files the branch committed, when the scope reads them,
+/// and the uncommitted files.
+#[must_use]
+pub fn page_counts(committed: Option<usize>, uncommitted: usize) -> String {
+    let uncommitted = format!("{uncommitted} uncommitted");
+    match committed {
+        Some(1) => format!("1 file committed · {uncommitted}"),
+        Some(files) => format!("{files} files committed · {uncommitted}"),
+        None => uncommitted,
+    }
+}
+
 /// One row of the Base picker: the default branch (`name` `None`), or a branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BaseRow {
@@ -708,12 +714,8 @@ mod tests {
     }
 
     #[test]
-    fn the_tabs_start_on_uncommitted_and_are_labelled() {
-        assert_eq!(ChangesTab::default(), ChangesTab::Uncommitted);
-        assert_eq!(ChangesTab::Uncommitted.label(), "Uncommitted");
-        assert_eq!(ChangesTab::Branch.label(), "Branch");
-        assert_eq!(ChangesTab::Compare.label(), "Compare");
-        assert_eq!(ChangesTab::Review.label(), "Review");
+    fn the_page_opens_against_the_branch_base() {
+        assert_eq!(ChangesTab::default(), ChangesTab::Branch);
         assert_eq!(
             CompareState {
                 tab: ChangesTab::Review,
@@ -750,6 +752,7 @@ mod tests {
     #[test]
     fn the_uncommitted_tab_reads_nothing_and_branch_reads_its_base() {
         let mut state = CompareState::default();
+        state.set_tab(ChangesTab::Uncommitted);
         assert_eq!(state.active_command(), None);
         state.set_tab(ChangesTab::Branch);
         assert_eq!(
@@ -994,21 +997,25 @@ mod tests {
     }
 
     #[test]
-    fn the_tab_bar_draws_the_tabs_in_their_order() {
+    fn the_scope_pill_names_the_base_or_the_scope() {
+        assert_eq!(scope_label(ChangesTab::Branch, "main"), "against main");
         assert_eq!(
-            ChangesTab::ALL,
-            [
-                ChangesTab::Uncommitted,
-                ChangesTab::Branch,
-                ChangesTab::Compare,
-                ChangesTab::Review
-            ]
+            scope_label(ChangesTab::Uncommitted, "main"),
+            "only uncommitted"
         );
+    }
+
+    #[test]
+    fn the_header_counts_committed_files_only_when_read() {
+        assert_eq!(page_counts(Some(8), 3), "8 files committed · 3 uncommitted");
+        assert_eq!(page_counts(Some(1), 0), "1 file committed · 0 uncommitted");
+        assert_eq!(page_counts(None, 2), "2 uncommitted");
     }
 
     #[test]
     fn the_tab_view_is_the_range_of_the_shown_tab_only() {
         let mut state = CompareState::default();
+        state.set_tab(ChangesTab::Uncommitted);
         assert!(state.tab_view().is_none());
         state.set_tab(ChangesTab::Branch);
         state.request_branch(id(1));

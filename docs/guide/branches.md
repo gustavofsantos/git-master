@@ -4,7 +4,7 @@ description: The branch sidebar, the branch search, switching, creating and dele
 order: 40
 ---
 
-The sidebar lists the local and remote branches of the repository. Use it to see which branch HEAD points at, to search the list, and to open a branch's menu. Check out, create and delete branches from the branch menu, the branch picker in the top bar or the command palette. The sync button in the top bar runs the remote commands: **Fetch**, **Pull** and **Push with lease**.
+The sidebar lists the local and remote branches of the repository. Use it to see which branch HEAD points at, to search the list, and to open a branch's menu. Check out, create and delete branches from the branch menu, the branch picker in the top bar or the command palette. The command palette runs the remote commands: **Fetch**, **Pull** and **Push with lease**.
 
 ## The branch sidebar
 
@@ -111,9 +111,9 @@ If the branches changed after the list was shown, nothing is deleted. The list i
 
 ## Fetch, Pull and Push with lease
 
-The sync button in the top bar runs the remote commands, and its ▾ menu lists them. Each command appears in the Git commands panel. Only one remote command runs at a time, and while one runs, the sync button shows the progress, such as **Fetching…** or **Pulling…**.
+Run the remote commands from the command palette. Each command appears in the Git commands panel. Only one remote command runs at a time, and while one runs, the right of the top bar shows the progress, such as **Fetching…** or **Pulling…**.
 
-| Button | Runs | Rules |
+| Command | Runs | Rules |
 | --- | --- | --- |
 | **Fetch** | `git fetch --all --prune` | Fetches every remote. It removes the remote-tracking branches that no longer exist on their remote. |
 | **Pull** | `git pull --ff-only` | Only moves the branch forward. It never creates a merge commit and never rebases. Refuses when HEAD is detached, and when the branch has no upstream. If the branch cannot move forward, Git's message is shown as it is. |
