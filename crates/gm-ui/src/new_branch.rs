@@ -7,11 +7,10 @@
 
 use gm_core::branch;
 use gm_schema::{CommandKind, OperationId, OperationState};
-use gpui::{App, Context, Div, Entity, Stateful, Subscription, Window, div, prelude::*};
+use gpui::{App, Context, Div, Entity, Subscription, Window, div, prelude::*};
 
 use crate::FocusNext;
 use crate::components::{self, Disableable as _, Tone};
-use crate::icon::{self, Icon};
 use crate::text_area::{Newline, TextArea, TextAreaEvent};
 use crate::theme;
 use crate::view::StatusView;
@@ -373,24 +372,11 @@ pub(crate) fn checkbox(
     checked: bool,
     on_click: fn(&mut StatusView, &mut Context<StatusView>),
     cx: &Context<StatusView>,
-) -> Stateful<Div> {
-    let mark = if checked {
-        icon::filled(Icon::CheckSquare, icon::SMALL, theme::accent())
-    } else {
-        icon::view(Icon::Square, icon::SMALL, theme::muted())
-    };
-    div()
-        .id(id)
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .child(mark)
-        .child(div().text_sm().text_color(theme::text()).child(label))
-        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
-            on_click(this, cx);
-        }))
+) -> gpui::component::checkbox::Checkbox {
+    let view = cx.entity().downgrade();
+    components::check_row(id, checked, label, move |_, cx| {
+        let _ = view.update(cx, on_click);
+    })
 }
 
 /// Cancel and the create button; the button waits while a create runs.

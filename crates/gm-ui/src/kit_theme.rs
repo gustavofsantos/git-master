@@ -44,15 +44,17 @@ pub fn apply(cx: &mut App) {
         c.accent_foreground = theme::text();
         c.popover = theme::panel();
         c.popover_foreground = theme::text();
-        // The one filled button of a page: fill `text`, label `ground` (DESIGN.md, Buttons).
-        c.primary = theme::text();
-        c.primary_hover = theme::text();
-        c.primary_active = theme::text();
-        c.primary_foreground = theme::ground();
+        // Checkboxes, switches and other marks of choice are in the accent; the
+        // filled button is `button_primary` below.
+        c.primary = theme::accent();
+        c.primary_hover = theme::accent();
+        c.primary_active = theme::accent();
+        c.primary_foreground = theme::on_accent();
         c.button = theme::panel();
         c.button_hover = theme::selected_row();
         c.button_active = theme::selected_row();
         c.button_foreground = theme::text();
+        // The one filled button of a page: fill `text`, label `ground` (DESIGN.md, Buttons).
         c.button_primary = theme::text();
         c.button_primary_hover = theme::text();
         c.button_primary_active = theme::text();
