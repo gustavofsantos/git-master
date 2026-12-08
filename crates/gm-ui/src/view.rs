@@ -37,7 +37,7 @@ use crate::move_file::MovePopover;
 use crate::new_branch::NewBranchDialog;
 use crate::new_stash::NewStashDialog;
 use crate::palette::Palette;
-use crate::palette_view::{self, PaletteView};
+use crate::palette_view::PaletteView;
 use crate::project_menu::ProjectMenu;
 use crate::quick_open_view::{self, QuickOpenView};
 use crate::recent::{self, Recents};
@@ -270,8 +270,6 @@ impl StatusView {
         let branch_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
         let branch_menu = BranchMenu::new(branch_filter.clone());
         let member_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
-        let palette_filter =
-            cx.new(|cx| TextArea::new("Type a command, branch or file", cx).with_lines(1, 1));
         let quick_open_input = cx.new(|cx| {
             TextArea::new("Find a file by name  (name:line opens at a line)", cx).with_lines(1, 1)
         });
@@ -387,7 +385,6 @@ impl StatusView {
                 cx.notify();
             }),
         ];
-        subscriptions.extend(palette_view::subscriptions(&palette_filter, window, cx));
         subscriptions.extend(quick_open_view::subscriptions(
             &quick_open_input,
             window,
@@ -441,7 +438,7 @@ impl StatusView {
             member_picker: MemberPicker::new(member_filter),
             context_menu: ContextMenu::default(),
             palette: Palette::default(),
-            palette_view: PaletteView::new(palette_filter),
+            palette_view: PaletteView::new(window, cx),
             quick_open_view: QuickOpenView::new(quick_open_input),
             code_view: CodeView::new(),
             search_view: SearchView::new(search_query, search_paths),

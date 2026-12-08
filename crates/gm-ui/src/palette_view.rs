@@ -1,22 +1,21 @@
-//! The command palette's window side (slice 1c, item 4): the layer that Ctrl+K
-//! opens, its one input, the virtualized list and the keys. The rows, the
-//! ranking and the highlight come from `palette.rs`. A choice runs through
-//! `run_action`, like a key, a button or a menu item. Ranking runs on the
-//! background executor, so typing never waits for it.
+//! The command palette's window side: the layer that Ctrl+K opens, drawn with
+//! GPUI Kit's `Command`. The kit owns the input, the list, the highlight and
+//! the arrows; the rows, the ranking and the sections come from `palette.rs`,
+//! which ranks on the background executor so typing never waits for it. Ours
+//! on top: the reason a row cannot run, the line that lists hidden disabled
+//! rows, Tab to choose a target and Escape stepping back out of a target step.
+//! A choice runs through `run_action`, like a key, a button or a menu item.
 
-use std::ops::Range;
-
-use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, ScrollStrategy,
-    Stateful, Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
-};
+use gpui::base::actions::Cancel;
+use gpui::component::IndexPath;
+use gpui::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui::{App, Context, Div, Entity, Window, div, prelude::*, px};
 
 use crate::FocusNext;
 use crate::action_registry::{Action, ArgKind, Args};
-use crate::icon::{self, Icon};
-use crate::name_fit::{self, name_label};
-use crate::palette::{self, Candidate, Choice, Hit, Line, Palette, Stage};
-use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
+use crate::components::Disableable as _;
+use crate::name_fit::name_label;
+use crate::palette::{self, Candidate, Choice, Line, Palette, Stage};
 use crate::theme;
 use crate::view::StatusView;
 
@@ -24,43 +23,42 @@ const ROW_HEIGHT: f32 = 24.;
 const WIDTH: f32 = 560.;
 /// The palette hangs this far below the top of the window.
 const TOP: f32 = 72.;
-/// Twelve lines are shown; a longer list scrolls.
-const MAX_LINES: u16 = 12;
+/// About twelve rows are shown; a longer list scrolls.
+const LIST_HEIGHT: f32 = 320.;
 
-/// The window's part of the palette: the input it types into and the list's scroll.
+/// The window's part of the palette: the kit's state, which holds the query
+/// and the highlight.
 pub(crate) struct PaletteView {
-    pub(crate) filter: Entity<TextArea>,
-    pub(crate) scroll: UniformListScrollHandle,
+    pub(crate) state: Entity<CommandState>,
 }
 
 impl PaletteView {
-    pub(crate) fn new(filter: Entity<TextArea>) -> Self {
+    pub(crate) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
-            filter,
-            scroll: UniformListScrollHandle::new(),
+            state: cx.new(|cx| CommandState::new(window, cx)),
         }
     }
 }
 
-/// The subscriptions that keep the palette's input and the window in step: its
-/// text and its Escape. Made with the window, before the first event.
-pub(crate) fn subscriptions(
-    filter: &Entity<TextArea>,
-    window: &mut Window,
-    cx: &mut Context<StatusView>,
-) -> Vec<Subscription> {
-    vec![
-        cx.observe(filter, |this, filter, cx| {
-            this.on_palette_filter_changed(&filter, cx);
-        }),
-        cx.subscribe_in(
-            filter,
-            window,
-            |this, _, event: &TextAreaEvent, window, cx| {
-                this.on_palette_filter_event(*event, window, cx);
-            },
-        ),
-    ]
+/// The choosable position of each row the kit shows, by the kit's group and
+/// row: the list's headers start the groups, every other line is a row.
+fn positions(lines: &[Line]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut choice = 0;
+    for line in lines {
+        if matches!(line, Line::Header(_)) {
+            groups.push(Vec::new());
+        } else {
+            if groups.is_empty() {
+                groups.push(Vec::new());
+            }
+            if let Some(group) = groups.last_mut() {
+                group.push(choice);
+            }
+            choice += 1;
+        }
+    }
+    groups
 }
 
 impl StatusView {
@@ -100,14 +98,10 @@ impl StatusView {
         self.branch_menu.open = false;
         self.context_menu.open = None;
         start(&mut self.palette);
-        let placeholder = palette::filter_placeholder(self.palette.scope_title());
-        self.palette_view.filter.update(cx, |area, cx| {
-            area.set_placeholder(placeholder, cx);
-            area.set_text("", cx);
+        self.palette_view.state.update(cx, |state, cx| {
+            state.set_query("", window, cx);
+            state.focus(window, cx);
         });
-        self.palette_view
-            .filter
-            .update(cx, |area, cx| area.focus(window, cx));
         self.request_branch_list();
         self.refresh_palette(cx);
         cx.notify();
@@ -152,22 +146,19 @@ impl StatusView {
         .detach();
     }
 
-    /// The input and the list start over: used when the query or the step changes.
-    fn reset_palette_input(&mut self, cx: &mut Context<Self>) {
+    /// The input and the list start over: used when the step changes.
+    fn reset_palette_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.palette_view
-            .filter
-            .update(cx, |area, cx| area.set_text("", cx));
-        self.palette_view
-            .scroll
-            .scroll_to_item(0, ScrollStrategy::Top);
+            .state
+            .update(cx, |state, cx| state.set_query("", window, cx));
         self.refresh_palette(cx);
         cx.notify();
     }
 
     /// Opens the argument step of `action`, where the target is chosen.
-    fn enter_palette_pick(&mut self, action: Action, cx: &mut Context<Self>) {
+    fn enter_palette_pick(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         self.palette.enter_pick(action);
-        self.reset_palette_input(cx);
+        self.reset_palette_input(window, cx);
     }
 
     /// Opens the palette straight on the target step of `action`, as a move
@@ -179,31 +170,40 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         self.open_palette(window, cx);
-        self.enter_palette_pick(action, cx);
+        self.enter_palette_pick(action, window, cx);
     }
 
-    /// Enter or a click on the highlighted line. On the line that hides disabled
+    /// Makes the row the kit highlights, at `path`, the palette's highlight.
+    fn follow_palette_highlight(&mut self, path: IndexPath) {
+        let position = positions(&self.palette.lines())
+            .get(path.section)
+            .and_then(|group| group.get(path.row))
+            .copied();
+        if let Some(position) = position {
+            self.palette.select(position);
+        }
+    }
+
+    /// Takes the kit's highlight, which it can move without telling us.
+    fn sync_palette_highlight(&mut self, cx: &App) {
+        if let Some(path) = self.palette_view.state.read(cx).selected_index() {
+            self.follow_palette_highlight(path);
+        }
+    }
+
+    /// Enter or a click on the row at `path`. On the line that hides disabled
     /// rows, it lists them.
-    fn choose_palette_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose_palette_row(&mut self, path: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow_palette_highlight(path);
         if self.palette.highlighted_more() {
-            self.expand_palette_disabled(cx);
+            self.palette.expand_disabled();
+            cx.notify();
             return;
         }
         let Some(candidate) = self.palette.highlighted().cloned() else {
             return;
         };
         self.choose_candidate(candidate, window, cx);
-    }
-
-    /// Lists the disabled rows the palette hid, and keeps the highlight on screen.
-    fn expand_palette_disabled(&mut self, cx: &mut Context<Self>) {
-        self.palette.expand_disabled();
-        if let Some(line) = self.palette.highlight_line() {
-            self.palette_view
-                .scroll
-                .scroll_to_item(line, ScrollStrategy::Top);
-        }
-        cx.notify();
     }
 
     fn choose_candidate(
@@ -214,7 +214,7 @@ impl StatusView {
     ) {
         match (candidate.choice, candidate.state) {
             // An action that takes a target opens the step where the target is chosen.
-            (Choice::Pick(action), Ok(())) => self.enter_palette_pick(action, cx),
+            (Choice::Pick(action), Ok(())) => self.enter_palette_pick(action, window, cx),
             (Choice::Run { action, args }, Ok(())) => {
                 self.close_palette(window, cx);
                 self.run_action(action, &args, window, cx);
@@ -229,6 +229,7 @@ impl StatusView {
 
     /// Tab picks the argument of the highlighted action. On any other row it does nothing.
     fn palette_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_palette_highlight(cx);
         let Some(candidate) = self.palette.highlighted().cloned() else {
             return;
         };
@@ -237,99 +238,134 @@ impl StatusView {
         }
     }
 
-    /// Escape leaves an argument step; from the top level it closes the palette.
-    pub(crate) fn on_palette_filter_event(
-        &mut self,
-        event: TextAreaEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if event != TextAreaEvent::Cancel {
-            return;
-        }
+    /// Escape on an empty query (the kit clears a query first): leaves an
+    /// argument step, or closes the palette from the top level.
+    fn palette_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.leave_pick() {
-            self.reset_palette_input(cx);
+            self.reset_palette_input(window, cx);
         } else {
             self.close_palette(window, cx);
         }
     }
 
-    /// The input changed. Only its first line counts; a change of query ranks again.
-    pub(crate) fn on_palette_filter_changed(
-        &mut self,
-        filter: &Entity<TextArea>,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.palette.open {
+    /// The kit's query changed: rank again.
+    fn on_palette_query(&mut self, text: &str, cx: &mut Context<Self>) {
+        if !self.palette.open || text == self.palette.query() {
             return;
         }
-        let text = filter.read(cx).text().to_owned();
-        if text.contains('\n') {
-            // The input is one line; Enter is a choice, not a line break.
-            let first = text.lines().next().unwrap_or("").to_owned();
-            filter.update(cx, |area, cx| area.set_text(&first, cx));
-            return;
-        }
-        // The caret blinks by notifying the area; redraw only on a real change.
-        if text == self.palette.query() {
-            return;
-        }
-        self.palette.set_query(&text);
-        self.palette_view
-            .scroll
-            .scroll_to_item(0, ScrollStrategy::Top);
+        self.palette.set_query(text);
         self.refresh_palette(cx);
         cx.notify();
     }
 
-    /// Up and down: moves the highlight and keeps it on screen.
-    fn move_palette_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
-        self.palette.move_highlight(down);
-        if let Some(line) = self.palette.highlight_line() {
-            self.palette_view
-                .scroll
-                .scroll_to_item(line, ScrollStrategy::Top);
-        }
-        cx.notify();
-    }
-
     /// The palette and the layer under it that closes it on a click outside.
-    /// Drawn last, so it sits above the whole window. Tab, the arrows and Enter
-    /// are taken here, before the input sees them.
+    /// Drawn last, so it sits above the whole window. Tab is taken here,
+    /// before the input sees it.
     pub(crate) fn palette_layer(&self, window: &Window, cx: &Context<Self>) -> Div {
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_palette(window, cx);
-            }),
-        );
         let viewport = window.viewport_size();
         let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
         let view = cx.entity().downgrade();
         let tab = view.clone();
-        let up = view.clone();
-        let down = view.clone();
-        let enter = view;
-        let panel = self.palette_panel(left, cx);
-        div().absolute().inset_0().child(outside).child(
-            panel
-                .capture_action(move |_: &FocusNext, window, cx| {
-                    let _ = tab.update(cx, |this, cx| this.palette_tab(window, cx));
-                    cx.stop_propagation();
-                })
-                .capture_action(move |_: &Up, _, cx| {
-                    let _ = up.update(cx, |this, cx| this.move_palette_highlight(false, cx));
-                    cx.stop_propagation();
-                })
-                .capture_action(move |_: &Down, _, cx| {
-                    let _ = down.update(cx, |this, cx| this.move_palette_highlight(true, cx));
-                    cx.stop_propagation();
-                })
-                .capture_action(move |_: &Newline, window, cx| {
-                    let _ = enter.update(cx, |this, cx| this.choose_palette_row(window, cx));
-                    cx.stop_propagation();
-                }),
-        )
+        let panel = div()
+            .absolute()
+            .top(px(TOP))
+            .left(px(left))
+            .w(px(WIDTH))
+            .rounded_md()
+            .shadow_lg()
+            .occlude()
+            .capture_action(move |_: &FocusNext, window, cx| {
+                let _ = tab.update(cx, |this, cx| this.palette_tab(window, cx));
+                cx.stop_propagation();
+            })
+            // The kit lets Escape go on once it has acted; it ends here.
+            .on_action(|_: &Cancel, _, cx| cx.stop_propagation())
+            .child(self.palette_command(&view));
+        let view = view.clone();
+        crate::components::modal(panel, move |window, cx| {
+            let _ = view.update(cx, |this, cx| this.close_palette(window, cx));
+        })
+    }
+
+    /// The kit's palette over the palette's lines, with the step's prompt and
+    /// the result count above and the key hints below.
+    fn palette_command(&self, view: &gpui::WeakEntity<StatusView>) -> Command {
+        let muted = theme::muted();
+        let lines = self.palette.lines();
+        let (prompt, hints) = self.palette_step();
+        let summary = match self.palette.count() {
+            1 => "1 result".to_owned(),
+            n => format!("{n} results"),
+        };
+        let mut groups: Vec<CommandGroup> = Vec::new();
+        for line in &lines {
+            match *line {
+                Line::Header(section) => groups.push(CommandGroup::new().label(section.title())),
+                Line::Row { hit, .. } => {
+                    if let Some((candidate, found)) = self.palette.row(hit) {
+                        let item = row_item(candidate, found.ranges.clone());
+                        push_item(&mut groups, item);
+                    }
+                }
+                Line::MoreDisabled { count, .. } => push_item(&mut groups, more_item(count)),
+            }
+        }
+        let (query, select, confirm, cancel) =
+            (view.clone(), view.clone(), view.clone(), view.clone());
+        let mut command = Command::new(&self.palette_view.state)
+            .filterable(false)
+            .placeholder(palette::filter_placeholder(self.palette.scope_title()))
+            .max_h(px(LIST_HEIGHT))
+            .on_query(move |text, _, cx| {
+                let _ = query.update(cx, |this, cx| this.on_palette_query(text, cx));
+            })
+            .on_select(move |path, _, cx| {
+                let _ = select.update(cx, |this, cx| {
+                    this.follow_palette_highlight(path);
+                    cx.notify();
+                });
+            })
+            .on_confirm(move |path, window, cx| {
+                let _ = confirm.update(cx, |this, cx| this.choose_palette_row(path, window, cx));
+            })
+            // Called while the kit's state is busy, which a step back writes to.
+            .on_cancel(move |window, cx| {
+                let cancel = cancel.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = cancel.update(cx, |this, cx| this.palette_escape(window, cx));
+                });
+            })
+            .empty(move |_, _, _| div().px_3().py_2().text_color(muted).child("No matches."))
+            .header(move |_, _, _| {
+                div()
+                    .px_3()
+                    .pt_2()
+                    .flex()
+                    .flex_row()
+                    .justify_between()
+                    .gap_3()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(prompt.clone().unwrap_or_default())
+                    .child(summary.clone())
+            })
+            .footer(move |_, _, _| {
+                div()
+                    .px_3()
+                    .py_1()
+                    .flex()
+                    .flex_row()
+                    .gap_3()
+                    .text_xs()
+                    .text_color(muted)
+                    .border_t_1()
+                    .border_color(theme::hairline())
+                    .children(hints.iter().map(|hint| div().child(*hint)))
+            });
+        for group in groups {
+            command = command.group(group);
+        }
+        command
     }
 
     /// The prompt of the current step, if it has one, and the key hints of the
@@ -364,209 +400,32 @@ impl StatusView {
             }
         }
     }
-
-    /// The list, or a line saying there is nothing to show.
-    fn palette_list(&self, lines: &[Line], cx: &Context<Self>) -> AnyElement {
-        let muted = theme::muted();
-        if lines.is_empty() {
-            div()
-                .px_3()
-                .py_2()
-                .text_color(muted)
-                .child("No matches.")
-                .into_any_element()
-        } else {
-            let rows = u16::try_from(lines.len())
-                .unwrap_or(u16::MAX)
-                .min(MAX_LINES);
-            let height = ROW_HEIGHT * f32::from(rows);
-            uniform_list(
-                "palette-lines",
-                lines.len(),
-                cx.processor(
-                    |this: &mut StatusView,
-                     range: Range<usize>,
-                     _window: &mut Window,
-                     cx: &mut Context<StatusView>| {
-                        let lines = this.palette.lines();
-                        // A line's choice position counts the lines Enter can choose before it.
-                        let mut choice = lines
-                            .get(..range.start)
-                            .unwrap_or_default()
-                            .iter()
-                            .filter(|line| !matches!(line, Line::Header(_)))
-                            .count();
-                        lines
-                            .get(range.clone())
-                            .unwrap_or_default()
-                            .iter()
-                            .zip(range)
-                            .map(|(line, index)| {
-                                let position = choice;
-                                if !matches!(line, Line::Header(_)) {
-                                    choice += 1;
-                                }
-                                line_element(&this.palette, line, index, position, cx)
-                            })
-                            .collect()
-                    },
-                ),
-            )
-            .track_scroll(&self.palette_view.scroll)
-            .h(px(height))
-            .into_any_element()
-        }
-    }
-
-    /// The panel: the step's prompt, the input with the result count, the list
-    /// and the key hints.
-    fn palette_panel(&self, left: f32, cx: &Context<Self>) -> Div {
-        let muted = theme::muted();
-        let lines = self.palette.lines();
-        let count = self.palette.count();
-        let (prompt, hints) = self.palette_step();
-        let summary = match count {
-            1 => "1 result".to_owned(),
-            n => format!("{n} results"),
-        };
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .py_1()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
-            .children(
-                prompt.map(|text| div().px_3().pt_1().text_xs().text_color(muted).child(text)),
-            )
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(theme::hairline())
-                    .child(icon::view(Icon::MagnifyingGlass, icon::SIZE, muted))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(self.palette_view.filter.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .whitespace_nowrap()
-                            .text_color(muted)
-                            .child(summary),
-                    ),
-            )
-            .child(self.palette_list(&lines, cx))
-            .child(
-                div()
-                    .px_3()
-                    .pt_1()
-                    .flex()
-                    .flex_row()
-                    .gap_3()
-                    .text_xs()
-                    .text_color(muted)
-                    .border_t_1()
-                    .border_color(theme::hairline())
-                    .children(hints.iter().map(|hint| div().child(*hint))),
-            )
-    }
 }
 
-/// One line of the list: a section's header, a row, or the line that lists the
-/// hidden disabled rows. `choice` is the line's position among the lines Enter
-/// can choose; a click selects it.
-fn line_element(
-    palette: &Palette,
-    line: &Line,
-    index: usize,
-    choice: usize,
-    cx: &Context<StatusView>,
-) -> AnyElement {
-    match *line {
-        Line::Header(section) => div()
-            .w_full()
+/// Adds `item` to the last group, opening one when the list has no header yet.
+fn push_item(groups: &mut Vec<CommandGroup>, item: CommandItem) {
+    let group = groups.pop().unwrap_or_else(CommandGroup::new);
+    groups.push(group.item(item));
+}
+
+/// The line that stands for `count` hidden disabled rows. Enter on it, or a
+/// click, lists them.
+fn more_item(count: usize) -> CommandItem {
+    CommandItem::new().child(move |_, _| {
+        div()
             .h(px(ROW_HEIGHT))
-            .px_3()
             .flex()
             .items_center()
             .text_xs()
-            .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme::muted())
-            .child(section.title())
-            .into_any_element(),
-        Line::Row { hit, highlighted } => match palette.row(hit) {
-            Some((candidate, found)) => {
-                row_element(candidate, found, highlighted, choice, index, cx).into_any_element()
-            }
-            None => div().into_any_element(),
-        },
-        Line::MoreDisabled {
-            count, highlighted, ..
-        } => more_element(count, highlighted, choice, index, cx).into_any_element(),
-    }
-}
-
-/// The line that stands for `count` hidden disabled rows: muted, the same height
-/// as a row. A click, or Enter on it, lists them.
-fn more_element(
-    count: usize,
-    highlighted: bool,
-    choice: usize,
-    index: usize,
-    cx: &Context<StatusView>,
-) -> Stateful<Div> {
-    div()
-        .id(("palette-more", index))
-        .w_full()
-        .h(px(ROW_HEIGHT))
-        .px_3()
-        .flex()
-        .flex_row()
-        .items_center()
-        .text_xs()
-        .text_color(theme::muted())
-        .cursor_pointer()
-        .when(highlighted, |row| row.bg(theme::selected_row()))
-        .when(!highlighted, |row| {
-            row.hover(|style| style.bg(theme::cursor_row()))
-        })
-        .child(format!("{count} unavailable — show"))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.palette.select(choice);
-                this.choose_palette_row(window, cx);
-            }),
-        )
+            .child(format!("{count} unavailable — show"))
+    })
 }
 
 /// A row: its label with the matched parts in the accent colour, then its
-/// shortcut or, when it cannot run, its reason. A click runs it, or opens its
-/// argument step.
-fn row_element(
-    candidate: &Candidate,
-    found: &Hit,
-    highlighted: bool,
-    choice: usize,
-    index: usize,
-    cx: &Context<StatusView>,
-) -> Stateful<Div> {
+/// shortcut or, when it cannot run, its reason. A row that cannot run is
+/// disabled, so the highlight passes over it.
+fn row_item(candidate: &Candidate, ranges: Vec<std::ops::Range<usize>>) -> CommandItem {
     let enabled = candidate.state.is_ok();
     let colour = if enabled {
         theme::text()
@@ -577,40 +436,28 @@ fn row_element(
         Err(reason) => Some(reason.to_owned()),
         Ok(()) => candidate.shortcut.clone(),
     };
-    let full = candidate.label.clone();
-    div()
-        .id(("palette-row", index))
-        .w_full()
-        .h(px(ROW_HEIGHT))
-        .px_3()
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .text_color(colour)
-        .when(highlighted, |row| row.bg(theme::selected_row()))
-        .when(enabled, Styled::cursor_pointer)
-        .when(enabled && !highlighted, |row| {
-            row.hover(|style| style.bg(theme::cursor_row()))
-        })
-        .when(name_fit::needs_hover(&full), |row| {
-            row.tooltip(crate::components::hint(full))
-        })
-        .child(name_label(&candidate.label, &found.ranges))
-        .children(note.map(|text| {
+    let label = candidate.label.clone();
+    CommandItem::new()
+        .label(label.clone())
+        .disabled(!enabled)
+        .child(move |_, _| {
             div()
-                .flex_none()
-                .text_xs()
-                .whitespace_nowrap()
-                .text_color(theme::muted())
-                .child(text)
-        }))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.palette.select(choice);
-                this.choose_palette_row(window, cx);
-            }),
-        )
+                .w_full()
+                .h(px(ROW_HEIGHT))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .text_color(colour)
+                .child(name_label(&label, &ranges))
+                .children(note.clone().map(|text| {
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .whitespace_nowrap()
+                        .text_color(theme::muted())
+                        .child(text)
+                }))
+        })
 }

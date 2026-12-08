@@ -45,11 +45,11 @@ For example, to move a file to another branch:
 2. Press `Ctrl+K`, type `move file to branch`, and press **Tab**.
 3. Type part of the branch name, and press **Enter**. The move popover opens, as it does when you drag the file.
 
-Press **Esc** to leave the target step. Press **Esc** again to close the palette.
+Press **Esc** to clear what you typed. With nothing typed, **Esc** leaves the target step, and from the top level it closes the palette.
 
 ## Disabled actions
 
-Inside each section, the actions that can run now come first. The actions that cannot run now are collapsed into one line at the end of the section, such as **3 unavailable — show**. Press **Enter** on that line, or click it, to list them dimmed. Their reason takes the place of the shortcut, for example `Nothing is staged.` A new search collapses them again. A disabled action does not run.
+Inside each section, the actions that can run now come first. The actions that cannot run now are collapsed into one line at the end of the section, such as **3 unavailable — show**. Press **Enter** on that line, or click it, to list them dimmed. Their reason takes the place of the shortcut, for example `Nothing is staged.` A new search collapses them again. A disabled action does not run, and Up and Down skip it.
 
 The same rule applies to the keyboard shortcut and to the menu item for the action.
 
