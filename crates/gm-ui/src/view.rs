@@ -260,6 +260,7 @@ impl StatusView {
         let start_dir = std::path::PathBuf::from(&start.path);
         let open = engine.dispatch(CommandKind::OpenRepo { path: start.path });
         theme::follow(window.appearance());
+        crate::kit_theme::apply(cx);
         let list_focus = cx.focus_handle();
         list_focus.focus(window, cx);
         let code_focus = cx.focus_handle();
@@ -382,6 +383,7 @@ impl StatusView {
             // the title bar appears or goes as soon as the grant is known.
             cx.observe_window_appearance(window, |_, window, cx| {
                 theme::follow(window.appearance());
+                crate::kit_theme::apply(cx);
                 cx.notify();
             }),
         ];

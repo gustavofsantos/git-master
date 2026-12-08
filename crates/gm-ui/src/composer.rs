@@ -6,7 +6,7 @@ use gpui::{
     actions, div, prelude::*,
 };
 
-use crate::text_area::{self, TextArea};
+use crate::text_area::TextArea;
 
 actions!(gitmaster_composer, [CommitRequested]);
 
@@ -59,7 +59,6 @@ impl Composer {
 
 /// Registers the composer's keys and the text area's keys. Call once at startup.
 pub fn bind_keys(cx: &mut App) {
-    text_area::bind_keys(cx);
     cx.bind_keys([crate::key_binding::bind(
         "secondary-enter",
         CommitRequested,

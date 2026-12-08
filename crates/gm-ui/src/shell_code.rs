@@ -209,7 +209,7 @@ impl StatusView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                    this.code_focus.focus(window, cx)
+                    this.code_focus.focus(window, cx);
                 }),
             )
             .child(self.code_tree(cx))
