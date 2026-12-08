@@ -4,20 +4,21 @@
 //! checkout keeps the branch, and git's first line goes on the status line.
 
 use std::cell::Cell;
-use std::ops::Range;
 use std::rc::Rc;
 
 use gm_schema::{BranchEntry, CommandKind};
+use gpui::component::IndexPath;
+use gpui::component::command::{Command, CommandGroup, CommandItem, CommandState};
 use gpui::{
-    AnyElement, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Pixels, Stateful,
-    UniformListScrollHandle, Window, canvas, div, prelude::*, px, uniform_list,
+    App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Pixels, Stateful,
+    WeakEntity, Window, canvas, div, prelude::*, px,
 };
 
 use crate::action_registry::{Action, Args};
-use crate::branches::{Line, Section};
+use crate::branches::Line;
+use crate::components::Disableable as _;
 use crate::icon::{self, Icon};
 use crate::name_fit::{self, name_label};
-use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::theme;
 use crate::view::StatusView;
 
@@ -32,19 +33,18 @@ const MAX_LIST_HEIGHT: f32 = ROW_HEIGHT * 12.;
 
 pub(crate) struct BranchMenu {
     pub(crate) open: bool,
-    pub(crate) filter: Entity<TextArea>,
-    pub(crate) scroll: UniformListScrollHandle,
+    /// The kit's state: the filter typed and the highlight.
+    state: Entity<CommandState>,
     /// The button's left and bottom edges in window coordinates, as it was last
     /// painted. The list hangs below it.
     anchor: Rc<Cell<(Pixels, Pixels)>>,
 }
 
 impl BranchMenu {
-    pub(crate) fn new(filter: Entity<TextArea>) -> Self {
+    pub(crate) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
             open: false,
-            filter,
-            scroll: UniformListScrollHandle::new(),
+            state: cx.new(|cx| CommandState::new(window, cx)),
             anchor: Rc::new(Cell::new((px(0.), px(0.)))),
         }
     }
@@ -108,12 +108,11 @@ impl StatusView {
         }
         self.project_menu.open = false;
         self.branch_menu.open = true;
-        self.branch_menu
-            .filter
-            .update(cx, |area, cx| area.set_text("", cx));
-        self.branch_menu
-            .filter
-            .update(cx, |area, cx| area.focus(window, cx));
+        self.model.branches.set_filter("");
+        self.branch_menu.state.update(cx, |state, cx| {
+            state.set_query("", window, cx);
+            state.focus(window, cx);
+        });
         // Always a fresh listing: the picker never shows an old one.
         let id = self.engine.dispatch(CommandKind::ListBranches);
         self.model.branches.request(id);
@@ -138,272 +137,161 @@ impl StatusView {
         );
     }
 
-    /// Enter: checks out the highlighted branch. Nothing happens with no match.
-    fn enter_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(branch) = self.model.branches.highlighted() else {
-            return;
-        };
-        let name = branch.name.clone();
-        self.choose_branch(&name, window, cx);
-    }
-
-    /// Up and down: moves the highlight and keeps it on screen.
-    fn move_branch_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
-        self.model.branches.move_highlight(down);
+    /// The branch the kit's row at `path` stands for: its group is a section,
+    /// its row a line after the section's header.
+    fn branch_at(&self, path: IndexPath) -> Option<String> {
         let lines = self.model.branches.lines();
-        if let Some(row) = lines.iter().position(|line| {
-            matches!(
-                line,
-                Line::Branch {
-                    highlighted: true,
-                    ..
-                }
-            )
-        }) {
-            self.branch_menu
-                .scroll
-                .scroll_to_item(row, gpui::ScrollStrategy::Top);
+        let mut section = None::<usize>;
+        let mut row = 0;
+        for line in &lines {
+            if matches!(line, Line::Header(_)) {
+                section = Some(section.map_or(0, |s| s + 1));
+                row = 0;
+                continue;
+            }
+            if section == Some(path.section) && row == path.row {
+                return match line {
+                    Line::Branch { branch, .. } => Some(branch.name.clone()),
+                    _ => None,
+                };
+            }
+            row += 1;
         }
-        cx.notify();
+        None
     }
 
-    /// The filter changed. Only the first line counts, and the list starts over.
-    pub(crate) fn on_branch_filter_changed(
-        &mut self,
-        filter: &Entity<TextArea>,
-        cx: &mut Context<Self>,
-    ) {
-        let text = filter.read(cx).text().to_owned();
-        if text.contains('\n') {
-            // The filter is one line; Enter is handled as a choice, not a line break.
-            let first = text.lines().next().unwrap_or("").to_owned();
-            filter.update(cx, |area, cx| area.set_text(&first, cx));
+    /// The kit's filter changed: the list starts over.
+    fn on_branch_query(&mut self, text: &str, cx: &mut Context<Self>) {
+        if !self.branch_menu.open || text == self.model.branches.filter() {
             return;
         }
-        // The caret blinks by notifying the area; redraw only on a real change.
-        if text == self.model.branches.filter() {
-            return;
-        }
-        self.model.branches.set_filter(&text);
-        self.branch_menu
-            .scroll
-            .scroll_to_item(0, gpui::ScrollStrategy::Top);
+        self.model.branches.set_filter(text);
         cx.notify();
-    }
-
-    /// Escape clears a typed filter first; with nothing typed it closes the list.
-    pub(crate) fn on_branch_filter_event(
-        &mut self,
-        event: TextAreaEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if event != TextAreaEvent::Cancel {
-            return;
-        }
-        // The area's own text, not the model's copy: the model follows it one notification later.
-        if self.branch_menu.filter.read(cx).text().is_empty() {
-            self.close_branch_menu(window, cx);
-        } else {
-            self.branch_menu.filter.update(cx, TextArea::clear);
-        }
     }
 
     /// The list and the layer under it that closes it on a click outside.
     /// Drawn last, so it sits above the whole window.
     pub(crate) fn branch_menu_layer(&self, cx: &Context<Self>) -> Div {
         let (left, bottom) = self.branch_menu.anchor.get();
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_branch_menu(window, cx);
-            }),
-        );
-        div()
-            .absolute()
-            .inset_0()
-            .child(outside)
-            .child(self.branch_list(left, bottom + px(4.), cx))
-    }
-
-    fn branch_list(&self, left: Pixels, top: Pixels, cx: &Context<Self>) -> Div {
-        let muted = theme::muted();
-        let lines = self.model.branches.lines();
-        let rows = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-        let body = if self.model.branches.is_failed() {
-            div()
-                .px_3()
-                .py_2()
-                .text_color(muted)
-                .child("Could not list the branches.")
-                .into_any_element()
-        } else if lines.is_empty() {
-            div()
-                .px_3()
-                .py_2()
-                .text_color(muted)
-                .child("Loading…")
-                .into_any_element()
-        } else {
-            let height = (ROW_HEIGHT * f32::from(rows)).min(MAX_LIST_HEIGHT);
-            uniform_list(
-                "branch-rows",
-                lines.len(),
-                cx.processor(
-                    |this: &mut StatusView,
-                     range: Range<usize>,
-                     _window: &mut Window,
-                     cx: &mut Context<StatusView>| {
-                        let lines = this.model.branches.lines();
-                        lines
-                            .get(range.clone())
-                            .unwrap_or_default()
-                            .iter()
-                            .zip(range)
-                            .map(|(line, index)| line_element(line, index, cx))
-                            .collect()
-                    },
-                ),
-            )
-            .track_scroll(&self.branch_menu.scroll)
-            .h(px(height))
-            .into_any_element()
-        };
-        // Keys typed while the filter has focus reach the list through capture,
-        // so the area never sees the ones the list uses.
         let view = cx.entity().downgrade();
-        let up = view.clone();
-        let down = view.clone();
-        let enter = view;
-        let filter_row = div()
-            .px_3()
-            .py_2()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .border_b_1()
-            .border_color(theme::hairline())
-            .child(icon::view(Icon::MagnifyingGlass, icon::SIZE, muted))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .child(self.branch_menu.filter.clone()),
-            );
-        div()
+        let panel = div()
             .absolute()
             .left(left)
-            .top(top)
+            .top(bottom + px(4.))
             .w(px(MENU_WIDTH))
-            .flex()
-            .flex_col()
-            .py_1()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
             .rounded_md()
             .shadow_lg()
             .occlude()
-            .capture_action(move |_: &Up, _, cx| {
-                let _ = up.update(cx, |this, cx| this.move_branch_highlight(false, cx));
-                cx.stop_propagation();
+            // The kit lets Escape go on once it has acted; it ends here.
+            .on_action(|_: &gpui::base::actions::Cancel, _, cx| cx.stop_propagation())
+            .child(self.branch_command(&view));
+        crate::components::modal(panel, move |window, cx| {
+            let _ = view.update(cx, |this, cx| this.close_branch_menu(window, cx));
+        })
+    }
+
+    /// The kit's list over the branches, one group per section. Escape clears
+    /// a typed filter first; with nothing typed it closes the list.
+    fn branch_command(&self, view: &WeakEntity<StatusView>) -> Command {
+        let muted = theme::muted();
+        let mut groups: Vec<CommandGroup> = Vec::new();
+        for line in self.model.branches.lines() {
+            match line {
+                Line::Header(section) => groups.push(CommandGroup::new().label(section.title())),
+                Line::Empty(_) => push(&mut groups, none_item()),
+                Line::Branch { branch, .. } => push(&mut groups, branch_item(branch)),
+            }
+        }
+        let note = if self.model.branches.is_failed() {
+            "Could not list the branches."
+        } else {
+            "Loading…"
+        };
+        let (query, confirm, cancel) = (view.clone(), view.clone(), view.clone());
+        let mut command = Command::new(&self.branch_menu.state)
+            .filterable(false)
+            .placeholder("Filter branches")
+            .max_h(px(MAX_LIST_HEIGHT))
+            .on_query(move |text, _, cx| {
+                let _ = query.update(cx, |this, cx| this.on_branch_query(text, cx));
             })
-            .capture_action(move |_: &Down, _, cx| {
-                let _ = down.update(cx, |this, cx| this.move_branch_highlight(true, cx));
-                cx.stop_propagation();
+            .on_confirm(move |path, window, cx| {
+                let _ = confirm.update(cx, |this, cx| {
+                    if let Some(name) = this.branch_at(path) {
+                        this.choose_branch(&name, window, cx);
+                    }
+                });
             })
-            .capture_action(move |_: &Newline, window, cx| {
-                let _ = enter.update(cx, |this, cx| this.enter_branch(window, cx));
-                cx.stop_propagation();
+            // Called while the kit's state is busy; closing moves the focus.
+            .on_cancel(move |window, cx| {
+                let cancel = cancel.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = cancel.update(cx, |this, cx| this.close_branch_menu(window, cx));
+                });
             })
-            .child(filter_row)
-            .child(body)
+            .empty(move |_, _, _| div().px_3().py_2().text_color(muted).child(note));
+        for group in groups {
+            command = command.group(group);
+        }
+        command
     }
 }
 
-/// One row of the list. Headers and "None" rows are inert; a branch row
-/// checks out on click.
-fn line_element(line: &Line<'_>, index: usize, cx: &Context<StatusView>) -> AnyElement {
-    let muted = theme::muted();
-    match line {
-        Line::Header(section) => header_row(*section).into_any_element(),
-        Line::Empty(_) => div()
+/// Adds `item` to the last section.
+fn push(groups: &mut Vec<CommandGroup>, item: CommandItem) {
+    let group = groups.pop().unwrap_or_else(CommandGroup::new);
+    groups.push(group.item(item));
+}
+
+/// The inert row of a section with no branch.
+fn none_item() -> CommandItem {
+    CommandItem::new().disabled(true).child(|_, _| {
+        div()
             .h(px(ROW_HEIGHT))
-            .px_3()
             .flex()
             .items_center()
-            .pl(px(34.))
-            .text_color(muted)
+            .pl(px(22.))
+            .text_color(theme::muted())
             .child("None")
-            .into_any_element(),
-        Line::Branch {
-            branch,
-            highlighted,
-        } => branch_row(branch, *highlighted, index, cx).into_any_element(),
-    }
-}
-
-fn header_row(section: Section) -> Div {
-    div()
-        .h(px(ROW_HEIGHT))
-        .px_3()
-        .flex()
-        .items_center()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::muted())
-        .child(section.title())
+    })
 }
 
 /// The name as git lists it, the check on the current branch, and the upstream
 /// in muted text when there is one. The highlighted row has the selection tint.
-fn branch_row(
-    branch: &BranchEntry,
-    highlighted: bool,
-    index: usize,
-    cx: &Context<StatusView>,
-) -> Stateful<Div> {
-    let muted = theme::muted();
+fn branch_item(branch: &BranchEntry) -> CommandItem {
     let name = branch.name.clone();
-    let full = branch.name.clone();
+    let upstream = branch.upstream.clone();
     let current = branch.is_current;
-    div()
-        .id(("branch", index))
-        .h(px(ROW_HEIGHT))
-        .px_3()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .when(highlighted, |row| row.bg(theme::selected_row()))
-        .hover(|style| style.bg(theme::selected_row()))
-        .when(name_fit::needs_hover(&full), |row| {
-            row.tooltip(crate::components::hint(full))
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.choose_branch(&name, window, cx);
-            }),
-        )
-        .child(
-            div()
-                .w(px(14.))
-                .flex_none()
-                .children(current.then(|| icon::view(Icon::CheckCircle, icon::SMALL, muted))),
-        )
-        .child(name_label(&branch.name, &[]))
-        .children(branch.upstream.clone().map(|upstream| {
-            div()
-                .flex_none()
-                .max_w(px(UPSTREAM_MAX_WIDTH))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_xs()
-                .text_color(muted)
-                .child(upstream)
-        }))
+    CommandItem::new().label(name.clone()).child(move |_, _| {
+        let muted = theme::muted();
+        div()
+            .id(gpui::ElementId::Name(format!("branch-{name}").into()))
+            .w_full()
+            .h(px(ROW_HEIGHT))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .when(name_fit::needs_hover(&name), |row| {
+                row.tooltip(crate::components::hint(name.clone()))
+            })
+            .child(
+                div()
+                    .w(px(14.))
+                    .flex_none()
+                    .children(current.then(|| icon::view(Icon::CheckCircle, icon::SMALL, muted))),
+            )
+            .child(name_label(&name, &[]))
+            .children(upstream.clone().map(|upstream| {
+                div()
+                    .flex_none()
+                    .max_w(px(UPSTREAM_MAX_WIDTH))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(upstream)
+            }))
+    })
 }

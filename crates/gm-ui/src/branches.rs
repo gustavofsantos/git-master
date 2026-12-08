@@ -177,6 +177,7 @@ impl Branches {
     }
 
     /// Moves the highlight one match down or up. It stops at either end.
+    #[cfg(test)]
     pub fn move_highlight(&mut self, down: bool) {
         let count = self.matches().len();
         if count == 0 {
@@ -192,6 +193,7 @@ impl Branches {
     }
 
     /// The branch Enter would choose.
+    #[cfg(test)]
     #[must_use]
     pub fn highlighted(&self) -> Option<&BranchEntry> {
         self.matches().get(self.highlight).copied()

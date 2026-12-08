@@ -88,12 +88,14 @@ impl QuickOpen {
         self.answer.as_ref().map_or(&[], |a| &a.hits)
     }
 
+    #[cfg(test)]
     #[must_use]
     pub fn highlighted(&self) -> usize {
         self.highlighted
     }
 
     /// Moves the highlight, stopping at the first and the last row.
+    #[cfg(test)]
     pub fn move_highlight(&mut self, delta: isize) {
         let last = self.hits().len().saturating_sub(1);
         self.highlighted = self.highlighted.saturating_add_signed(delta).min(last);
