@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use crate::compare::{self, BaseRow, ChangesTab, Field, RangeView, Summary};
+use crate::components;
 use crate::context_menu::Target;
 use crate::shell_history::file_row;
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
@@ -30,52 +31,37 @@ impl StatusView {
     pub(crate) fn changes_tab_bar(&self, cx: &Context<Self>) -> Div {
         let current = self.model.compare.tab;
         let unresolved = self.review_unresolved();
+        let selected = ChangesTab::ALL
+            .iter()
+            .position(|tab| *tab == current)
+            .unwrap_or_default();
+        let view = cx.entity().downgrade();
         div()
             .px_3()
             .h(px(TAB_HEIGHT))
             .flex_none()
             .flex()
-            .flex_row()
             .items_end()
-            .gap_1()
             .border_b_1()
             .border_color(theme::hairline())
-            .children(ChangesTab::ALL.into_iter().map(|tab| {
-                let selected = tab == current;
-                div()
-                    .id(tab.label())
-                    .px_2()
-                    .h(px(TAB_HEIGHT - 4.))
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .border_b_2()
-                    .border_color(if selected {
-                        theme::accent()
-                    } else {
-                        theme::hairline()
-                    })
-                    .when(selected, |item| item.font_weight(FontWeight::MEDIUM))
-                    .when(!selected, |item| item.text_color(theme::muted()))
-                    .child(tab.label())
+            .child(components::tabs(
+                "changes-tabs",
+                ChangesTab::ALL.into_iter().map(|tab| {
+                    let item = components::TabItem::new(tab.label());
                     // The Review tab counts the branch's comments that are not resolved.
-                    .children((tab == ChangesTab::Review && unresolved > 0).then(|| {
-                        div()
-                            .ml_1()
-                            .px_1()
-                            .rounded_sm()
-                            .bg(theme::selected_row())
-                            .text_xs()
-                            .text_color(theme::accent())
-                            .child(unresolved.to_string())
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                            this.show_changes_tab(tab, cx);
-                        }),
-                    )
-            }))
+                    if tab == ChangesTab::Review {
+                        item.count(unresolved)
+                    } else {
+                        item
+                    }
+                }),
+                selected,
+                move |index, _, cx| {
+                    if let Some(tab) = ChangesTab::ALL.get(index).copied() {
+                        let _ = view.update(cx, |this, cx| this.show_changes_tab(tab, cx));
+                    }
+                },
+            ))
     }
 
     /// The Branch and Compare column below the tab bar: the tab area, the summary and the

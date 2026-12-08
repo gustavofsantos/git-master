@@ -8,13 +8,14 @@ use std::ops::Range;
 
 use gm_schema::CommandKind;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, HighlightStyle, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ScrollEvent, ScrollStrategy, Stateful, StyledText,
-    UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    AnyElement, Context, Div, HighlightStyle, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ScrollEvent, ScrollStrategy, Stateful, StyledText, UniformListScrollHandle,
+    Window, div, prelude::*, px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
 use crate::code_page::{Content, Piece, Shown, TreeRow, Viewer, styled};
+use crate::components;
 use crate::icon::{self, Icon};
 use crate::resize::{self};
 use crate::resize_handle::{self, Edge};
@@ -217,71 +218,30 @@ impl StatusView {
     }
 
     /// The tab strip of the Code page and the text search: one page with two tabs, Files and
-    /// Search. The tab shown is underlined.
+    /// Search. The tab shown is underlined; a click runs its action, which switches the screen.
     pub(crate) fn code_tabs(&self, cx: &mut Context<Self>) -> Div {
-        div()
-            .flex_none()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_4()
-            .child(self.code_tab_button(
-                Screen::Code,
-                "Files",
-                "code-tab-files",
-                Action::ShowCode,
-                cx,
-            ))
-            .child(self.code_tab_button(
-                Screen::Search,
-                "Search",
-                "code-tab-search",
-                Action::SearchText,
-                cx,
-            ))
-    }
-
-    /// One tab of the strip: its name, underlined while its screen is shown. A click runs its
-    /// action, which switches the screen.
-    fn code_tab_button(
-        &self,
-        screen: Screen,
-        label: &'static str,
-        id: &'static str,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let active = self.screen == screen;
-        div()
-            .id(id)
-            .cursor_pointer()
-            .h(px(32.))
-            .flex()
-            .flex_row()
-            .items_center()
-            .border_b_2()
-            .border_color(if active {
-                theme::accent()
-            } else {
-                theme::panel()
-            })
-            .font_weight(if active {
-                FontWeight::MEDIUM
-            } else {
-                FontWeight::NORMAL
-            })
-            .text_color(if active {
-                theme::text()
-            } else {
-                theme::muted()
-            })
-            .child(label)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                    this.run_action(action, &Args::None, window, cx);
-                }),
-            )
+        const TABS: [(&str, Screen, Action); 2] = [
+            ("Files", Screen::Code, Action::ShowCode),
+            ("Search", Screen::Search, Action::SearchText),
+        ];
+        let selected = TABS
+            .iter()
+            .position(|(_, screen, _)| *screen == self.screen)
+            .unwrap_or_default();
+        let view = cx.entity().downgrade();
+        div().flex_none().child(components::tabs(
+            "code-tabs",
+            TABS.iter()
+                .map(|(label, _, _)| components::TabItem::new(*label)),
+            selected,
+            move |index, window, cx| {
+                if let Some((_, _, action)) = TABS.get(index) {
+                    let _ = view.update(cx, |this, cx| {
+                        this.run_action(*action, &Args::None, window, cx);
+                    });
+                }
+            },
+        ))
     }
 
     fn code_tree(&self, cx: &mut Context<Self>) -> Div {
