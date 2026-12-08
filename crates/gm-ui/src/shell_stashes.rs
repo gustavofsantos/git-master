@@ -19,7 +19,6 @@ use crate::shell_history::{Panel, action_button, commit_panel, now_secs, relativ
 use crate::stashes::{self, StashList};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::window_chrome;
 
 const ROW_HEIGHT: f32 = 48.;
 const TIME_WIDTH: f32 = 96.;
@@ -134,7 +133,7 @@ impl StatusView {
             None => button.cursor_pointer(),
             Some(reason) => button
                 .text_color(theme::muted())
-                .tooltip(window_chrome::hint(reason)),
+                .tooltip(crate::components::hint(reason)),
         }
     }
 

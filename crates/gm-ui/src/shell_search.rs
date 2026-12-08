@@ -332,7 +332,7 @@ fn switch(
                 .text_color(theme::muted())
                 .hover(|style| style.bg(theme::selected_row()))
         })
-        .tooltip(crate::window_chrome::hint(hint.to_owned()))
+        .tooltip(crate::components::hint(hint.to_owned()))
         .child(label)
         .on_mouse_down(
             MouseButton::Left,

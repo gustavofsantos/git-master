@@ -20,7 +20,6 @@ use crate::name_fit::{self, name_label};
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::theme;
 use crate::view::StatusView;
-use crate::window_chrome;
 
 const ROW_HEIGHT: f32 = 24.;
 const MENU_WIDTH: f32 = 360.;
@@ -88,7 +87,7 @@ impl StatusView {
             .cursor_pointer()
             .hover(|style| style.bg(theme::selected_row()))
             .when(name_fit::needs_hover(&full), |this| {
-                this.tooltip(window_chrome::hint(full))
+                this.tooltip(crate::components::hint(full))
             })
             .child(measure)
             .child(icon::view(Icon::GitBranch, icon::SIZE, theme::text()).flex_none())
@@ -381,7 +380,7 @@ fn branch_row(
         .when(highlighted, |row| row.bg(theme::selected_row()))
         .hover(|style| style.bg(theme::selected_row()))
         .when(name_fit::needs_hover(&full), |row| {
-            row.tooltip(window_chrome::hint(full))
+            row.tooltip(crate::components::hint(full))
         })
         .on_mouse_down(
             MouseButton::Left,

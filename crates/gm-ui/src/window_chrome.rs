@@ -12,9 +12,9 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyView, App, Bounds, BoxShadow, Corners, CursorStyle, Decorations, DispatchPhase, Div, Edges,
-    HitboxBehavior, Hsla, MouseButton, MouseDownEvent, Pixels, Point, ResizeEdge, SharedString,
-    Size, Stateful, Tiling, Window, WindowControlArea, canvas, div, point, px,
+    Bounds, BoxShadow, Corners, CursorStyle, Decorations, DispatchPhase, Div, Edges,
+    HitboxBehavior, Hsla, MouseButton, MouseDownEvent, Pixels, Point, ResizeEdge, Size, Stateful,
+    Tiling, Window, WindowControlArea, canvas, div, point, px,
 };
 
 use crate::icon::{self, Icon};
@@ -36,25 +36,6 @@ const SHADOW_ALPHA: f32 = 0.4;
 const CONTROL_SIZE: Pixels = px(28.);
 
 /// The small card a control's label shows in on hover.
-struct HintCard {
-    text: SharedString,
-}
-
-impl Render for HintCard {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(px(8.))
-            .py(px(4.))
-            .rounded_sm()
-            .border_1()
-            .border_color(theme::hairline())
-            .bg(theme::panel())
-            .text_size(px(12.))
-            .text_color(theme::text())
-            .child(self.text.clone())
-    }
-}
-
 /// One of the window controls in the title bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -421,15 +402,6 @@ pub fn header_bar(window: &Window) -> Div {
     }
 }
 
-/// A tooltip that shows `text` on the hint card: a control that is disabled
-/// and says why, or the full name of a truncated branch.
-pub fn hint(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    let text: SharedString = text.into();
-    move |_: &mut Window, cx: &mut App| -> AnyView {
-        cx.new(|_| HintCard { text: text.clone() }).into()
-    }
-}
-
 /// The window controls the platform supports, left to right, drawn for the
 /// caller to place at the end of a header row.
 pub fn window_controls(window: &Window) -> Div {
@@ -494,9 +466,7 @@ fn control_button(control: Control) -> Stateful<Div> {
             // Same path as ⌘Q, so a running terminal can still ask first.
             Control::Close => window.dispatch_action(Box::new(crate::Quit), cx),
         })
-        .tooltip(move |_: &mut Window, cx: &mut App| -> AnyView {
-            cx.new(|_| HintCard { text: label.into() }).into()
-        })
+        .tooltip(crate::components::hint(label))
         .child(icon::view(control.icon(), icon::SIZE, ink))
 }
 

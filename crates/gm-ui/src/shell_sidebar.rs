@@ -22,7 +22,6 @@ use crate::sidebar_nav::{self, Footer, Page};
 use crate::text_area::{TextArea, TextAreaEvent};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::window_chrome;
 use crate::workspace_list::{self, Open as WorkspaceOpen};
 use crate::worktree_list;
 
@@ -161,7 +160,7 @@ impl StatusView {
                     ),
                     Err(reason) => row
                         .text_color(theme::faint())
-                        .tooltip(window_chrome::hint(reason)),
+                        .tooltip(crate::components::hint(reason)),
                 };
                 let count = (entry == Footer::Stashes)
                     .then(|| self.model.stashes.count())
@@ -512,7 +511,7 @@ fn new_branch_button(cx: &Context<StatusView>) -> Stateful<Div> {
         .text_color(theme::muted())
         .hover(|style| style.bg(theme::selected_row()))
         .child("+")
-        .tooltip(window_chrome::hint(Action::NewBranch.spec().title))
+        .tooltip(crate::components::hint(Action::NewBranch.spec().title))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _: &MouseDownEvent, window, cx| {
@@ -537,7 +536,7 @@ fn new_worktree_button(cx: &Context<StatusView>) -> Stateful<Div> {
         .text_color(theme::muted())
         .hover(|style| style.bg(theme::selected_row()).text_color(theme::text()))
         .child("+")
-        .tooltip(window_chrome::hint("New Worktree…"))
+        .tooltip(crate::components::hint("New Worktree…"))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _: &MouseDownEvent, window, cx| {
@@ -562,7 +561,7 @@ fn new_workspace_button(cx: &Context<StatusView>) -> Stateful<Div> {
         .text_color(theme::muted())
         .hover(|style| style.bg(theme::selected_row()).text_color(theme::text()))
         .child("+")
-        .tooltip(window_chrome::hint(Action::NewWorkspace.spec().title))
+        .tooltip(crate::components::hint(Action::NewWorkspace.spec().title))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, _: &MouseDownEvent, window, cx| {
@@ -627,7 +626,7 @@ fn remove_control(
         .group_hover(group, gpui::Styled::visible)
         .hover(|style| style.bg(theme::selected_row()))
         .child(icon::view(Icon::Close, icon::SMALL, theme::muted()))
-        .tooltip(window_chrome::hint(hint))
+        .tooltip(crate::components::hint(hint))
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, window, cx| {
@@ -734,7 +733,7 @@ fn tree_row(
                 .items_center()
                 .text_color(theme::muted())
                 .when(name_fit::needs_hover(&text), |this| {
-                    this.tooltip(window_chrome::hint(text.clone()))
+                    this.tooltip(crate::components::hint(text.clone()))
                 })
                 .child(name_label(&text, &[]));
             move_file::accept_drops(group, zone, cx).into_any_element()
@@ -771,7 +770,7 @@ fn tree_row(
                 // The tooltip shows the whole name: the label has lost its prefix
                 // under a group, and the name may be cut.
                 .when(name_fit::needs_hover(&full), |this| {
-                    this.tooltip(window_chrome::hint(full))
+                    this.tooltip(crate::components::hint(full))
                 })
                 .child(name_label(label, &[]))
                 .children(current.then(|| {
@@ -849,7 +848,7 @@ fn worktree_row(
         .rounded_md()
         .when(row.here, |this| this.bg(theme::selection()))
         .when(name_fit::needs_hover(&row.name), |this| {
-            this.tooltip(window_chrome::hint(row.name.clone()))
+            this.tooltip(crate::components::hint(row.name.clone()))
         })
         .child(lane_mark(theme::lane(row.lane)))
         .child(name_label(&row.name, &[]).when(row.here, |this| {
@@ -921,7 +920,7 @@ fn workspace_row(row: &workspace_list::Row<'_>, cx: &Context<StatusView>) -> Sta
         .when(row.here, |this| this.bg(theme::selection()))
         .when(open.is_some(), gpui::Styled::cursor_pointer)
         .when(name_fit::needs_hover(&name), |this| {
-            this.tooltip(window_chrome::hint(name.clone()))
+            this.tooltip(crate::components::hint(name.clone()))
         })
         .child(name_label(&name, &[]).when(row.here, |this| {
             this.text_color(theme::accent())

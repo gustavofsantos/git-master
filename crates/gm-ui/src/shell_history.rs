@@ -27,7 +27,6 @@ use crate::stashes;
 use crate::text_area::{TextArea, TextStyle};
 use crate::theme;
 use crate::view::{Screen, StatusView};
-use crate::window_chrome;
 
 const ROW_HEIGHT: f32 = 48.;
 const TIME_WIDTH: f32 = 96.;
@@ -521,7 +520,7 @@ pub(crate) fn action_button(
         });
     match refusal {
         None => button.cursor_pointer(),
-        Some(reason) => button.tooltip(window_chrome::hint(reason)),
+        Some(reason) => button.tooltip(crate::components::hint(reason)),
     }
 }
 
