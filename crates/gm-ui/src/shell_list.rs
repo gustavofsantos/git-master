@@ -52,43 +52,45 @@ impl StatusView {
             .flex()
             .flex_col()
             .border_r_1()
-            .border_color(theme::hairline())
-            .child(self.changes_tab_bar(cx));
-        // Uncommitted is the Working Copy column as it always was; Branch and Compare are
-        // read-only and have no composer ((2)); Review holds the branch's Review message.
+            .border_color(theme::hairline());
+        // The uncommitted files, then on the Branch scope what the branch committed, then the
+        // composer at the bottom. Compare is read-only and has no composer; Review holds the
+        // branch's Review message.
         let column = match self.model.compare.tab {
-            ChangesTab::Uncommitted => column
-                .child(self.commit_block(commit_height, cx))
-                .child(self.heading())
-                .child(self.change_list(cx)),
+            ChangesTab::Uncommitted | ChangesTab::Branch => {
+                let branch = self.model.compare.tab == ChangesTab::Branch;
+                column
+                    .child(self.uncommitted_section(cx))
+                    .when(branch, |column| column.child(self.committed_section(cx)))
+                    .child(self.commit_block(commit_height, cx))
+            }
             ChangesTab::Review => column.child(self.review_message_column(cx)),
-            ChangesTab::Branch | ChangesTab::Compare => column.child(self.compare_column(cx)),
+            ChangesTab::Compare => column.child(self.compare_column(cx)),
         };
         column.child(width_strip)
     }
 
-    /// "Working Copy", and the number of changed files muted beside it.
-    fn heading(&self) -> Div {
-        let count = self.model.entry_count();
+    /// UNCOMMITTED, how many of its files are selected for the commit, and the list. A clean
+    /// tree takes only the room of its notice.
+    fn uncommitted_section(&self, cx: &Context<Self>) -> Div {
+        let entries = self.model.entries();
+        let staged = entries
+            .iter()
+            .filter(|entry| entry.staged.is_some())
+            .count();
+        let detail = if entries.is_empty() {
+            String::new()
+        } else {
+            format!("{staged} of {} selected", entries.len())
+        };
         div()
-            .px_3()
-            .py_2()
+            .min_h(px(0.))
             .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .border_b_1()
-            .border_color(theme::hairline())
-            .child(
-                div()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child("Working Copy"),
-            )
-            .child(
-                div()
-                    .text_color(theme::muted())
-                    .child(format!("{count} changed")),
-            )
+            .flex_col()
+            .when(entries.is_empty(), gpui::Styled::flex_none)
+            .when(!entries.is_empty(), gpui::Styled::flex_1)
+            .child(components::section_heading("Uncommitted", detail))
+            .child(self.change_list(cx))
     }
 
     /// The file list. It is always rendered and always holds the list focus,

@@ -19,7 +19,6 @@ use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::theme;
 use crate::view::StatusView;
 
-const TAB_HEIGHT: f32 = 32.;
 const ROW_HEIGHT: f32 = 24.;
 /// The label beside a Compare field: wide enough for "From" and "To".
 const FIELD_LABEL_WIDTH: f32 = 40.;
@@ -27,41 +26,28 @@ const FIELD_LABEL_WIDTH: f32 = 40.;
 const PICKER_ROWS: u8 = 12;
 
 impl StatusView {
-    /// The four tabs at the top of the left column. The active one is underlined.
-    pub(crate) fn changes_tab_bar(&self, cx: &Context<Self>) -> Div {
-        let current = self.model.compare.tab;
-        let unresolved = self.review_unresolved();
-        let selected = ChangesTab::ALL
-            .iter()
-            .position(|tab| *tab == current)
-            .unwrap_or_default();
-        let view = cx.entity().downgrade();
-        div()
-            .px_3()
-            .h(px(TAB_HEIGHT))
-            .flex_none()
+    /// COMMITTED ON THIS BRANCH, its file count, and the files; the read in progress or git's
+    /// message while there is no range.
+    pub(crate) fn committed_section(&self, cx: &Context<Self>) -> Div {
+        let range = self.model.compare.branch_view.range();
+        let detail =
+            range.map_or_default(|range| (range.files.len() + range.more_files).to_string());
+        let section = div()
+            .flex_1()
+            .min_h(px(0.))
             .flex()
-            .items_end()
-            .border_b_1()
+            .flex_col()
+            .border_t_1()
             .border_color(theme::hairline())
-            .child(components::tabs(
-                "changes-tabs",
-                ChangesTab::ALL.into_iter().map(|tab| {
-                    let item = components::TabItem::new(tab.label());
-                    // The Review tab counts the branch's comments that are not resolved.
-                    if tab == ChangesTab::Review {
-                        item.count(unresolved)
-                    } else {
-                        item
-                    }
-                }),
-                selected,
-                move |index, _, cx| {
-                    if let Some(tab) = ChangesTab::ALL.get(index).copied() {
-                        let _ = view.update(cx, |this, cx| this.show_changes_tab(tab, cx));
-                    }
-                },
-            ))
+            .child(components::section_heading(
+                "Committed on this branch",
+                detail,
+            ));
+        if range.is_some() {
+            section.child(self.compare_list(false, cx))
+        } else {
+            section.child(self.compare_summary())
+        }
     }
 
     /// The Branch and Compare column below the tab bar: the tab area, the summary and the
@@ -74,15 +60,14 @@ impl StatusView {
             .flex_col()
             .child(self.compare_tab_area(cx))
             .child(self.compare_summary())
-            .child(self.compare_list(cx))
+            .child(self.compare_list(true, cx))
     }
 
     /// The tab area: the Base picker of the Branch tab, or the fields of the Compare tab.
     fn compare_tab_area(&self, cx: &Context<Self>) -> Div {
         match self.model.compare.tab {
-            ChangesTab::Branch => self.base_picker(cx),
             ChangesTab::Compare => self.compare_fields(cx),
-            ChangesTab::Uncommitted | ChangesTab::Review => div(),
+            ChangesTab::Branch | ChangesTab::Uncommitted | ChangesTab::Review => div(),
         }
     }
 
@@ -228,54 +213,8 @@ impl StatusView {
             }))
     }
 
-    /// The Base button, showing the base's name, and the list it opens.
-    fn base_picker(&self, cx: &Context<Self>) -> Div {
-        let shown_from = self
-            .model
-            .compare
-            .branch_view
-            .range()
-            .map(|range| range.from_name.as_str());
-        let label = compare::base_label(self.model.compare.base.as_deref(), shown_from);
-        let button = div()
-            .id("compare-base")
-            .mx_3()
-            .my_2()
-            .px_2()
-            .h(px(ROW_HEIGHT))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .min_w(px(0.))
-            .rounded_sm()
-            .border_1()
-            .border_color(theme::button_border())
-            .cursor_pointer()
-            .child(div().flex_none().text_color(theme::muted()).child("Base"))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(label),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| this.toggle_base_picker(cx)),
-            );
-        div().flex_none().flex().flex_col().child(button).children(
-            self.model
-                .compare
-                .base_open
-                .then(|| self.base_picker_list(cx)),
-        )
-    }
-
     /// The rows of the Base picker, virtualized and at most `PICKER_ROWS` tall.
-    fn base_picker_list(&self, cx: &Context<Self>) -> Div {
+    pub(crate) fn base_picker_list(&self, cx: &Context<Self>) -> Div {
         let rows = self.base_rows();
         let count = rows.len();
         let chosen = self.model.compare.base.clone();
@@ -343,7 +282,8 @@ impl StatusView {
 
     /// The changed files of the shown range, each opening its diff on a click. A range with
     /// no files says why, in place of the list.
-    fn compare_list(&self, cx: &Context<Self>) -> Div {
+    /// `focus` is false when the uncommitted list beside it holds the list focus.
+    fn compare_list(&self, focus: bool, cx: &Context<Self>) -> Div {
         let tab = self.model.compare.tab;
         let shown = self.model.compare.tab_view().and_then(RangeView::range);
         let Some(range) = shown else {
@@ -363,13 +303,14 @@ impl StatusView {
             .min_h(px(0.))
             .flex()
             .flex_col()
-            .track_focus(&self.list_focus)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window: &mut Window, cx| {
-                    this.list_focus.focus(window, cx);
-                }),
-            )
+            .when(focus, |list| {
+                list.track_focus(&self.list_focus).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &MouseDownEvent, window: &mut Window, cx| {
+                        this.list_focus.focus(window, cx);
+                    }),
+                )
+            })
             .child(
                 uniform_list(
                     "compare-files",
@@ -467,7 +408,12 @@ impl StatusView {
     /// Takes a base from the picker and reads the Branch tab against it.
     pub(crate) fn pick_base(&mut self, base: Option<String>, cx: &mut Context<Self>) {
         self.model.compare.set_base(base);
-        self.read_changes_tab(cx);
+        // The scope menu also offers the base from the other scopes: picking one shows the branch.
+        if self.model.compare.tab == ChangesTab::Branch {
+            self.read_changes_tab(cx);
+        } else {
+            self.show_changes_tab(ChangesTab::Branch, cx);
+        }
         cx.notify();
     }
 

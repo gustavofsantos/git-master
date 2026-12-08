@@ -45,6 +45,8 @@ pub(crate) struct ReviewNotes {
     saving: Option<OperationId>,
     /// The file Show in Diff opens on the Branch tab once its range is read.
     jump: Option<String>,
+    /// The open comment "Next of N open comments" showed last.
+    next: Option<usize>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -65,9 +67,27 @@ impl ReviewNotes {
             loaded: None,
             saving: None,
             jump: None,
+            next: None,
             _subscriptions: subscriptions,
         }
     }
+}
+
+impl ReviewNotes {
+    /// The open comment to show next out of `count`, going round; `None` when there is none.
+    pub(crate) fn next_comment(&mut self, count: usize) -> Option<usize> {
+        let index = next_index(self.next, count)?;
+        self.next = Some(index);
+        Some(index)
+    }
+}
+
+/// The index after `last` among `count`, back to the first after the last.
+fn next_index(last: Option<usize>, count: usize) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    Some(last.map_or(0, |last| (last + 1) % count))
 }
 
 impl StatusView {
@@ -174,12 +194,23 @@ impl StatusView {
         }
     }
 
-    /// Shows a comment's lines in a diff: the Uncommitted tab's when the file has changes in the
+    /// Shows a comment's lines in a diff: the uncommitted file's when the file has changes in the
     /// working tree, where the comment's lines are; else the Branch tab's, once its range is read,
     /// when the branch changed it; else the file in the Code viewer.
-    fn show_note_in_diff(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_note_in_diff(
+        &mut self,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.model.select_path(path) {
-            self.show_changes_tab(ChangesTab::Uncommitted, cx);
+            if !matches!(
+                self.model.compare.tab,
+                ChangesTab::Uncommitted | ChangesTab::Branch
+            ) {
+                self.show_changes_tab(ChangesTab::Branch, cx);
+            }
+            self.model.compare_stack.close();
             self.load_selected(cx);
             return;
         }
@@ -613,4 +644,19 @@ fn button(id: &'static str, label: String, enabled: bool) -> Stateful<Div> {
         .when(enabled, gpui::Styled::cursor_pointer)
         .when(!enabled, |b| b.text_color(theme::muted()))
         .child(label)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_index;
+
+    #[test]
+    fn the_next_comment_goes_round_the_open_ones() {
+        assert_eq!(next_index(None, 0), None);
+        assert_eq!(next_index(None, 3), Some(0));
+        assert_eq!(next_index(Some(1), 3), Some(2));
+        assert_eq!(next_index(Some(2), 3), Some(0));
+        // A list that shrank starts again inside it.
+        assert_eq!(next_index(Some(5), 2), Some(0));
+    }
 }

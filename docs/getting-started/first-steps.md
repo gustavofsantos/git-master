@@ -68,22 +68,11 @@ The main area shows the page you opened from the sidebar, such as Changes, Histo
 
 ### Top bar
 
-The top bar has three zones.
+The top bar has two parts.
 
-On the left, the repository name is over **on <branch> ▾**. Click the repository name to open the repository menu. Click the branch to open the branch picker. The path is not shown in the top bar.
+On the left, the repository name is over the branch name. Click the repository name to open the repository menu. Click the branch to open the branch picker. When the branch has commits its upstream does not have yet, **↑N** follows its name, in the accent color. The path is not shown in the top bar.
 
-In the middle, when you select something, the top bar shows **Selected**, the kind and the name of the selection, and up to three actions for it. The selection can be a file on Changes or Code, a commit on History, a stash or a reflog entry. The primary action comes first and is highlighted. The actions are the ones of the item's context menu, in the same order, without the actions that are disabled right now, the destructive ones and the ones that ask first. The **⋯** button opens the command palette with only the actions of the selection. See [Command palette](../guide/command-palette.md#actions-for-the-selection).
-
-On the right, one sync button shows the state of the current branch. Its ▾ opens a menu with **Fetch**, **Pull** and **Push with lease**.
-
-| Button label | Click runs |
-|---|---|
-| **Up to date** | **Fetch** |
-| **Push ↑N** | **Push with lease** |
-| **Pull ↓N** | **Pull** |
-| **Pull ↓N ↑M** | **Pull**, first, when the branch has diverged from its upstream |
-| **Publish** | **Push with lease**, which sets the upstream when the repository has exactly one remote |
-| **Fetching…**, **Pulling…**, **Pushing…** | Shown while the command runs |
+In the middle, **Search or run an action** opens the command palette, as `Ctrl+K` (`⌘K` on macOS) does. **Fetch**, **Pull** and **Push with lease** run from the palette.
 
 The commands are described on the [Branches](../guide/branches.md#fetch-pull-and-push-with-lease) page.
 
@@ -118,11 +107,11 @@ GITMASTER_THEME=light gitmaster gui ~/src/my-project
 This walkthrough commits one changed file.
 
 1. Open a repository and change a file in it with your editor.
-2. Open **Changes**. The file appears in the list, under the row of its folder, with a state letter and its name: `M` for modified, `A` for added, `D` for deleted and `?` for new. The header shows the count, such as "1 changed".
+2. Open **Changes**. The file appears in the list, under the row of its folder, with a state letter and its name: `M` for modified, `A` for added, `D` for deleted and `?` for new. The **Uncommitted** heading shows how many files are selected, such as "0 of 1 selected".
 3. Select the file to see its diff. The diff header shows the path and the number of added and removed lines, such as `+5 −1`.
 4. Stage the file. Click its box, select it and press `Space`, or right-click it and choose **Stage File**. The box becomes checked once the whole file is staged. A dash means only part of it is staged.
-5. Type a message in the composer at the top of the column, above the file list.
-6. Click the commit button, labelled **Commit on** followed by the branch name, for example **Commit on main**.
+5. Type a message in the composer at the bottom of the column, under the file lists.
+6. Click the commit button, labelled with the number of files, for example **Commit 1 File**. The line under it names the branch the commit goes to.
 
 The commit runs your repository's Git hooks, such as `pre-commit`, as `git commit` does. The commit then appears in the Git commands panel. Open [History](../guide/history.md) to see it at the top of the list.
 

@@ -6,6 +6,10 @@
 //!   (the confirm of a dialog that deletes) or `Tone::Quiet` (no fill:
 //!   Cancel); `inline_action` (outlined, for a row, a chunk or a panel);
 //!   `icon_action` (a glyph with a hint, such as + and ×).
+//! - Page parts (v2): `primary_action` (the page's one filled button, 44 px,
+//!   with `consequence` under it), `scope_pill` (what the page shows, after its
+//!   title), `overflow_button` (⋯, the rest of the page's actions),
+//!   `quiet_link` and `section_heading`.
 //! - Choices: `segmented` (a two- or three-way switch), `tabs`, `check_row`,
 //!   `selection_mark`.
 //! - Dialogs: `dialog_layer` (centred under the top, closes on a click
@@ -150,6 +154,120 @@ pub fn action_with(
         Tone::Destructive => button.danger(),
         Tone::Quiet => button.ghost(),
     }
+}
+
+/// The height of a page's primary action.
+pub const PRIMARY_HEIGHT: f32 = 44.;
+
+/// The page's one filled action: verb and object, full width, 44 px. When it
+/// cannot run it is outlined with muted text and still takes the click, so the
+/// action can say why; the line under it (`consequence`) gives the reason.
+pub fn primary_action(
+    id: impl Into<gpui::ElementId>,
+    content: impl IntoElement,
+    enabled: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    let tone = if enabled { Tone::Primary } else { Tone::Quiet };
+    action_with(id, content, tone, on_click)
+        .w_full()
+        .h(px(PRIMARY_HEIGHT))
+        .rounded(px(10.))
+        .when(!enabled, |button| {
+            button
+                .border_1()
+                .border_color(theme::hairline_strong())
+                .text_color(theme::muted())
+        })
+}
+
+/// The line under a primary action: what it will do, or why it cannot.
+pub fn consequence(text: impl Into<SharedString>, blocked: bool) -> Div {
+    div()
+        .text_xs()
+        .text_color(if blocked {
+            theme::warn_fg()
+        } else {
+            theme::muted()
+        })
+        .child(text.into())
+}
+
+/// What a page shows, after its title ("against main ▾"): a rounded pill that
+/// opens the choices. Give it `.on_mouse_down`.
+pub fn scope_pill(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(32.))
+        .px_3()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .rounded(px(16.))
+        .border_1()
+        .border_color(theme::hairline_strong())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::selected_row()))
+        .child(div().whitespace_nowrap().child(label.into()))
+        .child(div().text_color(theme::muted()).child("▾"))
+}
+
+/// The ⋯ button of a page header: every other action of the page.
+pub fn overflow_button(
+    id: impl Into<gpui::ElementId>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .w(px(36.))
+        .h(px(36.))
+        .child("⋯")
+        .tooltip("More actions")
+        .on_click(on_click)
+}
+
+/// A quiet action that reads as a link, in the accent.
+pub fn quiet_link(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .whitespace_nowrap()
+        .text_color(theme::accent())
+        .cursor_pointer()
+        .hover(gpui::Styled::underline)
+        .child(label.into())
+        .on_click(on_click)
+}
+
+/// A section's heading inside a list: its name in small capitals, and a muted
+/// detail on the right.
+pub fn section_heading(title: &'static str, detail: impl Into<SharedString>) -> Div {
+    div()
+        .flex_none()
+        .h(px(32.))
+        .px_3()
+        .flex()
+        .flex_row()
+        .items_end()
+        .justify_between()
+        .pb_1()
+        .text_xs()
+        .text_color(theme::muted())
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.to_uppercase()),
+        )
+        .child(div().child(detail.into()))
 }
 
 /// `action` with the running state: the label changes and the button rests.
@@ -333,13 +451,6 @@ impl TabItem {
             label: label.into(),
             count: None,
         }
-    }
-
-    /// A count shown after the name, such as unresolved comments; zero shows none.
-    #[must_use]
-    pub fn count(mut self, count: usize) -> Self {
-        self.count = (count > 0).then_some(count);
-        self
     }
 }
 

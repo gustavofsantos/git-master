@@ -295,6 +295,10 @@ fn commit_row(
     let chips: Vec<Div> = commit.refs.iter().map(ref_chip).collect();
     let graph = graph.row;
     let oid = commit.oid.clone();
+    let menu_target = crate::context_menu::Target::Commit {
+        oid: commit.oid.clone(),
+        subject: commit.subject.clone(),
+    };
     let is_head = commit.refs.iter().any(|label| label.kind == RefKind::Head);
     div()
         .id(index)
@@ -313,6 +317,13 @@ fn commit_row(
             MouseButton::Left,
             cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
                 this.select_commit(&oid, cx);
+            }),
+        )
+        // The commit's whole menu (v2: everything that is not on screen is in a menu).
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                this.open_menu(menu_target.clone(), event.position, cx);
             }),
         )
         .when(graph_width > 0., |row| {
