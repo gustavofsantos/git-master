@@ -297,6 +297,7 @@ mod tests {
             new_start: new.0,
             new_lines: new.1,
             header: String::new(),
+            commit: None,
             lines,
         }
     }

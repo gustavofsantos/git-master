@@ -386,6 +386,7 @@ mod tests {
                 new_start: 1,
                 new_lines: 2,
                 header: String::new(),
+                commit: None,
                 lines: vec![
                     line(LineKind::Context, "fn a() {"),
                     line(LineKind::Removed, "old"),

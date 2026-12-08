@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use gm_schema::{CommitFile, FileDiff, OperationId};
+use gm_schema::{CommitFile, FileDiff, LineKind, OperationId};
 
 use crate::diff::parse_unified;
 use crate::port::{GitError, StackRead};
@@ -85,6 +85,73 @@ pub fn parse_stack(files: &[CommitFile], raw: &[u8]) -> Result<Vec<FileDiff>, Gi
         .collect()
 }
 
+/// The lines of the new side that each hunk of `diff` added, as `-L` ranges for `git blame`,
+/// one per hunk with added lines, with the index of its hunk.
+#[must_use]
+pub fn added_ranges(diff: &FileDiff) -> Vec<(usize, u32, u32)> {
+    diff.hunks
+        .iter()
+        .enumerate()
+        .filter_map(|(index, hunk)| {
+            let added = hunk
+                .lines
+                .iter()
+                .filter(|line| line.kind == LineKind::Added)
+                .filter_map(|line| line.new_no);
+            let (first, last) = added.fold(None, |range: Option<(u32, u32)>, no| {
+                Some(range.map_or((no, no), |(a, b)| (a.min(no), b.max(no))))
+            })?;
+            Some((index, first, last))
+        })
+        .collect()
+}
+
+/// Gives each hunk of `diff` the commit that wrote most of its added lines, from the output
+/// of `git blame --porcelain` run with the `-L` ranges of `added_ranges`, in that order. A line
+/// git marks `boundary` was written before the range and counts for no commit. Ties go to the
+/// newer line's commit, which comes later in the output.
+pub fn attribute_hunks(diff: &mut FileDiff, ranges: &[(usize, u32, u32)], porcelain: &str) {
+    use std::collections::{HashMap, HashSet};
+    let mut boundary: HashSet<&str> = HashSet::new();
+    let mut lines: Vec<(&str, u32)> = Vec::new();
+    let mut current: Option<&str> = None;
+    for row in porcelain.lines() {
+        if row.starts_with('\t') {
+            continue;
+        }
+        let mut words = row.split(' ');
+        let first = words.next().unwrap_or_default();
+        if first.len() == 40 && first.bytes().all(|b| b.is_ascii_hexdigit()) {
+            let final_no = words.nth(1).and_then(|n| n.parse().ok());
+            current = Some(first);
+            if let Some(no) = final_no {
+                lines.push((first, no));
+            }
+        } else if first == "boundary" {
+            if let Some(commit) = current {
+                boundary.insert(commit);
+            }
+        }
+    }
+    for (hunk, start, end) in ranges {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        let mut best: Option<(&str, usize)> = None;
+        for (commit, no) in &lines {
+            if no < start || no > end || boundary.contains(commit) {
+                continue;
+            }
+            let count = counts.entry(commit).or_default();
+            *count += 1;
+            if best.is_none_or(|(_, most)| *count >= most) {
+                best = Some((commit, *count));
+            }
+        }
+        if let (Some(target), Some((commit, _))) = (diff.hunks.get_mut(*hunk), best) {
+            target.commit = Some(commit[..7].to_owned());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use gm_schema::Change;
@@ -146,6 +213,32 @@ index 0000000..3333333
         assert_eq!(diffs[1].path, "b.txt");
         assert_eq!(diffs[1].hunks.len(), 1);
         assert_eq!(diffs[1].hunks[0].lines[0].text, "diff --git a/x b/x");
+    }
+
+    #[test]
+    fn each_hunk_takes_the_commit_that_wrote_most_of_its_added_lines() {
+        let files = [file("a.txt"), file("b.txt")];
+        let mut diffs = parse_stack(&files, TWO_FILES.as_bytes()).unwrap();
+        let ranges = added_ranges(&diffs[0]);
+        assert_eq!(ranges, vec![(0, 2, 2)]);
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let porcelain = format!(
+            "{b} 1 1 1\nboundary\nfilename a.txt\n\tkeep\n{a} 2 2 1\nauthor x\nfilename a.txt\n\tnew\n"
+        );
+        attribute_hunks(&mut diffs[0], &ranges, &porcelain);
+        assert_eq!(diffs[0].hunks[0].commit.as_deref(), Some("aaaaaaa"));
+    }
+
+    #[test]
+    fn a_hunk_written_before_the_range_has_no_commit() {
+        let files = [file("a.txt")];
+        let mut diffs = parse_stack(&files, TWO_FILES.as_bytes()).unwrap();
+        let ranges = added_ranges(&diffs[0]);
+        let b = "b".repeat(40);
+        let porcelain = format!("{b} 2 2 1\nboundary\nfilename a.txt\n\tnew\n");
+        attribute_hunks(&mut diffs[0], &ranges, &porcelain);
+        assert_eq!(diffs[0].hunks[0].commit, None);
     }
 
     #[test]

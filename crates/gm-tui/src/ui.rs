@@ -2518,6 +2518,7 @@ pub(crate) mod tests {
                 new_start: 3,
                 new_lines: 2,
                 header: "fn main() {".to_owned(),
+                commit: None,
                 lines: vec![
                     line(LineKind::Context, "    let a = 1;", Some(3)),
                     line(LineKind::Removed, "    old();", None),
@@ -3122,6 +3123,7 @@ pub(crate) mod tests {
                 new_start: 1,
                 new_lines: 4,
                 header: String::new(),
+                commit: None,
                 lines: vec![
                     line(LineKind::Context, "fn a() {", Some(1), Some(1)),
                     line(LineKind::Removed, "    one();", Some(2), None),
