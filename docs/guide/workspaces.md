@@ -57,9 +57,9 @@ When the detached HEAD holds commits that no local or remote branch has, **Check
 
 ### Change and commit members from Changes
 
-**Changes › Uncommitted** lists the changed files of every member right under the member's row, by their path in the workspace, such as `billing/src/pay.rs`. Select a member's file to see its diff, and stage or discard it by file, chunk or line as in any repository; see [Working Copy](working-copy.md). Each change runs in the member's repository.
+The **Uncommitted** list of **Changes** lists the changed files of every member right under the member's row, by their path in the workspace, such as `billing/src/pay.rs`. Select a member's file to see its diff, and stage or discard it by file, chunk or line as in any repository; see [Working Copy](working-copy.md). Each change runs in the member's repository.
 
-The commit composer commits where the selected file lives. With a member's file selected, its heading names the member, such as **Committing in billing**, the button reads **Commit on** and the member's branch, and the commit takes only that member's staged files. With one of the workspace's own files selected, it commits in the workspace repository. Commit each member in turn, then [record the combination](#record-a-combination).
+The commit composer commits where the selected file lives. With a member's file selected, its heading names the member, such as **Committing in billing**, the line under the button names the member's branch, and the commit takes only that member's staged files. With one of the workspace's own files selected, it commits in the workspace repository. Commit each member in turn, then [record the combination](#record-a-combination).
 
 ### Record a combination
 

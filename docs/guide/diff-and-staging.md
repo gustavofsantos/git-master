@@ -63,7 +63,7 @@ The layout you choose is saved for your user account as `gitmaster.diffLayout` i
 
 ## Open the file
 
-Every diff view has an **Open File** button in the header of a file: the Working Copy diff, the stacked diff of a commit, and the diffs of the **Branch** and **Compare** tabs described in [Compare changes](compare-changes.md). Click it, or press `Ctrl+Shift+O` (`⇧⌘O` on macOS), to read the whole file where you are looking.
+Every diff view has an **Open File** button in the header of a file: the Working Copy diff, the stacked diff of a commit, and the diffs of the files committed on the branch and of two revisions compared, described in [Compare changes](compare-changes.md). Click it, or press `Ctrl+Shift+O` (`⇧⌘O` on macOS), to read the whole file where you are looking.
 
 The file opens in the read-only viewer of the [Code](code-navigation.md#view-file) page, with the first line you see in the diff marked and shown near the top. The line is the one of the new side of the diff. In a stacked diff, the file is the one at the top of the view, and each file header has its own button. When the first row you see has no line on the new side, such as a removed line, the nearest line on the new side after it is used, or the last one before it when there is none.
 
@@ -81,7 +81,7 @@ A review comment is a note on lines of code, for yourself or for a coding agent,
 A comment is on lines of the working tree, so you write one where the lines shown are the working tree's:
 
 - On the **Unstaged** side of the Working Copy diff, and on the **Staged** side of a file with nothing unstaged.
-- On the **Branch** and **Compare** tabs of [Compare changes](compare-changes.md), when the diff ends at the commit you have checked out, on a file you have not changed since.
+- Under **Committed on this branch** and in **Compare two revisions…** of [Compare changes](compare-changes.md), when the diff ends at the commit you have checked out, on a file you have not changed since.
 
 There, a comment button shows in the gutter of a line when the pointer is over it. Click it to comment on that line. In the Working Copy diff you can also select lines, or put the cursor on one, and press `Ctrl+Shift+C` (`⇧⌘C` on macOS). A selection that holds removed lines comments on the lines around them that are still in the file.
 

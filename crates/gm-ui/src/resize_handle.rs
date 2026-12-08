@@ -12,19 +12,24 @@ use gpui::{App, Axis, ClickEvent, Context, DragMoveEvent, ElementId, Entity, Ren
 
 use crate::resize::{self, Limits};
 
-/// Which edge of its panel the strip is on. Both edges are the panel's far
-/// side, so dragging away from the panel enlarges it.
+/// Which edge of its panel the strip is on. Dragging away from the panel
+/// enlarges it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
     /// A panel's right edge: moving right enlarges it.
     Right,
-    /// A panel's bottom edge: moving down enlarges it.
-    Bottom,
+    /// A panel's top edge: moving up enlarges it.
+    Top,
 }
 
 impl Edge {
     fn vertical(self) -> bool {
-        self == Self::Bottom
+        self == Self::Top
+    }
+
+    /// Whether moving the pointer to larger coordinates enlarges the panel.
+    fn grows_with_pointer(self) -> bool {
+        self == Self::Right
     }
 }
 
@@ -71,7 +76,11 @@ pub fn handle<V: 'static>(
     };
     let strip = resize_handle::<Resizing, Ghost>(id, axis)
         .with_appearance(gpui::component::resizable::resize_handle_appearance())
-        .inside(HandleEdge::Trailing);
+        .inside(if edge == Edge::Top {
+            HandleEdge::Leading
+        } else {
+            HandleEdge::Trailing
+        });
     strip
         .on_drag(value, |_: &Resizing, _, _, cx: &mut App| {
             let ghost: Entity<Ghost> = cx.new(|_| Ghost);
@@ -100,9 +109,13 @@ pub fn handle<V: 'static>(
                 drag.origin.set(Some(origin));
                 // Every edge grows the panel as the pointer moves away from it.
                 let next = resize::dragged(
-                    drag.size, origin, pointer,
-                    // Both edges are the panel's far side: moving away from the panel enlarges it.
-                    true, limits, extent,
+                    drag.size,
+                    origin,
+                    pointer,
+                    // Moving away from the panel enlarges it.
+                    edge.grows_with_pointer(),
+                    limits,
+                    extent,
                 );
                 set(this, next, cx);
                 cx.notify();

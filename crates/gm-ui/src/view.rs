@@ -281,9 +281,17 @@ impl StatusView {
             cx.new(|cx| TextArea::new("Newer revision, such as HEAD", cx).with_lines(1, 1));
         let composer = cx.new(Composer::new);
         let review_notes = crate::shell_review_notes::ReviewNotes::new(cx);
-        let diff_pane = cx.new(DiffPane::new);
+        let diff_pane = cx.new(|cx| {
+            let mut pane = DiffPane::new(cx);
+            pane.hide_layout_switch();
+            pane
+        });
         let commit_diff_pane = cx.new(DiffPane::read_only);
-        let compare_diff_pane = cx.new(DiffPane::read_only);
+        let compare_diff_pane = cx.new(|cx| {
+            let mut pane = DiffPane::read_only(cx);
+            pane.hide_layout_switch();
+            pane
+        });
         let conflict_result = cx.new(|cx| {
             TextArea::new("Result", cx)
                 .with_lines(24, usize::MAX)
@@ -754,41 +762,7 @@ impl StatusView {
             .child(self.sidebar(sidebar_width, cx))
             .children(
                 (self.screen == Screen::WorkingCopy)
-                    .then(|| self.left_column(left_width, commit_height, cx)),
-            )
-            .children(
-                (self.screen == Screen::WorkingCopy
-                    && self.model.compare.tab == ChangesTab::Uncommitted)
-                    .then(|| {
-                        div().flex_1().min_w(px(0.)).min_h(px(0.)).child(
-                            if self.model.selected_submodule().is_some() {
-                                self.submodule_pane(cx).into_any_element()
-                            } else {
-                                div()
-                                    .size_full()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div().flex_1().min_h(px(0.)).child(self.diff_pane.clone()),
-                                    )
-                                    .children(self.review_box_panel(cx))
-                                    .into_any_element()
-                            },
-                        )
-                    }),
-            )
-            .children(
-                (self.screen == Screen::WorkingCopy
-                    && matches!(
-                        self.model.compare.tab,
-                        ChangesTab::Branch | ChangesTab::Compare
-                    ))
-                .then(|| self.compare_diff_area(cx)),
-            )
-            .children(
-                (self.screen == Screen::WorkingCopy
-                    && self.model.compare.tab == ChangesTab::Review)
-                    .then(|| self.review_notes_area(cx)),
+                    .then(|| self.changes_page(left_width, commit_height, cx)),
             )
             .children((self.screen == Screen::History).then(|| self.history_page(cx)))
             .children((self.screen == Screen::Code).then(|| self.code_page(cx)))
@@ -998,7 +972,7 @@ impl StatusView {
 
     /// Saves the commit diff's layout in the background. The choice takes
     /// effect on screen before `~/.gitconfig` is written.
-    fn save_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
+    pub(crate) fn save_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
         self.settings.diff_layout = layout;
         self.save_settings(cx);
     }
@@ -1139,6 +1113,7 @@ impl StatusView {
         if self.model.select_file_step(down) {
             self.load_selected(cx);
         }
+        self.show_uncommitted_diff();
         if let Some(row) = self.model.selected_row().and_then(|index| {
             crate::change_tree::row_of(&crate::change_tree::rows(self.model.entries()), index)
         }) {
@@ -1151,7 +1126,15 @@ impl StatusView {
         if self.model.select_row(row) {
             self.load_selected(cx);
         }
+        self.show_uncommitted_diff();
         cx.notify();
+    }
+
+    /// An uncommitted file picked on the Branch scope: its diff replaces the committed one.
+    fn show_uncommitted_diff(&mut self) {
+        if self.model.compare.tab == ChangesTab::Branch {
+            self.model.compare_stack.close();
+        }
     }
 
     /// Space: stages the selected file, or unstages it when nothing is left unstaged.
@@ -1417,18 +1400,20 @@ impl StatusView {
     }
 
     fn top_bar(&self, window: &Window, cx: &Context<Self>) -> Div {
-        let loading = if self.model.loading {
-            "Loading…"
-        } else if self.model.updating() {
-            "Updating…"
-        } else {
-            ""
+        // A remote command has no button of its own any more: its progress shows here.
+        let loading = match self.model.remote.in_flight() {
+            Some(Action::Fetch) => "Fetching…",
+            Some(Action::Pull) => "Pulling…",
+            Some(_) => "Pushing…",
+            None if self.model.loading => "Loading…",
+            None if self.model.updating() => "Updating…",
+            None => "",
         };
         window_chrome::header_bar(window)
             .h(title_bar::HEIGHT)
             .child(window_chrome::no_drag_shrinking(self.title_block(cx)))
-            .child(window_chrome::no_drag(self.search_pill(cx)).flex_1())
-            .child(self.title_end(loading))
+            .child(window_chrome::no_drag(Self::search_pill(cx)).flex_1())
+            .child(Self::title_end(loading))
             .children(
                 window_chrome::draws_frame(window).then(|| window_chrome::window_controls(window)),
             )

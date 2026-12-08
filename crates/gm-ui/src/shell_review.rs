@@ -189,10 +189,15 @@ impl StatusView {
 
     /// Gives the keyboard to the diff shown on the Changes page.
     fn focus_shown_diff(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let pane = if self.model.compare.tab == crate::compare::ChangesTab::Uncommitted {
-            &self.diff_pane
-        } else {
+        let committed = match self.model.compare.tab {
+            crate::compare::ChangesTab::Uncommitted => false,
+            crate::compare::ChangesTab::Branch => self.model.compare_stack.is_open(),
+            crate::compare::ChangesTab::Compare | crate::compare::ChangesTab::Review => true,
+        };
+        let pane = if committed {
             &self.compare_diff_pane
+        } else {
+            &self.diff_pane
         };
         let handle = pane.read(cx).focus_handle();
         window.focus(&handle, cx);

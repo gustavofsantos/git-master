@@ -292,6 +292,9 @@ pub struct DiffPane {
     /// How the rows are drawn. The cursor and the selection always follow
     /// `rows`; `split` is the same hunks paired for the split view.
     layout: Layout,
+    /// Whether the file header carries the Unified/Split switch. The Changes page has it in
+    /// its own header instead.
+    layout_switch: bool,
     split: SplitRows,
     /// Columns the split cells are scrolled sideways by. Shared by both sides.
     scroll_columns: usize,
@@ -344,6 +347,11 @@ impl DiffPane {
     }
 
     /// A pane that only shows one file of a commit (H4).
+    /// Leaves the Unified/Split switch to the page around the pane.
+    pub fn hide_layout_switch(&mut self) {
+        self.layout_switch = false;
+    }
+
     pub fn read_only(cx: &mut Context<Self>) -> Self {
         Self::with_mode(Mode::ReadOnly, cx)
     }
@@ -358,6 +366,7 @@ impl DiffPane {
             side: Side::Unstaged,
             rows: Vec::new(),
             layout: Layout::Unified,
+            layout_switch: true,
             split: SplitRows::default(),
             scroll_columns: 0,
             selection: Selection::default(),
@@ -1219,8 +1228,7 @@ impl DiffPane {
                             .then(|| self.side_selector(cx)),
                     )
                     .children(
-                        controls(self.mode)
-                            .layout_selector
+                        (controls(self.mode).layout_selector && self.layout_switch)
                             .then(|| self.layout_selector(cx)),
                     ),
             );
@@ -1630,7 +1638,9 @@ impl DiffPane {
             .border_b_1()
             .border_color(theme::hairline())
             .child(div().text_color(theme::muted()).child(label))
-            .child(self.layout_selector(cx))
+            .when(self.layout_switch, |row| {
+                row.child(self.layout_selector(cx))
+            })
     }
 
     fn list(&self, cx: &mut Context<Self>, padding: usize) -> AnyElement {

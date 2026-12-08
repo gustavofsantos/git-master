@@ -6,11 +6,11 @@ order: 10
 
 The Working Copy shows the changes in your repository that are not committed yet. Use it to choose what goes into the next commit, write the commit message and commit.
 
-It is the **Uncommitted** tab of the **Changes** page. The other tabs of the page compare your branch, or any two revisions, read-only; see [Compare changes](compare-changes.md).
+It is the **Uncommitted** list of the **Changes** page. Under it, the page lists what your branch committed against its base; see [Compare changes](compare-changes.md).
 
 ## Changed files
 
-The header reads **Working Copy** and shows how many files changed, for example **6 changed**. The list groups the changed files under their folder:
+The list is headed **Uncommitted**, with how many of its files are selected for the commit, for example **1 of 6 selected**. It groups the changed files under their folder:
 
 - A folder takes one row, with its path, such as `src/ui/`, in a muted color. The row has a box, described in [Folders](#folders).
 - The files of a folder follow its row, indented. Each file shows its name, not its full path.
@@ -92,13 +92,13 @@ To stage part of a file, see [Diff and staging](diff-and-staging.md).
 
 ## Commit
 
-The composer sits at the top of the left column, above the list of changed files. It holds the commit message and the **Commit on <branch>** button, where `<branch>` is the branch you are on.
+The composer sits at the bottom of the left column, under the lists. It holds the commit message and the **Commit** button, which names how many files it commits, such as **Commit 1 File**. The line under the button says what the commit will do, such as **Commits review.rs to main.**, or why it cannot run yet, such as **Write a message to commit.**
 
-The first line of the message is the subject. A character counter shows the length of the subject, and it turns red when the subject is longer than 72 characters. Drag the bottom edge of the composer to make it taller or shorter. Double-click that edge to reset its height.
+The first line of the message is the subject. A character counter shows the length of the subject, and it turns red when the subject is longer than 72 characters. Drag the top edge of the composer to make it taller or shorter. Double-click that edge to reset its height.
 
 1. Stage the changes you want in the commit. Only staged changes are committed.
 2. Type the commit message in the composer.
-3. Click **Commit on <branch>**, for example **Commit on main**, or press `Ctrl+Enter` (`⌘↵` on macOS) in the message box.
+3. Click **Commit**, for example **Commit 2 Files**, or press `Ctrl+Enter` (`⌘↵` on macOS) in the message box.
 
 Git's own hooks run during the commit, such as `pre-commit`. If a hook stops the commit, its output appears as the error of the commit. The same output is recorded in the Git commands panel, described below.
 

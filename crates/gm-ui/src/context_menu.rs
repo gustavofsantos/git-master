@@ -52,10 +52,6 @@ pub(crate) enum Target {
         oid: String,
         subject: String,
     },
-    /// The menu of the top bar's sync button, on the checked-out branch (UI redesign, slice 1).
-    Sync {
-        head: Option<String>,
-    },
 }
 
 impl Target {
@@ -70,7 +66,6 @@ impl Target {
             Self::Stash { index, .. } => stashes::label(*index),
             Self::ReflogEntry { index, .. } => reflog::label(*index),
             Self::Commit { subject, .. } => subject.clone(),
-            Self::Sync { head } => head.clone().unwrap_or_default(),
         }
     }
 }
@@ -210,17 +205,6 @@ pub(crate) fn reflog_items(oid: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
 /// copy its hash. The same as a Reflog row's menu, since both name one commit.
 pub(crate) fn commit_items(oid: &str, ctx: &ActionContext<'_>) -> Vec<Item> {
     reflog_items(oid, ctx)
-}
-
-/// The menu of the sync button: Fetch, Pull, Push with lease, on the checked-out branch.
-pub(crate) fn sync_items(head: Option<&str>, ctx: &ActionContext<'_>) -> Vec<Item> {
-    crate::sync_state::MENU
-        .into_iter()
-        .map(|action| {
-            let args = crate::title_bar::toolbar_args(action, head);
-            Item::new(action, args, 0, ctx)
-        })
-        .collect()
 }
 
 /// The linked worktree, not the main checkout, that has `name` checked out.
@@ -463,7 +447,6 @@ impl StatusView {
             Target::Stash { index, oid } => stash_items(*index, oid, &ctx),
             Target::ReflogEntry { oid, .. } => reflog_items(oid, &ctx),
             Target::Commit { oid, .. } => commit_items(oid, &ctx),
-            Target::Sync { head } => sync_items(head.as_deref(), &ctx),
         }
     }
 

@@ -1,45 +1,45 @@
 ---
 title: Compare changes
-description: The tabs of the Changes page that show the uncommitted changes, the changes of the branch against its base, the changes between any two revisions, and the branch's review comments.
+description: The scopes of the Changes page that show the uncommitted changes, the changes of the branch against its base, the changes between any two revisions, and the branch's review comments.
 order: 15
 ---
 
-The **Changes** page has four tabs at the top of its left column. Each tab answers one question about your code: what you have not committed, what your branch brings, what separates two revisions, and what is left to do in the review of your branch.
+The header of the **Changes** page shows what the page is looking at, in a rounded button after its title, such as **against main**. Click it to choose another scope. Each scope answers one question about your code:
 
-| Tab | Question it answers |
+| Scope | Question it answers |
 | --- | --- |
-| **Uncommitted** | What have I changed since the last commit? |
-| **Branch** | What does this branch change compared with the default branch? |
-| **Compare** | What changed between this revision and that one? |
+| **against** a branch | What have I changed, and what does this branch bring compared with its base? |
+| **Only uncommitted** | What have I changed since the last commit? |
+| **Compare two revisions…** | What changed between this revision and that one? |
 | **Review** | Which review comments of this branch are still open, and what do I tell the agent? |
 
-**Uncommitted** is the [Working Copy](working-copy.md), with the commit composer, staging and every other action of that page. It is the tab that opens first. **Branch** and **Compare** are read-only: they never stage, discard or commit anything, and they have no commit composer.
+The page opens against the default branch. Its left column lists the **Uncommitted** files first, the [Working Copy](working-copy.md) with staging and every other action of that page, then the files **Committed on this branch**, and ends with the commit composer. The header counts both, such as **8 files committed · 3 uncommitted**. Select an uncommitted file to see its diff, or a committed one to see what the branch changed in it. **Only uncommitted** shows the first list alone. **Compare** is read-only: it never stages, discards or commits anything, and it has no commit composer.
 
-The tab you choose lasts while the window is open. Opening another repository goes back to **Uncommitted**. The command palette has one action per tab: **Show Uncommitted Changes**, **Show Branch Changes**, **Compare Revisions…** and **Show Review**. The **Review** tab is described in [Review](review.md).
+The header also holds **Unified** and **Split**, which choose the layout of every diff, and **⋯**, which lists the page's other actions: **Show Review**, **Copy Review**, **Compare Revisions…** and **Stash Changes…**. When the branch has review comments that are not resolved, **Next of 3 open comments** shows them one after the other, in their diff.
+
+The scope you choose lasts while the window is open. Opening another repository goes back to the default branch. The command palette has one action per scope: **Show Branch Changes**, **Show Uncommitted Changes**, **Compare Revisions…** and **Show Review**. **Review** is described in [Review](review.md).
 
 ## Branch changes
 
-The **Branch** tab shows what the branch you are on brings to its base: the changes of its own commits, as if you reviewed it before merging.
+The **against** scope shows what the branch you are on brings to its base, under **Committed on this branch**: the changes of its own commits, as if you reviewed it before merging. The diff beside the list opens on all of them, one file after the other.
 
-The header names the two sides, for example **feature/billing against origin/main**, with the number of files and the lines added and removed, such as `12 files · +340 −96`.
+The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists locally or on `origin`. The remote is the source of truth, so the tab compares with the remote branch whenever there is one: the local branch's upstream, else the branch of the same name on `origin`, such as `origin/main`. Your local `main` can be behind or have commits of its own; neither changes what the tab shows. The local branch is used only when no remote has it. Fetch to bring the remote branch up to date. Choose another base under **Against** in the scope menu, which lists the local and the remote branches.
 
-The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists locally or on `origin`. The remote is the source of truth, so the tab compares with the remote branch whenever there is one: the local branch's upstream, else the branch of the same name on `origin`, such as `origin/main`. Your local `main` can be behind or have commits of its own; neither changes what the tab shows. The local branch is used only when no remote has it. Fetch to bring the remote branch up to date. Choose another base in the **Base** picker, which lists the local and the remote branches.
-
-The tab compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this tab: they are on **Uncommitted**.
+The tab compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this list: they are in the **Uncommitted** list above it.
 
 | Situation | What the tab shows |
 | --- | --- |
-| You are on the base branch itself, local or remote | **You are on the default branch.** Choose another base in the picker to compare with it. |
+| You are on the base branch itself, local or remote | **You are on the default branch.** Choose another base in the scope menu to compare with it. |
 | HEAD is detached | The commit HEAD points at, named **HEAD (detached)**, against the base. |
 | The branch has no commits of its own | **No changes against `origin/main`.** |
 | The branch and the base share no history | **`feature` and `main` have no common ancestor.** |
-| No default branch is found | **No default branch found.** Choose a base in the picker. |
+| No default branch is found | **No default branch found.** Choose a base in the scope menu. |
 
 ## Compare two revisions
 
-The **Compare** tab shows the changes between two revisions you name. A revision is anything Git accepts: a branch, a remote branch such as `origin/main`, a tag, a full or short commit hash, `HEAD`, or an expression such as `HEAD~3` or `v1.2^`.
+**Compare two revisions…** shows the changes between two revisions you name. A revision is anything Git accepts: a branch, a remote branch such as `origin/main`, a tag, a full or short commit hash, `HEAD`, or an expression such as `HEAD~3` or `v1.2^`.
 
-1. Open the **Compare** tab, or run **Compare Revisions…** from the command palette.
+1. Choose **Compare two revisions…** in the scope menu, or run **Compare Revisions…** from the command palette.
 2. Type the older revision in **From** and the newer one in **To**. Each field suggests branches and tags as you type. Press `Enter` or click a suggestion to take it.
 3. Read the file list and the diff.
 
