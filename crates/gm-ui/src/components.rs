@@ -12,6 +12,7 @@ pub use gpui::component::Disableable;
 use gpui::component::Sizable as _;
 use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
+use gpui::component::tab::{Tab, TabBar};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
@@ -224,4 +225,57 @@ pub fn selection_mark(
                 .indeterminate(mark == Mark::Part)
                 .tab_stop(false),
         )
+}
+
+/// One tab of a `tabs` strip: its name and, when it has one, a count.
+pub struct TabItem {
+    pub label: SharedString,
+    pub count: Option<usize>,
+}
+
+impl TabItem {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            count: None,
+        }
+    }
+
+    /// A count shown after the name, such as unresolved comments; zero shows none.
+    #[must_use]
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = (count > 0).then_some(count);
+        self
+    }
+}
+
+/// A page's tab strip: the tab shown is underlined in the accent; a click
+/// calls `on_select` with the tab's index.
+pub fn tabs(
+    id: impl Into<gpui::ElementId>,
+    items: impl IntoIterator<Item = TabItem>,
+    selected: usize,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> TabBar {
+    TabBar::new(id)
+        .underline()
+        .small()
+        .selected_index(selected)
+        .children(items.into_iter().map(|item| {
+            let tab = Tab::new().label(item.label);
+            match item.count {
+                Some(count) => tab.suffix(
+                    div()
+                        .ml_1()
+                        .px_1()
+                        .rounded_sm()
+                        .bg(theme::selected_row())
+                        .text_xs()
+                        .text_color(theme::accent())
+                        .child(count.to_string()),
+                ),
+                None => tab,
+            }
+        }))
+        .on_click(move |index, window, cx| on_select(*index, window, cx))
 }
