@@ -176,7 +176,7 @@ impl StatusView {
             return;
         };
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.discard_dialog = Some(DiscardDialog {
             entry,
             include_staged,
@@ -192,7 +192,7 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         if self.discard_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -227,7 +227,7 @@ impl StatusView {
         match outcome {
             Outcome::Discarded(path) => {
                 self.discard_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&format!("Discarded changes to {path}"), cx);
             }
             Outcome::Failed(message) => match self.discard_dialog.as_mut() {

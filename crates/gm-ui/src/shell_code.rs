@@ -9,7 +9,7 @@ use std::ops::Range;
 use gm_schema::CommandKind;
 use gpui::{
     AnyElement, Context, Div, FontWeight, HighlightStyle, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ScrollStrategy, ScrollWheelEvent, Stateful, StyledText,
+    MouseMoveEvent, MouseUpEvent, ScrollEvent, ScrollStrategy, Stateful, StyledText,
     UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
@@ -177,7 +177,7 @@ impl StatusView {
     }
 
     /// A wheel step with a sideways part moves the text.
-    fn scroll_code_across(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_code_across(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let dx = event.delta.pixel_delta(px(LINE_HEIGHT)).x;
         if dx == px(0.) {
             return;
@@ -208,7 +208,9 @@ impl StatusView {
             .track_focus(&self.code_focus)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, window, _| this.code_focus.focus(window)),
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    this.code_focus.focus(window, cx)
+                }),
             )
             .child(self.code_tree(cx))
             .child(self.code_viewer(cx))
@@ -358,7 +360,7 @@ impl StatusView {
                         },
                     ),
                 )
-                .track_scroll(self.code_view.tree_scroll.clone())
+                .track_scroll(&self.code_view.tree_scroll)
                 .flex_1()
                 .min_h(px(0.))
                 .into_any_element()
@@ -477,8 +479,8 @@ impl StatusView {
                         },
                     ),
                 )
-                .track_scroll(self.code_view.lines_scroll.clone())
-                .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
+                .track_scroll(&self.code_view.lines_scroll)
+                .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
                     this.scroll_code_across(event, cx);
                 }))
                 .flex_1()

@@ -75,7 +75,7 @@ pub fn name_label(name: &str, matches: &[Range<usize>]) -> Div {
         .overflow_hidden()
         .child(
             div()
-                .flex_shrink()
+                .flex_shrink(1.)
                 .min_w(px(0.))
                 .overflow_hidden()
                 .whitespace_nowrap()

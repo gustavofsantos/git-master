@@ -11,8 +11,8 @@ use gm_schema::{Change, CommitFile, FileDiff, LineKind, PlacedThread, ReviewStat
 use gm_view::review::{ThreadPart, Turn};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyBinding, Pixels, Render, ScrollStrategy, ScrollWheelEvent,
-    UniformListScrollHandle, Window, actions, div, font, prelude::*, px, uniform_list,
+    IntoElement, KeyBinding, Pixels, Render, ScrollEvent, ScrollStrategy, UniformListScrollHandle,
+    Window, actions, div, font, prelude::*, px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
@@ -773,7 +773,7 @@ impl DiffPane {
 
     /// A wheel step with a sideways part moves the code of every row. The
     /// vertical part is left to the list.
-    fn scroll_across(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn scroll_across(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let dx = event.delta.pixel_delta(px(ROW_HEIGHT)).x;
         if dx == px(0.) {
             return;
@@ -1678,8 +1678,8 @@ impl DiffPane {
                 },
             ),
         )
-        .track_scroll(self.scroll.clone())
-        .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
+        .track_scroll(&self.scroll)
+        .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
             this.scroll_across(event, cx);
         }))
         .flex_1()
@@ -1785,7 +1785,11 @@ impl DiffPane {
             .line_wrapper(font(theme::ui_font()), px(TEXT_SIZE));
         let mut wrap = |line: &str| -> Vec<usize> {
             wrapper
-                .wrap_line(&[gpui::LineFragment::text(line)], text_width)
+                .wrap_line(
+                    &[gpui::LineFragment::text(line)],
+                    text_width,
+                    gpui::IndentAdjustment::NoIndent,
+                )
                 .map(|boundary| boundary.ix)
                 .collect()
         };
@@ -2360,28 +2364,28 @@ fn table_bindings(table: &[KeyRow], context: &'static str) -> Vec<KeyBinding> {
 }
 
 /// One binding: the action named in a table row, on its keystroke, in `context`.
-fn binding(action: &str, keys: &str, context: &'static str) -> KeyBinding {
+fn binding(action: &str, keys: &'static str, context: &'static str) -> KeyBinding {
     let context = Some(context);
     match action {
-        "PrevChangedLine" => KeyBinding::new(keys, PrevChangedLine, context),
-        "NextChangedLine" => KeyBinding::new(keys, NextChangedLine, context),
-        "NextHunk" => KeyBinding::new(keys, NextHunk, context),
-        "PrevHunk" => KeyBinding::new(keys, PrevHunk, context),
-        "ToggleLine" => KeyBinding::new(keys, ToggleLine, context),
-        "ToggleVisual" => KeyBinding::new(keys, ToggleVisual, context),
-        "StageHunkUnderCursor" => KeyBinding::new(keys, StageHunkUnderCursor, context),
-        "StageSelectedLines" => KeyBinding::new(keys, StageSelectedLines, context),
-        "UnstageSelectedLines" => KeyBinding::new(keys, UnstageSelectedLines, context),
-        "ClearSelection" => KeyBinding::new(keys, ClearSelection, context),
-        "NextFile" => KeyBinding::new(keys, NextFile, context),
-        "PrevFile" => KeyBinding::new(keys, PrevFile, context),
-        "OpenFileAtTop" => KeyBinding::new(keys, OpenFileAtTop, context),
-        "ScrollLineUp" => KeyBinding::new(keys, ScrollLineUp, context),
-        "ScrollLineDown" => KeyBinding::new(keys, ScrollLineDown, context),
-        "ScrollPageUp" => KeyBinding::new(keys, ScrollPageUp, context),
-        "ScrollPageDown" => KeyBinding::new(keys, ScrollPageDown, context),
-        "LeaveCommit" => KeyBinding::new(keys, LeaveCommit, context),
-        "CommentOnLines" => KeyBinding::new(keys, CommentOnLines, context),
+        "PrevChangedLine" => crate::key_binding::bind(keys, PrevChangedLine, context),
+        "NextChangedLine" => crate::key_binding::bind(keys, NextChangedLine, context),
+        "NextHunk" => crate::key_binding::bind(keys, NextHunk, context),
+        "PrevHunk" => crate::key_binding::bind(keys, PrevHunk, context),
+        "ToggleLine" => crate::key_binding::bind(keys, ToggleLine, context),
+        "ToggleVisual" => crate::key_binding::bind(keys, ToggleVisual, context),
+        "StageHunkUnderCursor" => crate::key_binding::bind(keys, StageHunkUnderCursor, context),
+        "StageSelectedLines" => crate::key_binding::bind(keys, StageSelectedLines, context),
+        "UnstageSelectedLines" => crate::key_binding::bind(keys, UnstageSelectedLines, context),
+        "ClearSelection" => crate::key_binding::bind(keys, ClearSelection, context),
+        "NextFile" => crate::key_binding::bind(keys, NextFile, context),
+        "PrevFile" => crate::key_binding::bind(keys, PrevFile, context),
+        "OpenFileAtTop" => crate::key_binding::bind(keys, OpenFileAtTop, context),
+        "ScrollLineUp" => crate::key_binding::bind(keys, ScrollLineUp, context),
+        "ScrollLineDown" => crate::key_binding::bind(keys, ScrollLineDown, context),
+        "ScrollPageUp" => crate::key_binding::bind(keys, ScrollPageUp, context),
+        "ScrollPageDown" => crate::key_binding::bind(keys, ScrollPageDown, context),
+        "LeaveCommit" => crate::key_binding::bind(keys, LeaveCommit, context),
+        "CommentOnLines" => crate::key_binding::bind(keys, CommentOnLines, context),
         other => panic!("no diff pane action named {other}"),
     }
 }

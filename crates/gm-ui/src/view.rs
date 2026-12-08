@@ -261,7 +261,7 @@ impl StatusView {
         let open = engine.dispatch(CommandKind::OpenRepo { path: start.path });
         theme::follow(window.appearance());
         let list_focus = cx.focus_handle();
-        list_focus.focus(window);
+        list_focus.focus(window, cx);
         let code_focus = cx.focus_handle();
         let recent_store = recent::default_file().map(|file| Arc::new(recent::Store::new(file)));
         let recents = recent_store.as_ref().map_or_default(|store| store.load());
@@ -734,7 +734,7 @@ impl StatusView {
         if let Some(outcome) = self.model.branch_delete.take() {
             self.on_branch_delete_settled(outcome, window, cx);
         }
-        self.sync_move_popover(window);
+        self.sync_move_popover(window, cx);
         if let Some(outcome) = self.model.discarding.take() {
             self.on_file_discard_settled(outcome, window, cx);
         }
@@ -1402,9 +1402,9 @@ impl StatusView {
         {
             if self.list_focus.is_focused(window) {
                 let handle = self.compare_diff_pane.read(cx).focus_handle();
-                window.focus(&handle);
+                window.focus(&handle, cx);
             } else {
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
             }
             cx.notify();
             return;
@@ -1424,10 +1424,10 @@ impl StatusView {
             (current + 2) % 3
         };
         match next {
-            0 => self.list_focus.focus(window),
+            0 => self.list_focus.focus(window, cx),
             1 => {
                 let handle = self.diff_pane.read(cx).focus_handle();
-                window.focus(&handle);
+                window.focus(&handle, cx);
             }
             _ => self
                 .composer

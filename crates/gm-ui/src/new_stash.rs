@@ -150,7 +150,7 @@ impl StatusView {
 
     pub(crate) fn close_new_stash_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.new_stash_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -206,7 +206,7 @@ impl StatusView {
         match outcome {
             Ok(()) => {
                 self.new_stash_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(DONE, cx);
             }
             Err(message) => match self.new_stash_dialog.as_mut() {

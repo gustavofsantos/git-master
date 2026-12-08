@@ -56,14 +56,14 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.message_dialog = Some(MessageDialog { title, text, focus });
         cx.notify();
     }
 
     pub(crate) fn close_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.message_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }

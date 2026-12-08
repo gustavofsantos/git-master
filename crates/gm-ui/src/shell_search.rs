@@ -198,7 +198,7 @@ impl StatusView {
                         },
                     ),
                 )
-                .track_scroll(self.search_view.scroll.clone())
+                .track_scroll(&self.search_view.scroll)
                 .flex_1()
                 .min_h(px(0.))
                 .into_any_element()

@@ -90,7 +90,7 @@ impl StatusView {
     /// Closes Quick Open and gives the keys back to the list.
     pub(crate) fn close_quick_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.model.quick_open.close();
-        self.list_focus.focus(window);
+        self.list_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -258,7 +258,7 @@ impl StatusView {
                 },
             ),
         )
-        .track_scroll(self.quick_open_view.scroll.clone())
+        .track_scroll(&self.quick_open_view.scroll)
         .h(px(ROW_HEIGHT * f32::from(rows)))
         .into_any_element()
     }

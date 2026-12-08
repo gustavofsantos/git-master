@@ -223,7 +223,7 @@ impl StatusView {
 
     pub(crate) fn close_new_branch_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.new_branch_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -288,7 +288,7 @@ impl StatusView {
         match outcome {
             Ok(name) => {
                 self.new_branch_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.request_branch_list();
                 self.notify_user(&format!("Created branch {name}"), cx);
             }

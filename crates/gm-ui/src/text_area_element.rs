@@ -8,9 +8,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, AvailableSpace, Bounds, Corners, Element, ElementId, ElementInputHandler, Entity,
-    Focusable, Font, GlobalElementId, Hsla, IntoElement, LayoutId, PaintQuad, Pixels, SharedString,
-    Size, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill, point, px,
-    relative, size,
+    Focusable, Font, GlobalElementId, Hsla, LayoutId, PaintQuad, Pixels, SharedString, Size, Style,
+    TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill, point, px, relative, size,
 };
 
 use crate::text_area::TextArea;
@@ -215,14 +214,6 @@ pub struct Prepaint {
     scroll: f32,
     content_height: f32,
     origin_y: Pixels,
-}
-
-impl IntoElement for TextAreaElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextAreaElement {

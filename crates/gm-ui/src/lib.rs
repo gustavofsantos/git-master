@@ -25,6 +25,7 @@ mod history_graph;
 mod history_scope;
 mod icon;
 mod kept_views;
+mod key_binding;
 mod member_branch;
 mod member_changes;
 mod members_page;
@@ -94,8 +95,8 @@ use gm_core::EngineHandle;
 use gm_core::command_log::CommandLog;
 use gm_view::diff_rows;
 use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions,
-    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, actions, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, actions, px, size,
 };
 
 use crate::theme::ThemeMode;
@@ -136,7 +137,7 @@ pub fn run(
     watch: (gm_core::watch::WatchHandle, gm_core::watch::Notices),
     start: StartPath,
 ) {
-    Application::new()
+    gpui::application()
         .with_assets(assets::Assets)
         .run(move |cx: &mut App| {
             theme::choose_fonts(&cx.text_system().all_font_names());
@@ -180,13 +181,19 @@ pub fn run(
                 app_id: Some("gitmaster".into()),
                 ..WindowOptions::default()
             };
-            let opened = cx.open_window(options, move |window, cx| {
+            gpui::init(cx);
+            // The kit's `open_window` wraps the view in its `Root`, which hosts the kit's
+            // overlays (menus, dialogs, tooltips, notices).
+            let opened = gpui::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| StatusView::new(engine, command_log, watch, start, window, cx))
             });
-            if let Err(error) = opened {
-                eprintln!("gitmaster: {error}");
-                std::process::exit(1);
-            }
+            cx.spawn(async move |_| {
+                if let Err(error) = opened.await {
+                    eprintln!("gitmaster: {error}");
+                    std::process::exit(1);
+                }
+            })
+            .detach();
             cx.activate(true);
         });
 }
@@ -196,21 +203,21 @@ pub fn run(
 /// work everywhere.
 fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("j", SelectNext, Some(KEY_CONTEXT)),
-        KeyBinding::new("down", SelectNext, Some(KEY_CONTEXT)),
-        KeyBinding::new("k", SelectPrev, Some(KEY_CONTEXT)),
-        KeyBinding::new("up", SelectPrev, Some(KEY_CONTEXT)),
-        KeyBinding::new("space", ToggleStage, Some(KEY_CONTEXT)),
-        KeyBinding::new("shift-f10", OpenContextMenu, Some(KEY_CONTEXT)),
-        KeyBinding::new("escape", CloseContextMenu, Some(KEY_CONTEXT)),
-        KeyBinding::new("r", Refresh, Some(KEY_CONTEXT)),
-        KeyBinding::new("tab", FocusNext, None),
-        KeyBinding::new("shift-tab", FocusPrev, None),
-        KeyBinding::new("secondary-q", Quit, None),
-        KeyBinding::new("secondary-k", OpenPalette, None),
-        KeyBinding::new("secondary-p", OpenQuickOpen, None),
-        KeyBinding::new("secondary-shift-f", OpenSearch, None),
-        KeyBinding::new("alt-secondary-c", CopyCurrentBranch, None),
+        crate::key_binding::bind("j", SelectNext, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("down", SelectNext, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("k", SelectPrev, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("up", SelectPrev, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("space", ToggleStage, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("shift-f10", OpenContextMenu, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("escape", CloseContextMenu, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("r", Refresh, Some(KEY_CONTEXT)),
+        crate::key_binding::bind("tab", FocusNext, None),
+        crate::key_binding::bind("shift-tab", FocusPrev, None),
+        crate::key_binding::bind("secondary-q", Quit, None),
+        crate::key_binding::bind("secondary-k", OpenPalette, None),
+        crate::key_binding::bind("secondary-p", OpenQuickOpen, None),
+        crate::key_binding::bind("secondary-shift-f", OpenSearch, None),
+        crate::key_binding::bind("alt-secondary-c", CopyCurrentBranch, None),
     ]);
     composer::bind_keys(cx);
     diff_pane::bind_keys(cx);
@@ -220,7 +227,7 @@ fn bind_keys(cx: &mut App) {
 
 /// The window is the app: closing it quits, and so does ⌘Q from the app menu.
 fn quit_with_the_window(cx: &mut App) {
-    cx.on_window_closed(|cx| {
+    cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();
         }
@@ -230,6 +237,7 @@ fn quit_with_the_window(cx: &mut App) {
     cx.set_menus(vec![Menu {
         name: "GitMaster".into(),
         items: vec![MenuItem::action("Quit GitMaster", Quit)],
+        disabled: false,
     }]);
 }
 
@@ -257,7 +265,7 @@ mod tests {
             "secondary-shift-f",
             "alt-secondary-c",
         ] {
-            let binding = KeyBinding::new(keys, Refresh, Some(KEY_CONTEXT));
+            let binding = crate::key_binding::bind(keys, Refresh, Some(KEY_CONTEXT));
             assert_eq!(binding.keystrokes().len(), 1, "{keys}");
         }
     }

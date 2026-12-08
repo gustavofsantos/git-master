@@ -243,7 +243,7 @@ impl StatusView {
     /// Opens the dialog and asks the engine for the branches a delete would remove.
     pub(crate) fn open_merged_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.merged_dialog = Some(MergedDialog {
             focus,
             failures: Vec::new(),
@@ -262,7 +262,7 @@ impl StatusView {
 
     pub(crate) fn close_merged_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.merged_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -305,7 +305,7 @@ impl StatusView {
         match outcome {
             Outcome::Deleted(count) => {
                 self.merged_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&format!("Deleted {count} {}", branches(count)), cx);
             }
             Outcome::Partial { deleted, failures } => {

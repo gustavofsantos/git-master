@@ -6,8 +6,8 @@
 use gm_schema::{CommandKind, Event, OperationId, PlacedThread, ReviewStatus};
 use gm_view::review_notes::{self, NotesFilter};
 use gpui::{
-    Context, Div, Entity, FontWeight, KeyBinding, MouseButton, MouseDownEvent, Stateful,
-    Subscription, Window, actions, div, prelude::*, px,
+    Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription, Window,
+    actions, div, prelude::*, px,
 };
 
 use crate::action_registry::{Action, Args, shortcut_text};
@@ -26,7 +26,7 @@ const KEY_CONTEXT: &str = "ReviewMessage";
 
 /// Registers the save key of the Review message. Call once at startup.
 pub fn bind_keys(cx: &mut gpui::App) {
-    cx.bind_keys([KeyBinding::new(
+    cx.bind_keys([crate::key_binding::bind(
         "secondary-enter",
         SaveReviewMessage,
         Some(KEY_CONTEXT),

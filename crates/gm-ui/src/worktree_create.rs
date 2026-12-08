@@ -420,7 +420,7 @@ impl StatusView {
             self.model.move_file.after_create = None;
         }
         if self.worktree_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -547,7 +547,7 @@ impl StatusView {
             Ok(path) => {
                 // The dialog's field held the focus; the list takes it back.
                 self.worktree_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.notify_user(&format!("Created worktree at {path}"), cx);
                 self.move_after_create(&path, cx);
             }

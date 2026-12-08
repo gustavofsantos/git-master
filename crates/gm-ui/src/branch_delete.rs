@@ -120,7 +120,7 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         let focus = cx.focus_handle();
-        focus.focus(window);
+        focus.focus(window, cx);
         self.delete_dialog = Some(DeleteDialog {
             branch: branch.to_owned(),
             refusal: None,
@@ -137,7 +137,7 @@ impl StatusView {
         cx: &mut Context<Self>,
     ) {
         if self.delete_dialog.take().is_some() {
-            self.list_focus.focus(window);
+            self.list_focus.focus(window, cx);
         }
         cx.notify();
     }
@@ -194,7 +194,7 @@ impl StatusView {
         match outcome {
             Outcome::Deleted(branch) => {
                 self.delete_dialog = None;
-                self.list_focus.focus(window);
+                self.list_focus.focus(window, cx);
                 self.request_branch_list();
                 self.notify_user(&format!("Deleted branch {branch}"), cx);
             }

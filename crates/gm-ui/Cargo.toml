@@ -15,14 +15,12 @@ gm-core.workspace = true
 gm-view.workspace = true
 serde_json.workspace = true
 unicode-width = "0.2"
-gpui = "0.2"
+# GPUI Kit pins the GPUI it was built against and re-exports it, so the kit is
+# named `gpui` here and every `gpui::` path resolves through it.
+gpui = { package = "gpui-kit", version = "=0.13.0" }
 ureq = "3"
 sha2 = "0.10"
 
-# gpui compiles its Metal shaders at build time with `xcrun metal`, which only
-# a full Xcode has. Compiled at startup instead, the Command Line Tools suffice.
-[target.'cfg(target_os = "macos")'.dependencies]
-gpui = { version = "0.2", features = ["runtime_shaders"] }
 
 [dev-dependencies]
 proptest.workspace = true

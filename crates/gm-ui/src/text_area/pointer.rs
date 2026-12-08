@@ -3,8 +3,7 @@
 //! The clipboard, the mouse and the wheel.
 
 use gpui::{
-    ClipboardItem, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent, Window,
-    px,
+    ClipboardItem, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window, px,
 };
 
 use super::TextArea;
@@ -46,7 +45,7 @@ impl TextArea {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.selecting = true;
         if let Some(offset) = self.offset_for_point(event.position) {
             if event.modifiers.shift {
@@ -85,7 +84,7 @@ impl TextArea {
 
     pub(super) fn on_scroll(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {

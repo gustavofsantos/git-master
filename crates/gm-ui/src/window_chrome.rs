@@ -326,6 +326,7 @@ pub fn framed(window: &Window, app: Div) -> Div {
                     offset: point(px(0.), px(2.)),
                     blur_radius: px(10.),
                     spread_radius: px(0.),
+                    inset: false,
                 }]),
         )
         .children(resize_layer(window))
@@ -455,7 +456,7 @@ pub fn no_drag(item: impl IntoElement) -> Div {
 /// `no_drag` for an item whose text must give way when the header is narrow:
 /// the wrapper takes the free width and may shrink, so the item can shrink too.
 pub fn no_drag_shrinking(item: impl IntoElement) -> Div {
-    stop_presses(div().flex_shrink().min_w(px(0.)), item)
+    stop_presses(div().flex_shrink(1.).min_w(px(0.)), item)
 }
 
 fn stop_presses(wrapper: Div, item: impl IntoElement) -> Div {
