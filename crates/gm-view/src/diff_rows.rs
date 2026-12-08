@@ -268,6 +268,10 @@ pub enum Notice {
     Empty,
     /// This many lines of the file are past `FILE_LINE_LIMIT`.
     MoreLines(usize),
+    /// This many unchanged lines lie between two hunks of the file.
+    Unchanged(u32),
+    /// The file is marked viewed: its hunks are folded away.
+    Viewed,
 }
 
 /// The text of a notice, shown in place of a file's rows or after its lines.
@@ -279,6 +283,9 @@ pub fn notice_text(notice: Notice) -> String {
         Notice::ModeOnly => "Mode change only: no text changes.".to_owned(),
         Notice::Empty => "Empty file: no lines.".to_owned(),
         Notice::MoreLines(count) => format!("and {count} more lines, not shown."),
+        Notice::Unchanged(1) => "1 unchanged line".to_owned(),
+        Notice::Unchanged(count) => format!("{count} unchanged lines"),
+        Notice::Viewed => "Viewed. Show diff".to_owned(),
     }
 }
 
@@ -307,6 +314,8 @@ pub fn file_notice(change: Change, renamed: bool, binary: bool, has_hunks: bool)
 pub struct StackFile {
     pub hunks: Range<usize>,
     pub notice: Option<Notice>,
+    /// Marked viewed: the file shows its header and a `Viewed` notice, not its hunks.
+    pub viewed: bool,
 }
 
 /// The rows of a stacked diff of one commit (H4c), in both layouts, and the
@@ -346,10 +355,18 @@ pub fn build_stack(hunks: &[Hunk], files: &[StackFile], more_files: usize) -> St
         let header = Row::FileHeader { file };
         out.rows.push(header);
         out.split.push(SplitRow::Banner(header));
-        if let Some(notice) = spec.notice {
+        let notice = if spec.viewed {
+            Some(Notice::Viewed)
+        } else {
+            spec.notice
+        };
+        if let Some(notice) = notice {
             let row = Row::Notice { file, notice };
             out.rows.push(row);
             out.split.push(SplitRow::Banner(row));
+        }
+        if spec.viewed {
+            continue;
         }
         let own = &hunks[spec.hunks.clone()];
         let total: usize = own.iter().map(|hunk| hunk.lines.len()).sum();
@@ -359,6 +376,17 @@ pub fn build_stack(hunks: &[Hunk], files: &[StackFile], more_files: usize) -> St
                 break;
             }
             let hunk_index = spec.hunks.start + offset;
+            if let Some(previous) = offset.checked_sub(1).map(|at| &own[at]) {
+                let gap = unchanged_between(previous, hunk);
+                if gap > 0 {
+                    let row = Row::Notice {
+                        file,
+                        notice: Notice::Unchanged(gap),
+                    };
+                    out.rows.push(row);
+                    out.split.push(SplitRow::Banner(row));
+                }
+            }
             push_unified_hunk(&mut out.rows, hunk_index, hunk, &mut shown);
             push_split_hunk(&mut out.split, hunk_index, hunk, &mut shown);
         }
@@ -377,6 +405,14 @@ pub fn build_stack(hunks: &[Hunk], files: &[StackFile], more_files: usize) -> St
         out.split.push(SplitRow::Banner(row));
     }
     out
+}
+
+/// How many lines of the old file lie between hunk `previous` and the next hunk `next`,
+/// untouched by either. A hunk with no old lines is an insertion after its `old_start`.
+fn unchanged_between(previous: &Hunk, next: &Hunk) -> u32 {
+    let end = previous.old_start + previous.old_lines + u32::from(previous.old_lines == 0);
+    let begin = next.old_start + u32::from(next.old_lines == 0);
+    begin.saturating_sub(end)
 }
 
 /// A hunk's header and lines, as `build_rows` lists them, until the file's limit.
@@ -1969,6 +2005,7 @@ mod stack_tests {
         StackFile {
             hunks,
             notice: None,
+            viewed: false,
         }
     }
 
@@ -2075,6 +2112,7 @@ mod stack_tests {
         let files = [StackFile {
             hunks: 0..0,
             notice: Some(Notice::Binary),
+            viewed: false,
         }];
         let stacked = build_stack(&hunks, &files, 0);
         assert_eq!(
@@ -2131,6 +2169,40 @@ mod stack_tests {
                 notice: Notice::MoreLines(10)
             }))
         );
+    }
+
+    #[test]
+    fn a_viewed_file_shows_its_header_and_a_notice_and_no_hunks() {
+        let hunks = [hunk(3)];
+        let mut files = [file(0..1)];
+        files[0].viewed = true;
+        let stacked = build_stack(&hunks, &files, 0);
+        assert_eq!(
+            stacked.rows,
+            [
+                Row::FileHeader { file: 0 },
+                Row::Notice {
+                    file: 0,
+                    notice: Notice::Viewed
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn hunks_apart_are_separated_by_the_count_of_unchanged_lines() {
+        let mut first = hunk(2);
+        first.old_start = 3;
+        first.old_lines = 4;
+        let mut second = hunk(2);
+        second.old_start = 20;
+        second.old_lines = 2;
+        let stacked = build_stack(&[first, second], &[file(0..2)], 0);
+        assert!(stacked.rows.contains(&Row::Notice {
+            file: 0,
+            notice: Notice::Unchanged(13)
+        }));
+        assert_eq!(notice_text(Notice::Unchanged(13)), "13 unchanged lines");
     }
 
     #[test]
@@ -2288,10 +2360,12 @@ mod open_file_tests {
             StackFile {
                 hunks: 0..1,
                 notice: None,
+                viewed: false,
             },
             StackFile {
                 hunks: 1..2,
                 notice: None,
+                viewed: false,
             },
         ];
         let stacked = build_stack(&hunks, &files, 0);
@@ -2416,10 +2490,12 @@ mod open_file_tests {
             StackFile {
                 hunks: 0..1,
                 notice: None,
+                viewed: false,
             },
             StackFile {
                 hunks: 1..2,
                 notice: None,
+                viewed: false,
             },
         ];
         let stacked = build_stack(&hunks, &files, 0);

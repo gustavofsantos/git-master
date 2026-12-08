@@ -119,7 +119,13 @@ A binary file shows the notice **Binary file (n/a)** in the Working Copy diff, i
 
 Open a commit from [History](history.md), then click a file in its file list. GitMaster shows the diff of every file in the commit in one continuous view, in the order of the file list, and scrolls to the file you clicked.
 
-Each file has a header with its status letter, its path (a renamed file shows `old → new`), and its `+` and `−` counts. The header above the files shows **N files** and the **Unified | Split** selector, which applies to every file.
+The same continuous view shows the files committed on the branch, on the **Changes** page (see [Compare changes](compare-changes.md)).
+
+Each file has a header with its status letter, its path (a renamed file shows `old → new`), its `+` and `−` counts, **Open File** and a **Viewed** box. When you scroll past a file's header, the header stays pinned at the top of the view until the next file starts, so you always see which file you are reading.
+
+Tick **Viewed** once you have read a file: its chunks fold away and the file shows **Viewed. Show diff** under its header. Click **Show diff**, or clear the box, to see the chunks again. The header above the files counts your progress, such as **1 of 4 files viewed**, with a bar. Viewed files stay marked while GitMaster runs; a file that changes after you viewed it shows again.
+
+Two chunks of the same file far apart are separated by a line such as **18 unchanged lines**. On the branch and in a compare, each chunk header names the commit that wrote most of the chunk's added lines, such as **in 27b14c4**: GitMaster asks `git blame` for the first 100 files of the range. A chunk whose lines all predate the range has no commit tag.
 
 A file with nothing to show as lines has a notice in place of the lines. This applies to a binary file, a renamed file with no text changes, a file whose mode changed, and an empty file.
 
