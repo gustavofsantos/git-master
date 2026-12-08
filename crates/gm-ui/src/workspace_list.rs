@@ -29,32 +29,6 @@ pub fn rows<'a>(workspaces: &'a [WorkspaceRow], here: Option<&str>) -> Vec<Row<'
     rows
 }
 
-/// What a click on a row does.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Open<'a> {
-    /// The window's own workspace: nothing to open.
-    Nothing,
-    /// The folder to open in a window of its own.
-    Path(&'a str),
-}
-
-/// What a click on `row` does.
-#[must_use]
-pub fn open_target<'a>(row: &Row<'a>) -> Open<'a> {
-    if row.here {
-        Open::Nothing
-    } else {
-        Open::Path(&row.workspace.path)
-    }
-}
-
-/// The folder the × and the menu of `row` remove. The window's own workspace has one too: its
-/// removal closes the window afterwards.
-#[must_use]
-pub fn remove_target<'a>(row: &Row<'a>) -> &'a str {
-    &row.workspace.path
-}
-
 /// Whether the workspace at `path` is the one the window shows (`here`), so that removing it is
 /// the window's own removal and runs with `closing`.
 #[must_use]
@@ -175,22 +149,6 @@ mod tests {
     fn nothing_is_here_without_a_window_root() {
         let all = [row("billing", "/w/billing")];
         assert!(!rows(&all, None)[0].here);
-    }
-
-    #[test]
-    fn a_click_opens_the_folder_except_on_the_window_s_own_row() {
-        let all = [row("billing", "/w/billing"), row("checkout", "/w/checkout")];
-        let shown = rows(&all, Some("/w/checkout"));
-        assert_eq!(open_target(&shown[0]), Open::Path("/w/billing"));
-        assert_eq!(open_target(&shown[1]), Open::Nothing);
-    }
-
-    #[test]
-    fn the_remove_button_of_every_row_targets_its_own_folder_the_window_s_included() {
-        let all = [row("billing", "/w/billing"), row("checkout", "/w/checkout")];
-        let shown = rows(&all, Some("/w/checkout"));
-        assert_eq!(remove_target(&shown[0]), "/w/billing");
-        assert_eq!(remove_target(&shown[1]), "/w/checkout");
     }
 
     #[test]

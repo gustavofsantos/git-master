@@ -1,32 +1,32 @@
 ---
 title: Worktrees
-description: Work on several branches at once with worktrees, switch between them in one window, and create, open, remove, lock and prune them safely from the sidebar, the menus and the command palette.
+description: Work on several branches at once with worktrees, switch between them in one window, and create, open, remove, lock and prune them safely from the Worktrees page, the menus and the command palette.
 order: 50
 ---
 
-A worktree is a second folder of the same repository, with its own checked-out branch. You can work on two branches at the same time and switch between them in one window, without switching branches in one folder. The **Worktrees** section of the sidebar lists them all.
+A worktree is a second folder of the same repository, with its own checked-out branch. You can work on two branches at the same time and switch between them in one window, without switching branches in one folder. The **Worktrees** page lists them all.
 
-## The Worktrees section
+## The Worktrees page
 
-The **Worktrees** section sits under the branch tree in the sidebar. The main checkout, the folder you opened the repository from, is always the first row. The other worktrees follow it. Each row shows the worktree's branch, or a detached HEAD.
-
-Click the header to fold the section. The **+** in the header stays available while it is folded. See [Branches](branches.md#fold-the-sections).
+Click **Worktrees** in the sidebar, under **REPOSITORY**, or run **Show Worktrees** from the command palette. The main checkout, the folder you opened the repository from, is always the first row. The other worktrees follow it. Each row shows the worktree's folder name over its branch, or a detached HEAD.
 
 Each worktree gets a color from its name, so the same worktree keeps the same color in every session.
 
-Badges mark the state of a row:
+Tags mark the state of a row:
 
-| Badge | Meaning |
+| Tag | Meaning |
 |---|---|
-| **here** | The worktree that the window you are in shows. |
-| **missing** | Its folder is gone. Git can prune its record. |
-| **locked** | Git has the worktree locked. Removing it is blocked by default. |
+| **Open here** | The worktree that the window you are in shows. |
+| **Folder missing** | Its folder is gone. Git can prune its record. |
+| **Locked** | Git has the worktree locked. Removing it is blocked by default. |
 
-The **+** button in the section header starts a new worktree. On a linked worktree row, a **×** appears when you point at the row. It removes that worktree with the same checks as **Remove Worktree**.
+Click a row to show it in the inspector on the right. The inspector shows the folder of the worktree, the button **Switch to Worktree** with what it does under it, and the links **Open in New Window**, **Show Branch** and **Open Folder**. **Show Branch** opens the Branches page with the worktree's branch selected. The **⋯** button opens the menu of the worktree, the same menu as a right-click on its row.
+
+**New Worktree…**, in the page header, starts a new worktree.
 
 ## Create a worktree
 
-1. Choose **Create Worktree** in the menu of a branch. The dialog opens with that branch chosen. Or choose **New Worktree…** from the **+** button or the command palette. The dialog opens empty.
+1. Choose **Create Worktree** in the menu of a branch. The dialog opens with that branch chosen. Or choose **New Worktree…** in the header of the Worktrees page or in the command palette. The dialog opens empty.
 2. Choose how the worktree starts. The dialog has three modes:
    - **Existing branch**: a branch that has no worktree yet.
    - **New branch**: a new branch, created from a commit.
@@ -59,26 +59,26 @@ Git refuses to check out a branch that a worktree already uses. The dialog shows
 
 ## Switch to a worktree
 
-1. Double-click a worktree row. The window switches to that worktree, and the **here** badge moves to its row.
+1. On the Worktrees page, double-click a worktree row, or select it and click **Switch to Worktree**. The window switches to that worktree, and the **Open here** tag moves to its row.
 2. Double-click the main checkout's row, or any other row, to switch again.
 
 GitMaster keeps the view of each worktree you leave while the window is open: the page, the selected file of the Working Copy and the commit message you were writing. Switching back brings them back. Nothing of it is written to disk, so it is gone when you close the app.
 
-A switch waits for the current one to end and for a branch checkout to finish. Double-clicking the **here** row does nothing. A row whose folder is missing shows a message in the status bar instead.
+A switch waits for the current one to end and for a branch checkout to finish. Double-clicking the **Open here** row does nothing, and the inspector shows **Switch to Worktree** disabled with the reason under it. A row whose folder is missing shows a message in the status bar instead.
 
 **Switch to Worktree** does the same from the row menu and from the command palette.
 
 ### Open a worktree in a new window
 
-**Open in New Window**, in the row menu and in the command palette as **Open Worktree in New Window**, opens the worktree in a window of its own, a separate process. The window you came from does not wait for it and stays as it is.
+**Open in New Window**, in the inspector, in the row menu and in the command palette as **Open Worktree in New Window**, opens the worktree in a window of its own, a separate process. The window you came from does not wait for it and stays as it is.
 
 ## Move a file to a worktree
 
-Drag a changed file from the Working Copy and drop it on a worktree row. The change is applied in that worktree, unstaged and uncommitted, and the file leaves the Working Copy you dragged it from. The target may already have changes: the move is refused only when they conflict. Drop the file on the section header or on **+** to move it into a new worktree. The rules are on the [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree) page.
+Select a changed file in the Working Copy, run **Move File to Worktree…** from the command palette or the file's menu, and pick the worktree. The change is applied in that worktree, unstaged and uncommitted, and the file leaves the Working Copy you moved it from. The target may already have changes: the move is refused only when they conflict. The rules are on the [Working Copy](working-copy.md#move-a-file-to-a-branch-or-a-worktree) page.
 
 ## Remove a worktree
 
-1. Right-click the row and choose **Remove Worktree**. Or point at a linked worktree row and choose **×**. In the command palette, choose **Remove Worktree** and pick the worktree with **Tab**.
+1. Right-click the row, or click **⋯** in the inspector, and choose **Remove Worktree**. In the command palette, choose **Remove Worktree** and pick the worktree with **Tab**.
 2. Read the dialog. It checks the worktree and lists what would stop the removal.
 3. If a blocker can be overridden, tick the confirmation checkbox. The checkbox names what will be discarded. The remove button stays disabled until you tick it.
 4. Click **Remove worktree**.

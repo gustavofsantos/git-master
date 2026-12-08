@@ -74,6 +74,10 @@ fn fixture() -> (tempfile::TempDir, PathBuf) {
 
 fn entry(name: &str, is_remote: bool, is_current: bool, upstream: Option<&str>) -> BranchEntry {
     BranchEntry {
+        tip_subject: None,
+        tip_time: None,
+        ahead: 0,
+        behind: 0,
         name: name.into(),
         is_remote,
         is_current,
@@ -81,6 +85,15 @@ fn entry(name: &str, is_remote: bool, is_current: bool, upstream: Option<&str>) 
         // Every commit in the fixtures is made by `t <t@t>`.
         author_email: Some("t@t".into()),
     }
+}
+
+/// The listing without the tip's subject and time, which the fixtures do not fix.
+fn without_tips(mut branches: Vec<BranchEntry>) -> Vec<BranchEntry> {
+    for branch in &mut branches {
+        branch.tip_subject = None;
+        branch.tip_time = None;
+    }
+    branches
 }
 
 fn logged_port() -> (SubprocessGit, CommandLog) {
@@ -96,7 +109,7 @@ fn logged_port() -> (SubprocessGit, CommandLog) {
 fn lists_local_then_remote_branches_and_flags_the_current_one() {
     let (_base, clone) = fixture();
 
-    let branches = SubprocessGit::default().branches(&clone).unwrap();
+    let branches = without_tips(SubprocessGit::default().branches(&clone).unwrap());
 
     assert_eq!(
         branches,
@@ -275,12 +288,16 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
     );
 
     let port = SubprocessGit::default();
-    let branches = port.branches(dir).unwrap();
+    let branches = without_tips(port.branches(dir).unwrap());
 
     assert_eq!(
         branches,
         [
             BranchEntry {
+                tip_subject: None,
+                tip_time: None,
+                ahead: 0,
+                behind: 0,
                 name: "feature".into(),
                 is_remote: false,
                 is_current: true,
@@ -288,6 +305,10 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
                 author_email: Some("Bruno@Example.com".into()),
             },
             BranchEntry {
+                tip_subject: None,
+                tip_time: None,
+                ahead: 0,
+                behind: 0,
                 name: "main".into(),
                 is_remote: false,
                 is_current: false,
@@ -300,4 +321,21 @@ fn each_branch_reports_the_author_of_its_tip_and_user_email_is_the_configured_on
         port.user_email(dir).unwrap(),
         Some("me@example.com".to_owned())
     );
+}
+
+#[test]
+fn each_branch_carries_its_tip_and_how_far_it_is_from_its_upstream() {
+    let (_base, clone) = fixture();
+    write(&clone, "b.txt", "local\n");
+    git_in(&clone, &["add", "."]);
+    git_in(&clone, &["commit", "-q", "-m", "local work"]);
+
+    let branches = SubprocessGit::default().branches(&clone).unwrap();
+
+    let main = branches.iter().find(|b| b.name == "main").unwrap();
+    assert_eq!(main.tip_subject.as_deref(), Some("local work"));
+    assert!(main.tip_time.is_some_and(|time| time > 0));
+    assert_eq!((main.ahead, main.behind), (1, 0));
+    let wip = branches.iter().find(|b| b.name == "wip").unwrap();
+    assert_eq!((wip.ahead, wip.behind), (0, 0));
 }

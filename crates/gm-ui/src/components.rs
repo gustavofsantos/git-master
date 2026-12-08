@@ -4,12 +4,13 @@
 //! - Actions, from loud to quiet (the v2 action ladder): `action` with
 //!   `Tone::Primary` (the one filled button of a surface), `Tone::Destructive`
 //!   (the confirm of a dialog that deletes) or `Tone::Quiet` (no fill:
-//!   Cancel); `inline_action` (outlined, for a row, a chunk or a panel);
-//!   `icon_action` (a glyph with a hint, such as + and ×).
+//!   Cancel); `inline_action` (outlined, for a row, a chunk or a panel).
 //! - Page parts (v2): `primary_action` (the page's one filled button, 44 px,
 //!   with `consequence` under it), `scope_pill` (what the page shows, after its
 //!   title), `overflow_button` (⋯, the rest of the page's actions),
-//!   `quiet_link` and `section_heading`.
+//!   `quiet_link` and `section_heading`; the List + Inspector archetype:
+//!   `page_header`, `list_row`, `inspector`, `inspector_title`, `detail_link`,
+//!   `chip`, `tag` and `quiet_button`.
 //! - Choices: `segmented` (a two- or three-way switch), `tabs`, `check_row`,
 //!   `selection_mark`.
 //! - Dialogs: `dialog_layer` (centred under the top, closes on a click
@@ -81,34 +82,6 @@ pub fn inline_action(
         .xsmall()
         .outline()
         .text_color(colour)
-}
-
-/// A glyph-only action (+, ×) with its hint; quiet until hovered. Its press
-/// and click stop here, so the row or header under it never sees them.
-pub fn icon_action(
-    id: impl Into<SharedString>,
-    glyph: impl IntoElement,
-    hint_text: impl Into<SharedString>,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> gpui::Stateful<Div> {
-    let id: SharedString = id.into();
-    div()
-        .id(id.clone())
-        .flex_none()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .child(
-            Button::new(SharedString::from(format!("{id}-button")))
-                .ghost()
-                .xsmall()
-                .text_color(theme::muted())
-                .child(glyph)
-                .tooltip(hint_text)
-                .on_click(move |event, window, cx| {
-                    cx.stop_propagation();
-                    on_click(event, window, cx);
-                }),
-        )
 }
 
 /// A switch between a few labels, the chosen one raised. `on_select` gets the
@@ -268,6 +241,177 @@ pub fn section_heading(title: &'static str, detail: impl Into<SharedString>) -> 
                 .child(title.to_uppercase()),
         )
         .child(div().child(detail.into()))
+}
+
+/// The 60 px header of a page: its title and, muted after it, a count or a
+/// detail. Callers add the page's controls.
+pub fn page_header(title: &'static str, detail: Option<String>) -> Div {
+    div()
+        .flex_none()
+        .h(px(60.))
+        .px_5()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .border_b_1()
+        .border_color(theme::hairline())
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .children(detail.map(|detail| div().flex_none().text_color(theme::muted()).child(detail)))
+}
+
+/// A row of a page's list, `height` tall, rounded; the selected one is raised.
+pub fn list_row(
+    id: impl Into<gpui::ElementId>,
+    height: f32,
+    selected: bool,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .w_full()
+        .h(px(height))
+        .px_4()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_4()
+        .rounded(px(10.))
+        .cursor_pointer()
+        .when(selected, |row| row.bg(theme::selected_row()))
+        .when(!selected, |row| row.hover(|style| style.bg(theme::panel())))
+}
+
+/// The panel at the right of a List + Inspector page: the selected item's
+/// details and its primary action.
+pub fn inspector() -> Div {
+    div()
+        .w(px(380.))
+        .flex_none()
+        .h_full()
+        .p_6()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .border_l_1()
+        .border_color(theme::hairline())
+}
+
+/// The inspector's title: the item's name, a muted line under it, and the ⋯
+/// button that opens the item's menu.
+pub fn inspector_title(
+    name: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    more: gpui::Stateful<Div>,
+) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap_2()
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .child(name.into()),
+                )
+                .child(div().text_color(theme::muted()).child(detail.into())),
+        )
+        .child(more)
+}
+
+/// The ⋯ of an inspector, which opens the item's menu where the pointer is.
+pub fn more_button(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(36.))
+        .h(px(36.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::selected_row()))
+        .child("⋯")
+}
+
+/// A quiet action of the inspector: a 40 px row with its label and a chevron.
+pub fn detail_link(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(40.))
+        .px_1()
+        .flex()
+        .flex_row()
+        .items_center()
+        .border_b_1()
+        .border_color(theme::hairline())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::panel()))
+        .child(div().flex_1().child(label.into()))
+        .child(div().text_color(theme::faint()).child("›"))
+        .on_click(on_click)
+}
+
+/// A rounded fact about the item, such as "2 ahead"; `warn` tints it.
+pub fn chip(text: impl Into<SharedString>, warn: bool) -> Div {
+    div()
+        .flex_none()
+        .h(px(28.))
+        .px_2p5()
+        .flex()
+        .items_center()
+        .rounded(px(14.))
+        .text_xs()
+        .when(warn, |chip| {
+            chip.bg(theme::warn_bg()).text_color(theme::warn_fg())
+        })
+        .when(!warn, |chip| chip.bg(theme::panel()))
+        .child(text.into())
+}
+
+/// A small tag after a name, such as "Current" or "Missing".
+pub fn tag(text: &'static str, text_color: gpui::Hsla, background: gpui::Hsla) -> Div {
+    div()
+        .flex_none()
+        .px(px(7.))
+        .rounded(px(9.))
+        .text_xs()
+        .bg(background)
+        .text_color(text_color)
+        .child(text)
+}
+
+/// A quiet button of a page header, such as "New Branch…".
+pub fn quiet_button(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .label(label)
+        .h(px(36.))
+        .on_click(on_click)
 }
 
 /// `action` with the running state: the label changes and the button rests.

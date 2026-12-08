@@ -897,6 +897,10 @@ mod tests {
 
     fn branch(name: &str, is_remote: bool) -> BranchEntry {
         BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.into(),
             is_current: false,
             is_remote,

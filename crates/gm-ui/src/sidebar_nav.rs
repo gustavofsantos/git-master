@@ -53,7 +53,11 @@ impl Page {
             Screen::History => Some(Page::History),
             Screen::Code | Screen::Search => Some(Page::Code),
             Screen::Members => Some(Page::Members),
-            Screen::Stashes | Screen::Reflog => None,
+            Screen::Stashes
+            | Screen::Reflog
+            | Screen::Branches
+            | Screen::Worktrees
+            | Screen::Workspaces => None,
         }
     }
 }
@@ -94,6 +98,46 @@ impl Footer {
 
 /// The badge a page shows, from the counts the window knows. `None` hides it: Changes counts
 /// the changed files, Members the members.
+/// The REPOSITORY group of the sidebar: pages of the things the repository holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Repo {
+    Branches,
+    Worktrees,
+    Workspaces,
+}
+
+impl Repo {
+    pub(crate) const ALL: [Repo; 3] = [Repo::Branches, Repo::Worktrees, Repo::Workspaces];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Repo::Branches => "Branches",
+            Repo::Worktrees => "Worktrees",
+            Repo::Workspaces => "Workspaces",
+        }
+    }
+
+    pub(crate) fn action(self) -> Action {
+        match self {
+            Repo::Branches => Action::ShowBranches,
+            Repo::Worktrees => Action::ShowWorktrees,
+            Repo::Workspaces => Action::ShowWorkspaces,
+        }
+    }
+
+    pub(crate) fn screen(self) -> Screen {
+        match self {
+            Repo::Branches => Screen::Branches,
+            Repo::Worktrees => Screen::Worktrees,
+            Repo::Workspaces => Screen::Workspaces,
+        }
+    }
+
+    pub(crate) fn of(screen: Screen) -> Option<Repo> {
+        Repo::ALL.into_iter().find(|repo| repo.screen() == screen)
+    }
+}
+
 #[must_use]
 pub(crate) fn badge(page: Page, counts: Counts) -> Option<String> {
     match page {
@@ -114,7 +158,7 @@ pub(crate) struct Counts {
 mod tests {
     use super::*;
 
-    const SCREENS: [Screen; 8] = [
+    const SCREENS: [Screen; 11] = [
         Screen::WorkingCopy,
         Screen::History,
         Screen::Code,
@@ -123,6 +167,9 @@ mod tests {
         Screen::Reflog,
         Screen::Conflicts,
         Screen::Members,
+        Screen::Branches,
+        Screen::Worktrees,
+        Screen::Workspaces,
     ];
 
     #[test]
@@ -130,7 +177,12 @@ mod tests {
         for screen in SCREENS {
             let page = Page::of(screen).is_some();
             let footer = Footer::of(screen).is_some();
-            assert!(page ^ footer, "{screen:?}");
+            let repo = Repo::of(screen).is_some();
+            assert_eq!(
+                usize::from(page) + usize::from(footer) + usize::from(repo),
+                1,
+                "{screen:?}"
+            );
         }
     }
 
@@ -140,6 +192,8 @@ mod tests {
         assert_eq!(labels, ["Changes", "History", "Code", "Members"]);
         let footer: Vec<_> = Footer::ALL.iter().map(|entry| entry.label()).collect();
         assert_eq!(footer, ["Stashes", "Reflog"]);
+        let repo: Vec<_> = Repo::ALL.iter().map(|entry| entry.label()).collect();
+        assert_eq!(repo, ["Branches", "Worktrees", "Workspaces"]);
     }
 
     #[test]

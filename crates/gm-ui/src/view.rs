@@ -12,8 +12,8 @@ use gm_core::command_log::CommandLog;
 use gm_core::watch::{Notice, Notices, WatchHandle};
 use gm_schema::{CommandKind, DiffSide, Event, FileDiff, HistoryScope, OperationId};
 use gpui::{
-    ClipboardItem, Context, Div, Entity, FocusHandle, KeyDownEvent, Render, ScrollHandle,
-    Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
+    ClipboardItem, Context, Div, Entity, FocusHandle, Render, ScrollHandle, Subscription,
+    UniformListScrollHandle, Window, div, prelude::*, px,
 };
 
 use crate::action_registry::{self, Action, Args, Context as ActionContext, Effect, Reason};
@@ -49,7 +49,6 @@ use crate::shell_history::CommitTexts;
 use crate::shell_members::MemberPicker;
 use crate::shell_search::{self, SearchView};
 use crate::shell_sidebar;
-use crate::sidebar::Folded;
 use crate::stash_apply;
 use crate::stash_drop::DropStashDialog;
 use crate::stashes;
@@ -103,6 +102,12 @@ pub(crate) enum Screen {
     Conflicts,
     /// The members of the workspace the window shows, each with its branch.
     Members,
+    /// The branches, with the selected one's details and Checkout.
+    Branches,
+    /// The worktrees, with the selected one's details and Switch.
+    Worktrees,
+    /// The workspaces, with the selected one's details and Open.
+    Workspaces,
 }
 
 pub struct StatusView {
@@ -136,8 +141,8 @@ pub struct StatusView {
     pub(crate) code_tree_width: f32,
     /// The commit message box's height, in logical pixels, as dragged.
     pub(crate) commit_height: f32,
-    /// Which sidebar sections are folded.
-    pub(crate) sidebar_folded: Folded,
+    /// What the Branches, Worktrees and Workspaces pages have selected.
+    pub(crate) pages: crate::shell_pages::PageState,
     /// The sidebar's branch filter: the typed query.
     pub(crate) sidebar_filter: BranchFilter,
     /// The input the sidebar's query is typed into.
@@ -415,7 +420,7 @@ impl StatusView {
             left_width: resize::LEFT_DEFAULT,
             code_tree_width: resize::CODE_TREE_DEFAULT,
             commit_height: resize::COMMIT_DEFAULT,
-            sidebar_folded: Folded::default(),
+            pages: crate::shell_pages::PageState::default(),
             sidebar_filter: BranchFilter::default(),
             sidebar_input,
             compare_from,
@@ -771,6 +776,7 @@ impl StatusView {
             .children((self.screen == Screen::Reflog).then(|| self.reflog_page(cx)))
             .children((self.screen == Screen::Conflicts).then(|| self.conflicts_page(cx)))
             .children((self.screen == Screen::Members).then(|| self.members_page(cx)))
+            .children(self.repo_page(cx))
     }
 
     pub(crate) fn head_name(&self) -> Option<String> {
@@ -874,6 +880,9 @@ impl StatusView {
             Screen::Stashes => self.show_stashes(cx),
             Screen::Reflog => self.show_reflog(cx),
             Screen::Members => self.show_members(cx),
+            Screen::Branches => self.show_page(crate::sidebar_nav::Repo::Branches, cx),
+            Screen::Worktrees => self.show_page(crate::sidebar_nav::Repo::Worktrees, cx),
+            Screen::Workspaces => self.show_page(crate::sidebar_nav::Repo::Workspaces, cx),
             // The resolver belongs to the repository left, so its page is not brought back.
             Screen::WorkingCopy | Screen::Conflicts => self.show_working_copy(cx),
         }
@@ -1222,6 +1231,7 @@ impl StatusView {
                 self.move_file_to(&path, target, window, cx);
             }
             Ok(Effect::ShowMembers) => self.show_members(cx),
+            Ok(Effect::ShowPage(repo)) => self.show_page(repo, cx),
             Ok(Effect::CopyReview) => self.copy_review(cx),
             Ok(Effect::OpenMemberBranchPicker(member)) => {
                 self.open_member_branch_picker(&member, window, cx);
@@ -1422,14 +1432,12 @@ impl StatusView {
     fn status_bar(&self, window: &Window, cx: &Context<Self>) -> Div {
         let muted = theme::muted();
         let corners = window_chrome::inner_radii(window);
-        let drag_status = self.drag_status_text();
-        let (message, colour, tint) = match (&self.model.error, &drag_status, &self.model.notice) {
-            (Some(error), _, _) => (error.clone(), theme::removed_fg(), theme::removed_bg()),
-            (None, Some(hint), _) => (hint.clone(), theme::text(), theme::panel()),
-            (None, None, Some(notice)) => (notice.clone(), theme::warn_fg(), theme::warn_bg()),
-            (None, None, None) => (String::new(), muted, theme::panel()),
+        let (message, colour, tint) = match (&self.model.error, &self.model.notice) {
+            (Some(error), _) => (error.clone(), theme::removed_fg(), theme::removed_bg()),
+            (None, Some(notice)) => (notice.clone(), theme::warn_fg(), theme::warn_bg()),
+            (None, None) => (String::new(), muted, theme::panel()),
         };
-        let offer = if self.model.error.is_none() && drag_status.is_none() {
+        let offer = if self.model.error.is_none() {
             self.open_worktree_offer(cx)
         } else {
             None
@@ -1509,12 +1517,6 @@ impl Render for StatusView {
             .text_color(theme::text())
             .font_family(theme::ui_font())
             .text_sm()
-            // Esc ends a file drag, as gpui itself does not: the drop then has no file to move.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" && this.model.move_file.drag.is_some() {
-                    this.end_drag(cx);
-                }
-            }))
             .on_action(cx.listener(|this, _: &FocusNext, window, cx| {
                 this.cycle_focus(true, window, cx);
             }))
