@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::action_registry::{Action, Args};
 use crate::branch_filter;
+use crate::components;
 use crate::icon::{self, Icon};
 use crate::move_file::{self, DropTarget, DropZone};
 use crate::name_fit::{self, name_label};
@@ -496,79 +497,29 @@ pub(crate) fn subscriptions(
     ]
 }
 
-/// The "+" of the Branches header: starts a new branch.
-fn new_branch_button(cx: &Context<StatusView>) -> Stateful<Div> {
-    div()
-        .id("sidebar-new-branch")
-        .w(px(26.))
-        .h(px(26.))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .cursor_pointer()
-        .text_color(theme::muted())
-        .hover(|style| style.bg(theme::selected_row()))
-        .child("+")
-        .tooltip(crate::components::hint(Action::NewBranch.spec().title))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.run_action(Action::NewBranch, &Args::None, window, cx);
-            }),
-        )
+/// The "+" of a section header, which runs `action`.
+fn new_button(id: &'static str, action: Action, cx: &Context<StatusView>) -> Stateful<Div> {
+    let view = cx.entity().downgrade();
+    components::icon_action(id, "+", action.spec().title, move |_, window, cx| {
+        let _ = view.update(cx, |this, cx| {
+            this.run_action(action, &Args::None, window, cx);
+        });
+    })
 }
 
-/// The "+" of the Worktrees header: a plain glyph that brightens on hover.
+/// The "+" of the Branches header: starts a new branch.
+fn new_branch_button(cx: &Context<StatusView>) -> Stateful<Div> {
+    new_button("sidebar-new-branch", Action::NewBranch, cx)
+}
+
+/// The "+" of the Worktrees header.
 fn new_worktree_button(cx: &Context<StatusView>) -> Stateful<Div> {
-    div()
-        .id("worktrees-new")
-        .w(px(20.))
-        .h(px(20.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .cursor_pointer()
-        .text_sm()
-        .text_color(theme::muted())
-        .hover(|style| style.bg(theme::selected_row()).text_color(theme::text()))
-        .child("+")
-        .tooltip(crate::components::hint("New Worktree…"))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.run_action(Action::NewWorktree, &Args::None, window, cx);
-            }),
-        )
+    new_button("worktrees-new", Action::NewWorktree, cx)
 }
 
 /// The "+" of the Workspaces header, which opens New Workspace.
 fn new_workspace_button(cx: &Context<StatusView>) -> Stateful<Div> {
-    div()
-        .id("workspaces-new")
-        .w(px(20.))
-        .h(px(20.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .cursor_pointer()
-        .text_sm()
-        .text_color(theme::muted())
-        .hover(|style| style.bg(theme::selected_row()).text_color(theme::text()))
-        .child("+")
-        .tooltip(crate::components::hint(Action::NewWorkspace.spec().title))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.run_action(Action::NewWorkspace, &Args::None, window, cx);
-            }),
-        )
+    new_button("workspaces-new", Action::NewWorkspace, cx)
 }
 
 /// The "×" that shows on hover of a linked worktree row and removes it through
@@ -612,28 +563,17 @@ fn remove_control(
     group: SharedString,
     cx: &Context<StatusView>,
 ) -> Stateful<Div> {
-    div()
-        .id(id)
-        .w(px(16.))
-        .h(px(16.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .cursor_pointer()
-        .invisible()
-        .group_hover(group, gpui::Styled::visible)
-        .hover(|style| style.bg(theme::selected_row()))
-        .child(icon::view(Icon::Close, icon::SMALL, theme::muted()))
-        .tooltip(crate::components::hint(hint))
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                this.run_action(action, &args, window, cx);
-            }),
-        )
+    let view = cx.entity().downgrade();
+    components::icon_action(
+        id,
+        icon::view(Icon::Close, icon::SMALL, theme::muted()),
+        hint,
+        move |_, window, cx| {
+            let _ = view.update(cx, |this, cx| this.run_action(action, &args, window, cx));
+        },
+    )
+    .invisible()
+    .group_hover(group, gpui::Styled::visible)
 }
 
 fn section_title(text: &'static str) -> Div {
