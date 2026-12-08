@@ -649,8 +649,6 @@ impl Model {
                 self.submodules.status_changed(
                     self.status.as_ref().map_or(&[][..], |status| status.entries.as_slice()),
                 );
-                // Every answer about the old status may be stale now.
-                self.move_file.hover.status_changed();
                 self.reconcile_selection(old_row);
                 self.error = None;
                 self.loading = false;
@@ -743,11 +741,6 @@ impl Model {
                 self.branch_delete.settle(state, detail);
                 None
             }
-            // A move's preview answers the hover check of its row.
-            Event::MovePreviewed { id, preview } => {
-                let _ = self.move_file.answered(id, preview);
-                None
-            }
             // A finished move is the status bar's notice, with its Switch to Worktree offer.
             Event::ChangesMoved { id, moved } => {
                 if let Some(notice) = self.move_file.moved(id, &moved) {
@@ -755,11 +748,6 @@ impl Model {
                     self.notice_icon = Some(Icon::CheckCircle);
                     self.notice_open = notice.open_worktree;
                 }
-                None
-            }
-            // A preview that ended without an answer belongs to its row, not to the status bar.
-            Event::OperationChanged { id, state, .. } if self.move_file.hover.awaits(id) => {
-                self.move_file.hover.ended(id, state);
                 None
             }
             // A move that failed stays in its popover, or else says why in the status bar.
@@ -1137,6 +1125,8 @@ impl Model {
             // The app does not start Update Workspace yet.
             | Event::WorkspaceUpdated { .. }
             | Event::WorktreeInspected { .. }
+            // The window asks for no preview of a move.
+            | Event::MovePreviewed { .. }
             | Event::PrunableListed { .. }
             | Event::MergedBranchesListed { .. }
             | Event::MergedBranchesDeleted { .. }
@@ -2088,6 +2078,10 @@ mod tests {
 
     fn branch(name: &str, current: bool) -> gm_schema::BranchEntry {
         gm_schema::BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.to_owned(),
             is_remote: false,
             is_current: current,
@@ -2929,7 +2923,7 @@ mod stash_tests {
 
 #[cfg(test)]
 mod move_file_tests {
-    use gm_schema::{BranchInfo, MoveBlocker, MoveOutcome, MovePreview, OperationState};
+    use gm_schema::{MoveOutcome, OperationState};
 
     use super::*;
     use crate::move_file::{DropTarget, Moving, PopoverState};
@@ -2954,71 +2948,6 @@ mod move_file_tests {
         DropTarget::Branch {
             name: name.to_owned(),
         }
-    }
-
-    /// A model with a drag of `a.txt` resting on the branch `feature`, its check sent as `id`.
-    fn checking(id: u64) -> Model {
-        let mut model = Model::default();
-        model.move_file.begin_drag("a.txt");
-        model
-            .move_file
-            .hover
-            .enter(branch("feature"), std::time::Instant::now());
-        model.move_file.hover.sent(OperationId(id));
-        model
-    }
-
-    #[test]
-    fn a_preview_answers_the_check_of_its_row_and_a_late_one_is_dropped() {
-        let mut model = checking(1);
-        let _ = model.apply(Event::MovePreviewed {
-            id: OperationId(9),
-            preview: MovePreview::default(),
-        });
-        assert_eq!(model.move_file.hover.preview(&branch("feature")), None);
-        let blocked = MovePreview {
-            blockers: vec![MoveBlocker::BranchExists],
-        };
-        let _ = model.apply(Event::MovePreviewed {
-            id: OperationId(1),
-            preview: blocked.clone(),
-        });
-        assert_eq!(
-            model.move_file.hover.preview(&branch("feature")),
-            Some(&blocked)
-        );
-    }
-
-    #[test]
-    fn a_preview_that_fails_is_not_shown_as_an_error_and_is_not_asked_again_at_once() {
-        let mut model = checking(2);
-        let _ = model.apply(failed(2, Some("git refused")));
-        assert_eq!(model.error, None);
-        assert_eq!(
-            model
-                .move_file
-                .hover
-                .due(std::time::Instant::now() + std::time::Duration::from_secs(1)),
-            None
-        );
-    }
-
-    #[test]
-    fn a_new_status_makes_every_answer_ask_again() {
-        let mut model = checking(3);
-        let _ = model.apply(Event::MovePreviewed {
-            id: OperationId(3),
-            preview: MovePreview::default(),
-        });
-        let _ = model.apply(Event::StatusLoaded {
-            id: OperationId(4),
-            status: RepoStatus {
-                root: "/r".to_owned(),
-                branch: BranchInfo::default(),
-                entries: Vec::new(),
-            },
-        });
-        assert_eq!(model.move_file.hover.preview(&branch("feature")), None);
     }
 
     #[test]
@@ -3471,6 +3400,10 @@ mod workspace_tests {
             id: OperationId(8),
             repo: "/billing".to_owned(),
             branches: vec![BranchEntry {
+                tip_subject: None,
+                tip_time: None,
+                ahead: 0,
+                behind: 0,
                 name: "main".to_owned(),
                 is_remote: false,
                 is_current: true,

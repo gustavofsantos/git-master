@@ -201,6 +201,8 @@ pub enum Effect {
     ShowReflog,
     /// Opens the Members page of the workspace the window shows.
     ShowMembers,
+    /// Opens the Branches, Worktrees or Workspaces page.
+    ShowPage(crate::sidebar_nav::Repo),
     /// Opens the Members page with the branch picker of this member, by its folder.
     OpenMemberBranchPicker(String),
     /// Opens the dialog that stashes the working copy's changes (B2).
@@ -268,7 +270,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 74] = [
+const SPECS: [Spec; 77] = [
     spec(
         "file.stage",
         "Stage File",
@@ -781,6 +783,27 @@ const SPECS: [Spec; 74] = [
         ArgKind::None,
         Category::Review,
     ),
+    spec(
+        "branch.show",
+        "Show Branches",
+        None,
+        ArgKind::None,
+        Category::Branches,
+    ),
+    spec(
+        "worktree.show",
+        "Show Worktrees",
+        None,
+        ArgKind::None,
+        Category::Worktrees,
+    ),
+    spec(
+        "workspace.show",
+        "Show Workspaces",
+        None,
+        ArgKind::None,
+        Category::Workspaces,
+    ),
 ];
 
 const fn spec(
@@ -901,6 +924,12 @@ pub enum Action {
     ShowReview,
     /// Copies the review of the branch checked out: its Review message and its open comments.
     CopyReview,
+    /// Opens the Branches page.
+    ShowBranches,
+    /// Opens the Worktrees page.
+    ShowWorktrees,
+    /// Opens the Workspaces page.
+    ShowWorkspaces,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -943,6 +972,9 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
         (Action::ShowMembers, _) => Effect::ShowMembers,
+        (Action::ShowBranches, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Branches),
+        (Action::ShowWorktrees, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Worktrees),
+        (Action::ShowWorkspaces, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Workspaces),
         _ => Effect::ShowHistory,
     }
 }
@@ -1223,7 +1255,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 74] = [
+    pub const ALL: [Action; 77] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1298,6 +1330,9 @@ impl Action {
         Action::ReopenComment,
         Action::ShowReview,
         Action::CopyReview,
+        Action::ShowBranches,
+        Action::ShowWorktrees,
+        Action::ShowWorkspaces,
     ];
 
     #[must_use]
@@ -1352,6 +1387,9 @@ impl Action {
                 | Action::ShowStashes
                 | Action::ShowReflog
                 | Action::ShowMembers
+                | Action::ShowBranches
+                | Action::ShowWorktrees
+                | Action::ShowWorkspaces
         )
     }
 
@@ -1502,7 +1540,11 @@ impl Action {
             | Action::ShowCode
             | Action::SearchText
             | Action::ShowReflog
+            | Action::ShowBranches
+            | Action::ShowWorktrees
             | Action::ShowReview => repository_open(ctx),
+            // The workspaces are listed in every window, with or without a repository.
+            Action::ShowWorkspaces => Ok(()),
             Action::ShowMembers => members_rule(ctx),
             Action::StageFolder | Action::UnstageFolder => folder_rule(self, args, ctx).map(|_| ()),
             Action::CheckoutBranch => {
@@ -4042,6 +4084,10 @@ mod tests {
 
     fn remote_entry(name: &str) -> BranchEntry {
         BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.into(),
             is_remote: true,
             is_current: false,

@@ -15,7 +15,6 @@ use crate::change_tree::{self, Check, Row};
 use crate::compare::ChangesTab;
 use crate::components;
 use crate::icon::{self, Icon};
-use crate::move_file;
 use crate::resize::{self, LEFT};
 use crate::resize_handle::{self, Edge};
 use crate::submodule::{self, Submodules};
@@ -222,7 +221,7 @@ fn file_row(
             });
         })
     });
-    let row = div()
+    div()
         .id(("file-row", index))
         .w_full()
         .flex()
@@ -284,9 +283,7 @@ fn file_row(
                 .text_xs()
                 .text_color(theme::muted())
                 .child(text)
-        }));
-    // A changed file is dragged onto a sidebar row to move its change.
-    move_file::drag_source(row, &entry.path, cx)
+        }))
 }
 
 /// How a file row is drawn: its name in its folder, its box, its indent and its selection.

@@ -260,6 +260,10 @@ mod tests {
 
     fn branch_entry(name: &str, is_current: bool) -> BranchEntry {
         BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.to_owned(),
             is_remote: false,
             is_current,

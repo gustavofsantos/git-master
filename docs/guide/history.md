@@ -134,6 +134,6 @@ The scope pill in the history header chooses which commits the list shows. Click
 |---|---|
 | **Current branch** | The commits of HEAD. |
 | **All refs** | The commits of every local branch, remote branch and tag, plus HEAD. |
-| **One ref** | The commits of one branch. On the History page, click a branch in the sidebar to show only that branch. |
+| **One ref** | The commits of one branch. On the Branches page, select a branch and click **Show History** to show only that branch. |
 
-The list opens on **Current branch**. The choice lasts while the window is open. A left click on a branch in the sidebar shows that branch's commits, and does not check it out. To check the branch out, use its menu and choose **Checkout Branch**. See [Branches](branches.md#switch-to-another-branch).
+The list opens on **Current branch**. The choice lasts while the window is open. **Show History** shows that branch's commits, and does not check it out. To check the branch out, click **Checkout Branch** on the Branches page. See [Branches](branches.md#switch-to-another-branch).

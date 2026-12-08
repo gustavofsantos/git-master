@@ -37,6 +37,18 @@ pub struct BranchEntry {
     /// Author email of the branch tip commit, without angle brackets. Compare
     /// it case-insensitively. `None` when the tip has no author email.
     pub author_email: Option<String>,
+    /// The subject of the branch tip commit, when it was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_subject: Option<String>,
+    /// When the branch tip was committed, in Unix seconds, when it was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_time: Option<i64>,
+    /// Commits the local branch has that its upstream lacks; zero without an upstream.
+    #[serde(default)]
+    pub ahead: u32,
+    /// Commits the upstream has that the local branch lacks; zero without an upstream.
+    #[serde(default)]
+    pub behind: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

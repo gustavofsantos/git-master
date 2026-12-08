@@ -43,7 +43,7 @@ The window has four areas: the top bar across the top, the sidebar on the left, 
 
 ### Sidebar
 
-The sidebar lists the pages of the repository, then its branches, worktrees and workspaces. Its footer holds the stashes and the reflog.
+The sidebar lists the pages of the repository, then a **REPOSITORY** group with Branches, Worktrees and Workspaces, then a **HISTORY TOOLS** group with Stashes and Reflog.
 
 | Entry | What it opens |
 |---|---|
@@ -52,13 +52,15 @@ The sidebar lists the pages of the repository, then its branches, worktrees and 
 | **Code** | The Code page, with two tabs: **Files**, a folder tree and a read-only file viewer, and **Search**, the text search. See [Code navigation](../guide/code-navigation.md). |
 | **Members** | Shown only while the window is on a workspace: one row per member, with its branch. The badge shows the number of members. See [Workspaces](../guide/workspaces.md#the-members-page). |
 
-The **BRANCHES · <repo name>** section lists local branches, then remote branches, grouped by prefix such as `feature/`. A filter box above the list shows `N of M`. The current branch carries a **HEAD** badge, and the **+** button creates a branch. The section is folded by default. See [Branches](../guide/branches.md).
+Under **REPOSITORY**:
 
-The **WORKTREES** section lists the worktrees of the repository, with the main checkout first. Rows mark the worktree **here**, missing or locked. The **+** button creates a worktree, and the **×** button removes one. The section is folded by default. See [Worktrees](../guide/worktrees.md).
+| Entry | What it opens |
+|---|---|
+| **Branches** | The Branches page: local or remote branches, grouped by prefix such as `feature/`, with the branch inspector on the right. The badge shows the number of local branches. See [Branches](../guide/branches.md#the-branches-page). |
+| **Worktrees** | The Worktrees page: the worktrees of the repository, with the main checkout first, and the worktree inspector. See [Worktrees](../guide/worktrees.md). |
+| **Workspaces** | The Workspaces page: your workspaces, and the workspace inspector. See [Workspaces](../guide/workspaces.md). |
 
-The **WORKSPACES** section lists your workspaces. It is folded by default. See [Workspaces](../guide/workspaces.md).
-
-The footer holds **Stashes**, with the number of stashed changes, and **Reflog**. Stashes and reflog are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
+Under **HISTORY TOOLS**, **Stashes** shows the number of stashed changes, and **Reflog** opens the reflog. Both are described on the [Branches](../guide/branches.md#reflog-and-stashes) page.
 
 Drag the edge of the sidebar to resize it. Its width stays between 200 px and 40% of the window. Double-click the edge to return it to 240 px.
 
@@ -80,7 +82,7 @@ GitMaster also fetches in the background every 10 minutes, while the current bra
 
 ### Status bar
 
-The status bar sits at the bottom of the window. It shows notices and, while you drag a file to move it, what a drop will do. It also holds the **Git commands** button.
+The status bar sits at the bottom of the window. It shows notices. It also holds the **Git commands** button.
 
 GitMaster refreshes the view by itself when you change files, commit, or switch branches outside the app. You do not need to refresh by hand. If the system does not let GitMaster watch the files, the status bar says **Watching is limited; refreshing when the window gains focus.** once. The view then refreshes when the window gets focus.
 

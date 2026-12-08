@@ -211,6 +211,10 @@ mod tests {
 
     fn local(name: &str) -> BranchEntry {
         BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.to_owned(),
             is_remote: false,
             is_current: false,
@@ -221,6 +225,10 @@ mod tests {
 
     fn remote(name: &str) -> BranchEntry {
         BranchEntry {
+            tip_subject: None,
+            tip_time: None,
+            ahead: 0,
+            behind: 0,
             name: name.to_owned(),
             is_remote: true,
             is_current: false,
