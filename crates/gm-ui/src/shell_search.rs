@@ -361,7 +361,6 @@ fn file_row(
         .items_center()
         .gap_2()
         .cursor_pointer()
-        .bg(theme::ground())
         .hover(|style| style.bg(theme::selected_row()))
         .child(
             div()

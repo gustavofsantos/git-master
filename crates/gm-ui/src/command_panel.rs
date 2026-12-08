@@ -85,7 +85,7 @@ impl StatusView {
             .text_color(colour)
             .hover(|style| style.bg(theme::selected_row()))
             .child(icon)
-            .child("Git log")
+            .child("Git commands")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseDownEvent, _, cx| this.toggle_command_log(cx)),

@@ -22,7 +22,8 @@ use crate::theme;
 use crate::view::{KEY_CONTEXT, StatusView};
 use crate::{CloseContextMenu, OpenContextMenu, Refresh, SelectNext, SelectPrev, ToggleStage};
 
-const ROW_HEIGHT: f32 = 24.;
+/// A row of the change list: 36 px, as the layout board has it.
+const ROW_HEIGHT: f32 = 36.;
 
 impl StatusView {
     /// The left column at `width`, with its commit box `commit_height` tall at
@@ -141,6 +142,7 @@ impl StatusView {
                             let selected = this.model.selected_row();
                             let entries = this.model.entries();
                             let submodules = &this.model.submodules;
+                            let stats = &this.model.change_stats;
                             let rows = change_tree::rows(entries);
                             rows.get(range.clone())
                                 .unwrap_or_default()
@@ -164,6 +166,7 @@ impl StatusView {
                                             check: *check,
                                             indented: *indented,
                                             selected: selected == Some(*index),
+                                            counts: line_counts(stats, &entry.path),
                                         };
                                         file_row(entry, &shown, *index, submodules, cx)
                                             .into_any_element()
@@ -230,6 +233,7 @@ fn file_row(
         .gap_2()
         .h(px(ROW_HEIGHT))
         .px_3()
+        .rounded(px(8.))
         .when(shown.indented, |row| row.pl(px(INDENT)))
         .when(selected, |row| row.bg(theme::selected_row()))
         .cursor_pointer()
@@ -273,10 +277,17 @@ fn file_row(
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .font_family(theme::code_font())
                 .child(label),
         )
         .children(marks.map(|text| {
+            div()
+                .flex_none()
+                .whitespace_nowrap()
+                .text_xs()
+                .text_color(theme::muted())
+                .child(text)
+        }))
+        .children(shown.counts.clone().map(|text| {
             div()
                 .flex_none()
                 .whitespace_nowrap()
@@ -292,6 +303,37 @@ struct Shown<'a> {
     check: Option<Check>,
     indented: bool,
     selected: bool,
+    /// The lines the file adds and removes, `+42 −8`; none for an untracked or binary file.
+    counts: Option<String>,
+}
+
+/// The lines `path` adds and removes on both sides of the working tree, as `+42 −8`. `None`
+/// when neither side counts it: an untracked or a binary file.
+#[must_use]
+pub fn line_counts(stats: &gm_schema::ChangeStats, path: &str) -> Option<String> {
+    let mut found = false;
+    let (mut added, mut deleted) = (0, 0);
+    for counts in stats.staged.iter().chain(&stats.unstaged) {
+        if counts.path == path {
+            found = true;
+            added += counts.added;
+            deleted += counts.deleted;
+        }
+    }
+    found.then(|| {
+        let mut parts = Vec::new();
+        if added > 0 {
+            parts.push(format!("+{added}"));
+        }
+        if deleted > 0 {
+            parts.push(format!("\u{2212}{deleted}"));
+        }
+        if parts.is_empty() {
+            "\u{b1}0".to_owned()
+        } else {
+            parts.join(" ")
+        }
+    })
 }
 
 /// The left padding of a file drawn under its folder's row.
@@ -431,5 +473,34 @@ mod tests {
         };
         assert_eq!(status_letter(&untracked).0, '?');
         assert_eq!(status_letter(&conflicted).0, 'U');
+    }
+}
+
+#[cfg(test)]
+mod line_count_tests {
+    use gm_schema::{ChangeStats, LineCounts};
+
+    use super::line_counts;
+
+    fn counts(path: &str, added: u32, deleted: u32) -> LineCounts {
+        LineCounts {
+            path: path.to_owned(),
+            added,
+            deleted,
+        }
+    }
+
+    #[test]
+    fn a_file_counts_the_lines_of_both_sides_together() {
+        let stats = ChangeStats {
+            unstaged: vec![counts("a.rs", 2, 1), counts("b.rs", 0, 3)],
+            staged: vec![counts("a.rs", 40, 7)],
+        };
+        assert_eq!(
+            line_counts(&stats, "a.rs").as_deref(),
+            Some("+42 \u{2212}8")
+        );
+        assert_eq!(line_counts(&stats, "b.rs").as_deref(), Some("\u{2212}3"));
+        assert_eq!(line_counts(&stats, "new.txt"), None);
     }
 }

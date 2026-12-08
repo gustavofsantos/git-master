@@ -139,32 +139,39 @@ impl StatusView {
             .flex()
             .flex_col()
             .gap_2()
-            .p_3()
-            .bg(theme::panel())
+            .p_4()
             .border_t_1()
             .border_color(theme::hairline())
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .text_color(muted)
-                    .child(title)
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(theme::code_font())
-                            .text_color(counter_colour)
-                            .child(format!("{subject}/{SUBJECT_LIMIT}")),
-                    ),
-            )
+            // The member line and the subject counter, only once there is something to say.
+            .when(!title.is_empty() || subject > 0, |block| {
+                block.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .text_color(muted)
+                        .child(title)
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(theme::code_font())
+                                .text_xs()
+                                .text_color(counter_colour)
+                                .child(format!("{subject}/{SUBJECT_LIMIT}")),
+                        ),
+                )
+            })
             // Typing does not notify this view, so every key asks for a redraw
-            // in which the counter and hint are read again.
+            // in which the counter and hint are read again. The message sits in a filled
+            // field (board ChangesV2).
             .child(
                 div()
                     .h(px(height))
+                    .p_3()
+                    .rounded(px(10.))
+                    .bg(theme::ground())
                     .capture_key_down(cx.listener(|_, _: &KeyDownEvent, _, cx| cx.notify()))
                     .child(self.composer.clone()),
             )

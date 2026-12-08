@@ -279,7 +279,7 @@ impl StatusView {
         let search_paths = cx.new(|cx| {
             TextArea::new("Files to search: src crates/ui !docs  (empty: all)", cx).with_lines(1, 1)
         });
-        let sidebar_input = cx.new(|cx| TextArea::new("Find a branch", cx).with_lines(1, 1));
+        let sidebar_input = cx.new(|cx| TextArea::new("Filter", cx).with_lines(1, 1).in_field());
         let compare_from =
             cx.new(|cx| TextArea::new("Older revision, such as v1.4.0", cx).with_lines(1, 1));
         let compare_to =
@@ -765,6 +765,22 @@ impl StatusView {
             .flex()
             .flex_row()
             .child(self.sidebar(sidebar_width, cx))
+            .child(self.page_frame(left_width, commit_height, cx))
+    }
+
+    /// The page beside the sidebar: on `panel`, its top-left corner rounded, so the
+    /// sidebar reads as the ground the page sits on, as the layout board has it.
+    fn page_frame(&self, left_width: f32, commit_height: f32, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .min_h(px(0.))
+            .flex()
+            .flex_row()
+            .bg(theme::panel())
+            .rounded_tl(px(10.))
+            .border_l_1()
+            .border_color(theme::hairline())
             .children(
                 (self.screen == Screen::WorkingCopy)
                     .then(|| self.changes_page(left_width, commit_height, cx)),
@@ -802,6 +818,9 @@ impl StatusView {
         // Review comments are placed in the working tree, and an agent writes them from its
         // shell: the watcher's refresh after either brings them here.
         self.engine.dispatch(CommandKind::ListReviewComments);
+        if !self.model.is_opening() {
+            self.engine.dispatch(CommandKind::LoadChangeStats);
+        }
         if self.head_name().as_deref() != head_before {
             self.request_branch_list();
         }
@@ -1447,7 +1466,7 @@ impl StatusView {
             Some(_) => None,
         };
         div()
-            .h(px(26.))
+            .h(px(28.))
             .px_4()
             .flex()
             .flex_row()
@@ -1455,34 +1474,35 @@ impl StatusView {
             .gap_4()
             .rounded_bl(corners.bottom_left)
             .rounded_br(corners.bottom_right)
-            .bg(theme::panel())
-            .border_t_1()
-            .border_color(theme::hairline())
-            .child(div().flex_1())
+            .text_xs()
+            .text_color(muted)
             // A long message is cut at the end, so the log button stays on the bar.
-            .child(
-                div()
-                    .flex_none()
-                    .max_w(px(NOTICE_WIDTH))
-                    .px_2()
-                    .rounded_sm()
-                    .bg(tint)
-                    .text_color(colour)
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .children(notice_icon.map(|icon| icon::view(icon, icon::SMALL, colour)))
-                    .child(
-                        div()
-                            .min_w(px(0.))
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(message),
-                    )
-                    .children(offer),
-            )
+            .when(!message.is_empty() || offer.is_some(), |bar| {
+                bar.child(
+                    div()
+                        .flex_none()
+                        .max_w(px(NOTICE_WIDTH))
+                        .px_2()
+                        .rounded_sm()
+                        .bg(tint)
+                        .text_color(colour)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .children(notice_icon.map(|icon| icon::view(icon, icon::SMALL, colour)))
+                        .child(
+                            div()
+                                .min_w(px(0.))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(message),
+                        )
+                        .children(offer),
+                )
+            })
+            .child(div().flex_1())
             .child(self.command_log_button(cx))
     }
 }

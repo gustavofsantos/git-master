@@ -43,12 +43,30 @@ pub struct BranchEntry {
     /// When the branch tip was committed, in Unix seconds, when it was read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tip_time: Option<i64>,
-    /// Commits the local branch has that its upstream lacks; zero without an upstream.
+    /// Commits the local branch has that `compared_with` lacks; zero when nothing is compared.
     #[serde(default)]
     pub ahead: u32,
-    /// Commits the upstream has that the local branch lacks; zero without an upstream.
+    /// Commits `compared_with` has that the local branch lacks; zero when nothing is compared.
     #[serde(default)]
     pub behind: u32,
+    /// What `ahead` and `behind` count against: the default branch, `main`, for every local
+    /// branch but the default one, which is compared with its upstream, `origin/main`. `None`
+    /// for a remote branch, or when there is nothing to compare with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared_with: Option<String>,
+    /// The newest commits of the branch, the tip first, at most three.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<RecentCommit>,
+}
+
+/// One of the newest commits of a branch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentCommit {
+    /// The abbreviated id, `f4f5a6d`.
+    pub short_id: String,
+    pub subject: String,
+    /// When it was committed, in Unix seconds.
+    pub time: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -263,4 +281,8 @@ pub struct WorktreeEntry {
     pub locked: Option<String>,
     /// Why git may prune the worktree. `Some("")` when no reason was given.
     pub prunable: Option<String>,
+    /// How many files of the worktree have changes that are not committed, when they were
+    /// counted: the worktree list counts them, other reads leave `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<u32>,
 }

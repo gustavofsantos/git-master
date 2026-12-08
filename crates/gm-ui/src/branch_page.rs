@@ -123,6 +123,33 @@ pub fn checkout_consequence(branch: &BranchEntry, uncommitted: usize) -> (String
     (text, false)
 }
 
+/// What a worktree row says at its right about its files: `3 uncommitted`, `Clean`, or
+/// nothing when they were not counted. `warn` is set when files wait to be committed.
+#[must_use]
+pub fn worktree_changes(changes: Option<u32>) -> Option<(String, bool)> {
+    match changes? {
+        0 => Some(("Clean".to_owned(), false)),
+        count => Some((format!("{count} uncommitted"), true)),
+    }
+}
+
+/// `path` with the home folder written `~`, as the inspector shows it: `~/code/wt`. A path
+/// outside the home folder is kept as it is.
+#[must_use]
+pub fn home_relative(path: &str, home: Option<&str>) -> String {
+    let Some(home) = home
+        .map(|home| home.trim_end_matches('/'))
+        .filter(|h| !h.is_empty())
+    else {
+        return path.to_owned();
+    };
+    match path.strip_prefix(home) {
+        Some("") => "~".to_owned(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +160,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_remote: remote,
             is_current: current,
@@ -237,5 +266,25 @@ mod tests {
             checkout_consequence(&remote, 1).0,
             "Creates a local branch that tracks it. Your uncommitted file comes along."
         );
+    }
+
+    #[test]
+    fn a_worktree_row_says_whether_its_files_wait_to_be_committed() {
+        assert_eq!(worktree_changes(None), None);
+        assert_eq!(worktree_changes(Some(0)), Some(("Clean".to_owned(), false)));
+        assert_eq!(
+            worktree_changes(Some(3)),
+            Some(("3 uncommitted".to_owned(), true))
+        );
+    }
+
+    #[test]
+    fn a_path_in_the_home_folder_is_written_from_tilde() {
+        let home = Some("/home/u");
+        assert_eq!(home_relative("/home/u/code/wt", home), "~/code/wt");
+        assert_eq!(home_relative("/home/u", home), "~");
+        assert_eq!(home_relative("/home/user2/wt", home), "/home/user2/wt");
+        assert_eq!(home_relative("/tmp/wt", home), "/tmp/wt");
+        assert_eq!(home_relative("/tmp/wt", None), "/tmp/wt");
     }
 }

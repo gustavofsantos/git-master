@@ -823,6 +823,7 @@ mod tests {
             is_main: false,
             locked: None,
             prunable: None,
+            changes: None,
         }
     }
 

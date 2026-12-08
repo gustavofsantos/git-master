@@ -20,6 +20,8 @@ use crate::theme;
 use crate::view::StatusView;
 
 const ROW_HEIGHT: f32 = 24.;
+/// A file of the committed list, as tall as a row of the change list.
+const LIST_ROW_HEIGHT: f32 = 36.;
 /// The label beside a Compare field: wide enough for "From" and "To".
 const FIELD_LABEL_WIDTH: f32 = 40.;
 /// The Base picker shows twelve rows; a longer list scrolls.
@@ -163,7 +165,7 @@ impl StatusView {
                 .rounded_sm()
                 .cursor_pointer()
                 .when(active, |this| {
-                    this.bg(theme::panel())
+                    this.bg(theme::ground())
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
                 })
@@ -711,9 +713,16 @@ fn compare_row(
     cx: &mut Context<StatusView>,
 ) -> Stateful<Div> {
     let path = file.path.clone();
+    // Lined up with the uncommitted rows above: the letter sits where theirs does, past the
+    // column of their boxes.
     file_row(file, index, "compare-file", cx, move |this, window, cx| {
         this.open_compare_file(index, window, cx);
     })
+    .w_full()
+    .h(px(LIST_ROW_HEIGHT))
+    .pl(px(30.))
+    .pr_3()
+    .rounded(px(8.))
     .children((comments > 0).then(|| {
         div()
             .flex_none()

@@ -181,6 +181,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_remote: false,
             is_current: false,
@@ -195,6 +197,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_remote: true,
             is_current: false,
@@ -213,6 +217,7 @@ mod tests {
             is_main: false,
             locked: None,
             prunable: None,
+            changes: None,
         }
     }
 

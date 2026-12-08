@@ -18,9 +18,8 @@
 //!   `dialog_title`, `dialog_text`, `dialog_error` and `dialog_buttons`.
 
 pub use gpui::component::Disableable;
-use gpui::component::Selectable as _;
 use gpui::component::Sizable as _;
-use gpui::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use gpui::component::button::{Button, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
 use gpui::component::tab::{Tab, TabBar};
 use gpui::prelude::FluentBuilder as _;
@@ -91,21 +90,40 @@ pub fn segmented(
     labels: &[&'static str],
     selected: usize,
     on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> ButtonGroup {
+) -> gpui::Stateful<Div> {
     let id: gpui::ElementId = id.into();
-    ButtonGroup::new(id.clone())
-        .xsmall()
+    let on_select = std::rc::Rc::new(on_select);
+    div()
+        .id(id.clone())
+        .flex_none()
+        .flex()
+        .flex_row()
+        .p(px(3.))
+        .gap(px(2.))
+        .rounded(px(10.))
+        .bg(theme::ground())
         .children(labels.iter().enumerate().map(|(index, label)| {
-            Button::new(SharedString::from(format!("{id}-{index}")))
-                .label(*label)
-                .ghost()
-                .selected(index == selected)
+            let on_select = on_select.clone();
+            let chosen = index == selected;
+            div()
+                .id(SharedString::from(format!("{id}-{index}")))
+                .h(px(30.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .whitespace_nowrap()
+                .when(chosen, |item| {
+                    item.bg(theme::hairline()).text_color(theme::text())
+                })
+                .when(!chosen, |item| {
+                    item.text_color(theme::muted())
+                        .hover(|style| style.text_color(theme::text()))
+                })
+                .child(*label)
+                .on_click(move |_, window, cx| on_select(index, window, cx))
         }))
-        .on_click(move |chosen, window, cx| {
-            if let Some(index) = chosen.first() {
-                on_select(*index, window, cx);
-            }
-        })
 }
 
 /// `action` whose label is an element rather than text, such as a branch
@@ -158,6 +176,7 @@ pub fn primary_action(
 pub fn consequence(text: impl Into<SharedString>, blocked: bool) -> Div {
     div()
         .text_xs()
+        .text_center()
         .text_color(if blocked {
             theme::warn_fg()
         } else {
@@ -182,10 +201,9 @@ pub fn scope_pill(
         .items_center()
         .gap_1()
         .rounded(px(16.))
-        .border_1()
-        .border_color(theme::hairline_strong())
+        .bg(theme::ground())
         .cursor_pointer()
-        .hover(|style| style.bg(theme::selected_row()))
+        .hover(|style| style.bg(theme::hairline()))
         .child(div().whitespace_nowrap().child(label.into()))
         .child(div().text_color(theme::muted()).child("▾"))
 }
@@ -284,7 +302,9 @@ pub fn list_row(
         .rounded(px(10.))
         .cursor_pointer()
         .when(selected, |row| row.bg(theme::selected_row()))
-        .when(!selected, |row| row.hover(|style| style.bg(theme::panel())))
+        .when(!selected, |row| {
+            row.hover(|style| style.bg(theme::ground()))
+        })
 }
 
 /// The panel at the right of a List + Inspector page: the selected item's
@@ -366,7 +386,7 @@ pub fn detail_link(
         .border_b_1()
         .border_color(theme::hairline())
         .cursor_pointer()
-        .hover(|style| style.bg(theme::panel()))
+        .hover(|style| style.bg(theme::ground()))
         .child(div().flex_1().child(label.into()))
         .child(div().text_color(theme::faint()).child("›"))
         .on_click(on_click)
@@ -385,7 +405,7 @@ pub fn chip(text: impl Into<SharedString>, warn: bool) -> Div {
         .when(warn, |chip| {
             chip.bg(theme::warn_bg()).text_color(theme::warn_fg())
         })
-        .when(!warn, |chip| chip.bg(theme::panel()))
+        .when(!warn, |chip| chip.bg(theme::ground()))
         .child(text.into())
 }
 

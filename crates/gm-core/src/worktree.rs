@@ -91,6 +91,7 @@ impl Draft {
             is_main: false,
             locked: self.locked,
             prunable: self.prunable,
+            changes: None,
         }
     }
 }

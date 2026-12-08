@@ -45,8 +45,6 @@ impl StatusView {
             .gap_0p5()
             .overflow_y_scroll()
             .bg(theme::ground())
-            .border_r_1()
-            .border_color(theme::hairline())
             .child(self.page_items(cx))
             .child(group_title("Repository"))
             .child(self.repo_items(cx))

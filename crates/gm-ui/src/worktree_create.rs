@@ -901,6 +901,8 @@ mod tests {
             tip_time: None,
             ahead: 0,
             behind: 0,
+            compared_with: None,
+            recent: Vec::new(),
             name: name.into(),
             is_current: false,
             is_remote,
