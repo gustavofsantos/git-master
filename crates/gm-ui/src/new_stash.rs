@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 
 use gm_schema::{CommandKind, OperationId, OperationState};
-use gpui::{Context, Div, Entity, Stateful, Subscription, Window, div, prelude::*};
+use gpui::{Context, Div, Entity, Subscription, Window, div, prelude::*};
 
 use crate::FocusNext;
 use crate::components::{self, Disableable as _, Tone};
@@ -258,7 +258,7 @@ impl StatusView {
 }
 
 /// The checkbox that adds the untracked files to the stash.
-fn untracked_row(checked: bool, cx: &Context<StatusView>) -> Stateful<Div> {
+fn untracked_row(checked: bool, cx: &Context<StatusView>) -> gpui::component::checkbox::Checkbox {
     checkbox(
         "new-stash-untracked",
         "Include untracked files",

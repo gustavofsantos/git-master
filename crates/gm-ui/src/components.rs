@@ -196,3 +196,32 @@ pub fn hint(
     let text: SharedString = text.into();
     move |window, cx| gpui::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
 }
+
+/// How much of a file or folder is chosen: all, part, or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    All,
+    Part,
+    None,
+}
+
+/// The tri-state box of a file or folder row (checked, a dash, empty). A press
+/// on it runs `on_press` and stays off the row, so it never selects the row.
+pub fn selection_mark(
+    id: impl Into<gpui::ElementId>,
+    mark: Mark,
+    on_press: impl Fn(&mut Window, &mut App) + 'static,
+) -> Div {
+    div()
+        .flex_none()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            cx.stop_propagation();
+            on_press(window, cx);
+        })
+        .child(
+            Checkbox::new(id)
+                .checked(mark == Mark::All)
+                .indeterminate(mark == Mark::Part)
+                .tab_stop(false),
+        )
+}

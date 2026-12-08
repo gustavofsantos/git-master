@@ -13,6 +13,7 @@ use gpui::{
 use crate::action_registry::{Action, Args};
 use crate::change_tree::{self, Check, Row};
 use crate::compare::ChangesTab;
+use crate::components;
 use crate::icon::{self, Icon};
 use crate::move_file;
 use crate::resize::{self, LEFT};
@@ -212,13 +213,12 @@ fn file_row(
     let check = shown.check.map(|check| {
         let action = check.file_action();
         let target = entry.path.clone();
-        checkbox(("file-check", index), check).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
+        let view = cx.entity().downgrade();
+        components::selection_mark(("file-check", index), mark(check), move |window, cx| {
+            let _ = view.update(cx, |this, cx| {
                 this.run_action(action, &Args::File(target.clone()), window, cx);
-            }),
-        )
+            });
+        })
     });
     let row = div()
         .id(("file-row", index))
@@ -309,11 +309,15 @@ fn folder_row(
     let check = check.map(|check| {
         let action = check.folder_action();
         let target = path.to_owned();
-        checkbox(("folder-check", position), check).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.run_action(action, &Args::File(target.clone()), window, cx);
-            }),
+        let view = cx.entity().downgrade();
+        components::selection_mark(
+            ("folder-check", position),
+            mark(check),
+            move |window, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.run_action(action, &Args::File(target.clone()), window, cx);
+                });
+            },
         )
     });
     div()
@@ -339,27 +343,12 @@ fn folder_row(
         )
 }
 
-/// A box in one of three states: checked (all staged), mixed (part staged), unchecked.
-fn checkbox(id: (&'static str, usize), check: Check) -> Stateful<Div> {
-    let on = check != Check::Unchecked;
-    div()
-        .id(id)
-        .size(px(12.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .border_1()
-        .border_color(if on { theme::accent() } else { theme::muted() })
-        .when(check == Check::Checked, |this| {
-            this.bg(theme::accent())
-                .child(icon::view(Icon::Check, px(10.), theme::ground()))
-        })
-        .when(check == Check::Mixed, |this| {
-            this.child(div().w(px(6.)).h(px(2.)).bg(theme::accent()))
-        })
-        .cursor_pointer()
+fn mark(check: Check) -> components::Mark {
+    match check {
+        Check::Checked => components::Mark::All,
+        Check::Mixed => components::Mark::Part,
+        Check::Unchecked => components::Mark::None,
+    }
 }
 
 /// The letter that stands for the file: `?` untracked, `U` conflicted, else the
