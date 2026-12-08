@@ -255,6 +255,8 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 
 ## Components
 
+Every component below is built from `crates/gm-ui/src/components.rs`, the design's vocabulary on GPUI Kit; a screen composes those and never styles a button, checkbox or dialog by hand. A new component goes there first.
+
 ### Buttons
 
 | Kind | Look | Use |

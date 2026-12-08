@@ -91,6 +91,8 @@ Both front ends follow the same discipline: logic in pure models, the toolkit la
 
 **The window (`gm-ui`).** Pure models with `update(event) -> effects`, tested without a window; GPUI elements render them. Long lists use `uniform_list`. Every control that looks enabled must do something.
 
+**GPUI Kit.** The window is built on [GPUI Kit](https://github.com/longbridge/gpui-kit), which pins the GPUI it was built against and re-exports it: `gm-ui` names the kit `gpui` (`gpui = { package = "gpui-kit", version = "=0.13.0" }`), so every `gpui::` path goes through it. The pin is exact because the kit releases weekly and any release may change GPUI's API; upgrade it on purpose, one release at a time. Screens never style a kit control by hand: they use `components.rs`, the design's vocabulary on the kit (action buttons by tone, checkboxes and selection marks, dialogs, hints). `kit_theme.rs` paints the kit with `theme.rs`'s roles, and `text_area.rs` wraps the kit's input. Key bindings go through `key_binding::bind`, which turns `secondary-` into `cmd-` on macOS and `ctrl-` elsewhere.
+
 **The terminal companion (`gm-tui`).** Built to sit next to a coding agent in a terminal pane, keyboard first:
 
 - **Navigation** is a stack of screens (Status at the root), with overlays on top (menu, text box, confirm, search). Every screen is a tree of foldable sections under one cursor; one section tree serves every screen.
