@@ -7,7 +7,7 @@ members = ["crates/gm-schema", "crates/gm-core", "crates/gm-view", "crates/gm-tu
 version = "0.0.0"
 edition = "2024"
 # Checked in CI for the non-GUI crates (see .github/workflows/ci.yml).
-rust-version = "1.99"
+rust-version = "1.100"
 license = "Apache-2.0"
 # The crates are not published to a registry.
 publish = false
