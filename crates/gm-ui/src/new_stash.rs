@@ -8,12 +8,10 @@
 use std::fmt::Write as _;
 
 use gm_schema::{CommandKind, OperationId, OperationState};
-use gpui::{
-    Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription, Window,
-    div, prelude::*, px,
-};
+use gpui::{Context, Div, Entity, Stateful, Subscription, Window, div, prelude::*};
 
 use crate::FocusNext;
+use crate::components::{self, Disableable as _, Tone};
 use crate::new_branch::checkbox;
 use crate::text_area::{Newline, TextArea, TextAreaEvent};
 use crate::theme;
@@ -21,8 +19,6 @@ use crate::view::StatusView;
 use crate::worktree_create::{command_block, field_row};
 
 const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The notice when a stash is made without a message.
 const DONE: &str = "Stashed changes";
 
@@ -220,53 +216,29 @@ impl StatusView {
     /// The dialog's layer, or nothing while it is closed.
     pub(crate) fn new_stash_layer(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let dialog = self.new_stash_dialog.as_ref()?;
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_new_stash_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
         let panel = self.new_stash_panel(dialog, left, cx);
         let enter = cx.entity().downgrade();
-        Some(
-            div().absolute().inset_0().child(outside).child(
-                panel
-                    // The dialog has one field, so Tab has nowhere else to go.
-                    .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
-                    .capture_action(move |_: &Newline, _, cx| {
-                        let _ = enter.update(cx, StatusView::submit_new_stash);
-                        cx.stop_propagation();
-                    }),
-            ),
-        )
+        Some(components::modal(
+            panel
+                // The dialog has one field, so Tab has nowhere else to go.
+                .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
+                .capture_action(move |_: &Newline, _, cx| {
+                    let _ = enter.update(cx, StatusView::submit_new_stash);
+                    cx.stop_propagation();
+                }),
+            move |window, cx| {
+                let _ = outside_view.update(cx, |this, cx| this.close_new_stash_dialog(window, cx));
+            },
+        ))
     }
 
     fn new_stash_panel(&self, dialog: &NewStashDialog, left: f32, cx: &Context<Self>) -> Div {
         let pending = self.model.stash_create.is_pending();
         let text = dialog.text(cx);
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Stash changes"),
-            )
+        components::dialog_panel(left, WIDTH)
+            .child(components::dialog_title("Stash changes"))
             .child(field_row("MESSAGE", dialog.message.clone()))
             .child(untracked_row(dialog.include_untracked, cx))
             .child(command_block(&command_line(
@@ -298,50 +270,22 @@ fn untracked_row(checked: bool, cx: &Context<StatusView>) -> Stateful<Div> {
 
 /// Cancel and the Stash button; the button waits while a create runs.
 fn buttons(pending: bool, cx: &Context<StatusView>) -> Div {
-    let stash: Stateful<Div> = div()
-        .id("new-stash-create")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::accent())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(pending, |this| this.opacity(0.5))
-        .when(may_stash(pending), gpui::Styled::cursor_pointer)
-        .child(if pending { "Stashing…" } else { "Stash" })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_new_stash(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("new-stash-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_new_stash_dialog(window, cx);
-                    }),
-                ),
+    components::dialog_buttons([
+        components::action(
+            "new-stash-cancel",
+            "Cancel",
+            Tone::Quiet,
+            cx.listener(|this, _, window, cx| this.close_new_stash_dialog(window, cx)),
+        ),
+        components::action(
+            "new-stash-create",
+            if pending { "Stashing…" } else { "Stash" },
+            Tone::Primary,
+            cx.listener(|this, _, _, cx| this.submit_new_stash(cx)),
         )
-        .child(stash)
+        .disabled(!(may_stash(pending)))
+        .when(pending, |button| button.opacity(0.5)),
+    ])
 }
 
 #[cfg(test)]

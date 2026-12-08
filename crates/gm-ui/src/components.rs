@@ -1,0 +1,189 @@
+//! `GitMaster`'s component collection: the v2 design's vocabulary, built on GPUI
+//! Kit. Screens compose these and never style a button or a dialog by hand.
+//!
+//! - Actions, from loud to quiet: `primary` (the one filled button of a
+//!   surface), `destructive` (the confirm of a dialog that deletes), `quiet`
+//!   (no fill: Cancel, row buttons).
+//! - Dialogs: `dialog_layer` (centred under the top, closes on a click
+//!   outside, keeps Tab inside), `dialog_panel` (the floating panel),
+//!   `dialog_title`, `dialog_text`, `dialog_error` and `dialog_buttons`.
+
+pub use gpui::component::Disableable;
+use gpui::component::Sizable as _;
+use gpui::component::button::{Button, ButtonVariants as _};
+use gpui::component::checkbox::Checkbox;
+use gpui::prelude::FluentBuilder as _;
+use gpui::{
+    App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, SharedString, Styled as _, Window, div, px,
+};
+
+use crate::theme;
+use crate::{FocusNext, FocusPrev};
+
+/// Dialogs sit this far below the top of the window (DESIGN.md, Dialogs).
+pub const DIALOG_TOP: f32 = 96.;
+/// The usual dialog width.
+pub const DIALOG_WIDTH: f32 = 520.;
+/// Buttons of a dialog are 26 px tall.
+const BUTTON_HEIGHT: f32 = 26.;
+
+/// How loud an action is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Primary,
+    Destructive,
+    Quiet,
+}
+
+/// An action button. While `running`, it shows its running label (such as
+/// "Dropping…"), dims and takes no click (DESIGN.md, Buttons).
+pub fn action(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    tone: Tone,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    let button = Button::new(id)
+        .label(label)
+        .small()
+        .h(px(BUTTON_HEIGHT))
+        .font_weight(FontWeight::MEDIUM)
+        .on_click(on_click);
+    match tone {
+        Tone::Primary => button.primary(),
+        Tone::Destructive => button.danger(),
+        Tone::Quiet => button.ghost(),
+    }
+}
+
+/// `action` with the running state: the label changes and the button rests.
+pub fn running_action(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    running_label: impl Into<SharedString>,
+    running: bool,
+    tone: Tone,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    let label = if running {
+        running_label.into()
+    } else {
+        label.into()
+    };
+    action(id, label, tone, on_click)
+        .disabled(running)
+        .when(running, |button| button.opacity(0.5))
+}
+
+/// Where a dialog of `width` starts: centred in the window.
+pub fn dialog_left(window: &Window, width: f32) -> f32 {
+    ((f32::from(window.viewport_size().width) - width) / 2.).max(0.)
+}
+
+/// A floating layer over the window: `panel` above a backdrop that is not dimmed
+/// and calls `on_outside` when clicked.
+pub fn modal(panel: impl IntoElement, on_outside: impl Fn(&mut Window, &mut App) + 'static) -> Div {
+    let outside = div().absolute().size_full().occlude().on_mouse_down(
+        MouseButton::Left,
+        move |_, window, cx| {
+            on_outside(window, cx);
+        },
+    );
+    div().absolute().inset_0().child(outside).child(panel)
+}
+
+/// Keeps Tab inside a dialog that has nothing else to reach.
+pub fn trap_tab(panel: Div) -> Div {
+    panel
+        .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
+        .capture_action(|_: &FocusPrev, _, cx| cx.stop_propagation())
+}
+
+/// The layer of an open dialog: centred, closes on a click outside, keeps Tab
+/// inside. `panel` gets the left edge and comes from `dialog_panel`.
+pub fn dialog_layer(
+    window: &Window,
+    width: f32,
+    panel: impl FnOnce(f32) -> Div,
+    on_outside: impl Fn(&mut Window, &mut App) + 'static,
+) -> Div {
+    modal(trap_tab(panel(dialog_left(window, width))), on_outside)
+}
+
+/// The floating panel of a dialog, placed by `dialog_layer`.
+pub fn dialog_panel(left: f32, width: f32) -> Div {
+    div()
+        .absolute()
+        .top(px(DIALOG_TOP))
+        .left(px(left))
+        .w(px(width))
+        .flex()
+        .flex_col()
+        .gap_3()
+        .p_4()
+        .bg(theme::panel())
+        .border_1()
+        .border_color(theme::hairline_strong())
+        .rounded_md()
+        .shadow_lg()
+        .occlude()
+}
+
+pub fn dialog_title(title: impl IntoElement) -> Div {
+    div()
+        .text_color(theme::text())
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(title)
+}
+
+pub fn dialog_text(text: impl IntoElement) -> Div {
+    div().text_sm().text_color(theme::text()).child(text)
+}
+
+pub fn dialog_error(text: impl IntoElement) -> Div {
+    div().text_sm().text_color(theme::error()).child(text)
+}
+
+/// The button row of a dialog, right-aligned: Cancel, then the action.
+pub fn dialog_buttons(buttons: impl IntoIterator<Item = Button>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .justify_end()
+        .items_center()
+        .gap_2()
+        .children(buttons)
+}
+
+/// Git's output in a dialog: an inset block of code lines on `ground`, then a
+/// muted line for what was left out (DESIGN.md, Dialogs).
+pub fn dialog_output<'a>(lines: impl IntoIterator<Item = &'a str>, more: Option<String>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .p_2()
+        .rounded_sm()
+        .bg(theme::ground())
+        .font_family(theme::code_font())
+        .text_xs()
+        .text_color(theme::text())
+        .children(lines.into_iter().map(|line| div().child(line.to_owned())))
+        .children(more.map(|label| div().pt_1().text_color(theme::muted()).child(label)))
+}
+
+/// A checkbox with its label, such as the confirmation a destructive dialog asks
+/// for. `on_toggle` runs on a click; the owner keeps the state.
+pub fn check_row(
+    id: impl Into<gpui::ElementId>,
+    checked: bool,
+    label: impl Into<SharedString>,
+    on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+) -> Checkbox {
+    Checkbox::new(id)
+        .checked(checked)
+        .label(label.into())
+        .text_sm()
+        .on_click(move |_, window, cx| on_toggle(window, cx))
+}

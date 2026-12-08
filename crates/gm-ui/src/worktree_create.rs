@@ -13,6 +13,7 @@ use gpui::{
 };
 
 use crate::FocusNext;
+use crate::components::{self};
 use crate::fuzzy;
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::theme;
@@ -20,8 +21,6 @@ use crate::view::StatusView;
 use crate::worktree_list;
 
 const WIDTH: f32 = 560.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The message shown when a folder is missing from the form.
 const NO_FOLDER: &str = "Choose a folder for the worktree.";
 /// The most branches the branch field lists under it. Typing narrows the list.
@@ -581,21 +580,15 @@ impl StatusView {
         let Some(dialog) = self.worktree_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_worktree_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
         let panel = self.worktree_panel(dialog, left, cx);
         let view = cx.entity().downgrade();
         let tab = view.clone();
         let up = view.clone();
         let down = view.clone();
         let enter = view;
-        div().absolute().inset_0().child(outside).child(
+        components::modal(
             panel
                 .capture_action(move |_: &FocusNext, window, cx| {
                     let _ = tab.update(cx, |this, cx| this.next_worktree_field(window, cx));
@@ -623,6 +616,9 @@ impl StatusView {
                     let _ = enter.update(cx, StatusView::worktree_enter);
                     cx.stop_propagation();
                 }),
+            move |window, cx| {
+                let _ = outside_view.update(cx, |this, cx| this.close_worktree_dialog(window, cx));
+            },
         )
     }
 
@@ -636,27 +632,8 @@ impl StatusView {
         let suggestions = self.branch_suggestions(dialog, cx);
         let list =
             (!suggestions.is_empty()).then(|| suggestion_list(&suggestions, dialog.pick, cx));
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("New worktree"),
-            )
+        components::dialog_panel(left, WIDTH)
+            .child(components::dialog_title("New worktree"))
             .child(mode_switch(dialog.mode, cx))
             .child(match dialog.mode {
                 Mode::Existing => field_row("BRANCH", dialog.branch.clone()),

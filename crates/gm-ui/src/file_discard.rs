@@ -4,19 +4,11 @@
 //! `impl StatusView` at the bottom.
 
 use gm_schema::{Change, CommandKind, OperationId, OperationState, StatusEntry};
-use gpui::{
-    Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Window, div,
-    prelude::*, px,
-};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
-use crate::FocusNext;
-use crate::FocusPrev;
-use crate::theme;
+use crate::components::{self, Tone};
 use crate::view::StatusView;
 
-const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The last line of every dialog: a discard cannot be taken back.
 const IRREVERSIBLE: &str = "This cannot be undone.";
 
@@ -240,42 +232,21 @@ impl StatusView {
 
     pub(crate) fn discard_file_layer(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let dialog = self.discard_dialog.as_ref()?;
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_discard_file_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        Some(
-            div().absolute().inset_0().child(outside).child(
-                self.discard_panel(dialog, left, cx)
-                    // Tab has nothing else to reach while the dialog is open.
-                    .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
-                    .capture_action(|_: &FocusPrev, _, cx| cx.stop_propagation()),
-            ),
-        )
+        let view = cx.entity().downgrade();
+        Some(components::dialog_layer(
+            window,
+            components::DIALOG_WIDTH,
+            |left| self.discard_panel(dialog, left, cx),
+            move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.close_discard_file_dialog(window, cx));
+            },
+        ))
     }
 
     fn discard_panel(&self, dialog: &DiscardDialog, left: f32, cx: &Context<Self>) -> Div {
         let pending = self.model.discarding.is_pending();
         let lines = summary(&dialog.entry, dialog.include_staged);
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        components::dialog_panel(left, components::DIALOG_WIDTH)
             .track_focus(&dialog.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -284,78 +255,29 @@ impl StatusView {
                     _ => {}
                 }
             }))
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title(&dialog.entry.path, dialog.include_staged)),
-            )
-            .children(
-                lines
-                    .into_iter()
-                    .map(|line| div().text_sm().text_color(theme::text()).child(line)),
-            )
-            .children(dialog.error.as_ref().map(|error| {
-                div()
-                    .text_sm()
-                    .text_color(theme::error())
-                    .child(error.clone())
-            }))
-            .child(buttons(dialog.include_staged, pending, cx))
-    }
-}
-
-/// Cancel, and the destructive discard button, which waits while a discard runs.
-fn buttons(include_staged: bool, pending: bool, cx: &Context<StatusView>) -> Div {
-    let label = if pending {
-        "Discarding…"
-    } else {
-        confirm_label(include_staged)
-    };
-    let discard = div()
-        .id("discard-file-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::error())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(pending, |this| this.opacity(0.5))
-        .when(!pending, gpui::Styled::cursor_pointer)
-        .child(label)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_discard_file(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("discard-file-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_discard_file_dialog(window, cx);
-                    }),
+            .child(components::dialog_title(title(
+                &dialog.entry.path,
+                dialog.include_staged,
+            )))
+            .children(lines.into_iter().map(components::dialog_text))
+            .children(dialog.error.clone().map(components::dialog_error))
+            .child(components::dialog_buttons([
+                components::action(
+                    "discard-file-cancel",
+                    "Cancel",
+                    Tone::Quiet,
+                    cx.listener(|this, _, window, cx| this.close_discard_file_dialog(window, cx)),
                 ),
-        )
-        .child(discard)
+                components::running_action(
+                    "discard-file-confirm",
+                    confirm_label(dialog.include_staged),
+                    "Discarding…",
+                    pending,
+                    Tone::Destructive,
+                    cx.listener(|this, _, _, cx| this.submit_discard_file(cx)),
+                ),
+            ]))
+    }
 }
 
 #[cfg(test)]

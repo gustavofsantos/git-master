@@ -5,16 +5,13 @@
 //! tested here; the window side is the `impl StatusView` at the bottom.
 
 use gm_schema::{CommandKind, OperationId, OperationState, PruneCandidate};
-use gpui::{
-    Context, Div, FontWeight, MouseButton, MouseDownEvent, Stateful, Window, div, prelude::*, px,
-};
+use gpui::{Context, Div, Window, div, prelude::*};
 
+use crate::components::{self, Disableable as _, Tone};
 use crate::theme;
 use crate::view::StatusView;
 
 const WIDTH: f32 = 480.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 const CHECKING: &str = "Checking which worktree records are stale…";
 const NOTHING: &str = "No worktree record is stale: nothing to prune.";
 const INTRO: &str = "Git removes the records of worktrees whose folders are gone. \
@@ -190,46 +187,19 @@ impl StatusView {
         let Some(dialog) = self.prune_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_prune_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        div()
-            .absolute()
-            .inset_0()
-            .child(outside)
-            .child(self.prune_panel(dialog, left, cx))
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
+        components::modal(self.prune_panel(dialog, left, cx), move |window, cx| {
+            let _ = outside_view.update(cx, |this, cx| this.close_prune_dialog(window, cx));
+        })
     }
 
     fn prune_panel(&self, dialog: &PruneDialog, left: f32, cx: &Context<Self>) -> Div {
         let busy = self.model.pruning.is_busy();
         let candidates = self.model.pruning.candidates();
         let enabled = can_prune(candidates, busy);
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Prune worktrees?"),
-            )
+        components::dialog_panel(left, WIDTH)
+            .child(components::dialog_title("Prune worktrees?"))
             .child(div().text_sm().text_color(theme::muted()).child(INTRO))
             .children(candidate_lines(candidates).into_iter().map(|line| {
                 div()
@@ -250,50 +220,22 @@ impl StatusView {
 
 /// Cancel, and Prune: enabled only with a listed, non-empty list and nothing in flight.
 fn buttons(busy: bool, enabled: bool, cx: &Context<StatusView>) -> Div {
-    let prune: Stateful<Div> = div()
-        .id("worktree-prune-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::accent())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(!enabled, |this| this.opacity(0.5))
-        .when(enabled, gpui::Styled::cursor_pointer)
-        .child(if busy { "Pruning…" } else { "Prune" })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_prune(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("worktree-prune-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_prune_dialog(window, cx);
-                    }),
-                ),
+    components::dialog_buttons([
+        components::action(
+            "worktree-prune-cancel",
+            "Cancel",
+            Tone::Quiet,
+            cx.listener(|this, _, window, cx| this.close_prune_dialog(window, cx)),
+        ),
+        components::action(
+            "worktree-prune-confirm",
+            if busy { "Pruning…" } else { "Prune" },
+            Tone::Primary,
+            cx.listener(|this, _, _, cx| this.submit_prune(cx)),
         )
-        .child(prune)
+        .disabled(!(enabled))
+        .when(busy, |button| button.opacity(0.5)),
+    ])
 }
 
 #[cfg(test)]

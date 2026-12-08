@@ -5,20 +5,12 @@
 //! shown in the dialog, with Git's or the engine's message.
 
 use gm_schema::{CommandKind, OperationId, OperationState, StashEntry};
-use gpui::{
-    Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Window, div,
-    prelude::*, px,
-};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, prelude::*};
 
-use crate::FocusNext;
-use crate::FocusPrev;
+use crate::components::{self, Tone};
 use crate::stashes;
-use crate::theme;
 use crate::view::StatusView;
 
-const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The line that says what dropping costs.
 const LOST: &str =
     "Its changes are removed from the stash list and cannot be restored from GitMaster.";
@@ -183,42 +175,21 @@ impl StatusView {
 
     pub(crate) fn drop_stash_layer(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let dialog = self.drop_stash_dialog.as_ref()?;
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_drop_stash_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        Some(
-            div().absolute().inset_0().child(outside).child(
-                self.drop_stash_panel(dialog, left, cx)
-                    // Tab has nothing else to reach while the dialog is open.
-                    .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
-                    .capture_action(|_: &FocusPrev, _, cx| cx.stop_propagation()),
-            ),
-        )
+        let view = cx.entity().downgrade();
+        Some(components::dialog_layer(
+            window,
+            components::DIALOG_WIDTH,
+            |left| self.drop_stash_panel(dialog, left, cx),
+            move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.close_drop_stash_dialog(window, cx));
+            },
+        ))
     }
 
     fn drop_stash_panel(&self, dialog: &DropStashDialog, left: f32, cx: &Context<Self>) -> Div {
         let pending = self.model.stash_drop.is_pending();
         let label = stashes::label(dialog.entry.index);
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        components::dialog_panel(left, components::DIALOG_WIDTH)
             .track_focus(&dialog.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -227,74 +198,30 @@ impl StatusView {
                     _ => {}
                 }
             }))
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title(&label)),
-            )
+            .child(components::dialog_title(title(&label)))
             .children(
                 lines(&dialog.entry)
                     .into_iter()
-                    .map(|line| div().text_sm().text_color(theme::text()).child(line)),
+                    .map(components::dialog_text),
             )
-            .children(dialog.error.as_ref().map(|error| {
-                div()
-                    .text_sm()
-                    .text_color(theme::error())
-                    .child(error.clone())
-            }))
-            .child(buttons(pending, cx))
-    }
-}
-
-/// Cancel, and the destructive drop button, which waits while a drop runs.
-fn buttons(pending: bool, cx: &Context<StatusView>) -> Div {
-    let label = if pending { "Dropping…" } else { CONFIRM };
-    let confirm = div()
-        .id("drop-stash-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::error())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(pending, |this| this.opacity(0.5))
-        .when(!pending, gpui::Styled::cursor_pointer)
-        .child(label)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_drop_stash(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("drop-stash-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_drop_stash_dialog(window, cx);
-                    }),
+            .children(dialog.error.clone().map(components::dialog_error))
+            .child(components::dialog_buttons([
+                components::action(
+                    "drop-stash-cancel",
+                    "Cancel",
+                    Tone::Quiet,
+                    cx.listener(|this, _, window, cx| this.close_drop_stash_dialog(window, cx)),
                 ),
-        )
-        .child(confirm)
+                components::running_action(
+                    "drop-stash-confirm",
+                    CONFIRM,
+                    "Dropping…",
+                    pending,
+                    Tone::Destructive,
+                    cx.listener(|this, _, _, cx| this.submit_drop_stash(cx)),
+                ),
+            ]))
+    }
 }
 
 #[cfg(test)]
