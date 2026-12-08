@@ -1736,7 +1736,28 @@ impl GitPort for SubprocessGit {
                 ],
                 stop,
             )?;
-            commit_diff::parse_stack(&files, &raw)
+            let mut diffs = commit_diff::parse_stack(&files, &raw)?;
+            // Each hunk is tagged with the commit of the range that wrote it: one blame of the
+            // added lines per file, past the file limit of a review. A blame that fails leaves
+            // the file's hunks untagged; the diff itself is still shown.
+            for diff in diffs.iter_mut().take(HUNK_COMMIT_FILES) {
+                let ranges = commit_diff::added_ranges(diff);
+                if ranges.is_empty() || diff.binary {
+                    continue;
+                }
+                let span = format!("{base}..{tip}");
+                let mut args: Vec<String> = vec!["blame".into(), "--porcelain".into()];
+                for (_, first, last) in &ranges {
+                    args.push("-L".into());
+                    args.push(format!("{first},{last}"));
+                }
+                args.extend([span, "--".into(), diff.path.clone()]);
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                if let Ok(out) = git.run_stoppable(&root, &args, stop) {
+                    commit_diff::attribute_hunks(diff, &ranges, &String::from_utf8_lossy(&out));
+                }
+            }
+            Ok(diffs)
         }))
     }
 
@@ -3468,3 +3489,7 @@ mod changed_paths_limit_tests {
         );
     }
 }
+
+/// How many files of a range's diff have their hunks tagged with the commit that wrote them:
+/// one `git blame` each, so a very large range stays quick to open.
+const HUNK_COMMIT_FILES: usize = 100;

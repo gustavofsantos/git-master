@@ -49,6 +49,10 @@ pub struct Hunk {
     /// The text after the second `@@` (git's function context), possibly empty.
     pub header: String,
     pub lines: Vec<DiffLine>,
+    /// The short id of the commit that last changed the hunk's added lines, when the diff is
+    /// of a range of commits and the read found one. `None` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

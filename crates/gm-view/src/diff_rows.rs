@@ -984,6 +984,7 @@ mod tests {
             new_start: 1,
             new_lines: u32::try_from(new).unwrap(),
             header: String::new(),
+            commit: None,
             lines,
         }
     }
@@ -1951,6 +1952,7 @@ mod stack_tests {
             new_start: 1,
             new_lines: 0,
             header: String::new(),
+            commit: None,
             lines: (0..lines)
                 .map(|n| DiffLine {
                     kind: LineKind::Added,
@@ -2258,6 +2260,7 @@ mod open_file_tests {
             new_start: 1,
             new_lines: 0,
             header: String::new(),
+            commit: None,
             lines,
         }
     }

@@ -206,6 +206,39 @@ fn the_stack_of_a_range_has_one_diff_per_listed_file_in_order() {
 }
 
 #[test]
+fn each_hunk_of_a_range_stack_names_the_commit_that_wrote_it() {
+    let dir = repo();
+    let path = dir.path();
+    let lines: String = (1..=30).fold(String::new(), |mut out, n| {
+        let _ = writeln!(out, "line {n}");
+        out
+    });
+    write(path, "a.txt", lines.as_bytes());
+    commit(path, "base");
+    git(path, &["tag", "base"]);
+    write(path, "a.txt", lines.replace("line 2\n", "line two\n").as_bytes());
+    commit(path, "first");
+    let first = rev(path, "HEAD");
+    let both = lines
+        .replace("line 2\n", "line two\n")
+        .replace("line 28\n", "line twenty-eight\n");
+    write(path, "a.txt", both.as_bytes());
+    commit(path, "second");
+    let second = rev(path, "HEAD");
+
+    let read = range(path, "base", "HEAD", RangeMode::Direct).unwrap();
+    let stop = AtomicBool::new(false);
+    let stack = SubprocessGit::default()
+        .revision_stack(path, &read.base, &read.tip, &read.files)
+        .unwrap();
+    let diffs = stack(&stop).unwrap();
+    let hunks = &diffs[0].hunks;
+    assert_eq!(hunks.len(), 2);
+    assert_eq!(hunks[0].commit.as_deref(), Some(&first[..7]));
+    assert_eq!(hunks[1].commit.as_deref(), Some(&second[..7]));
+}
+
+#[test]
 fn an_unknown_revision_fails_naming_it_as_typed() {
     let dir = two_tags();
     let path = dir.path();

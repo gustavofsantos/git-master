@@ -324,6 +324,7 @@ mod tests {
             new_start: span(new_lines),
             new_lines,
             header: String::new(),
+            commit: None,
             lines,
         }
     }
@@ -409,6 +410,7 @@ mod tests {
             new_start: 1,
             new_lines: 2,
             header: String::new(),
+            commit: None,
             lines: vec![add("x"), add("y")],
         };
         assert_eq!(stage_selection(b"", &hunk, &[0]).unwrap(), b"x\n");
@@ -424,6 +426,7 @@ mod tests {
             new_start: 3,
             new_lines: 1,
             header: String::new(),
+            commit: None,
             lines: vec![add("new")],
         };
         assert_eq!(
@@ -462,6 +465,7 @@ mod tests {
             new_start: 2,
             new_lines: 2,
             header: String::new(),
+            commit: None,
             lines: vec![rem("b"), add("B"), add("B2")],
         };
         let out = stage_whole_hunk(b"a\nb\nc\nd\n", &hunk).unwrap();
@@ -490,6 +494,7 @@ mod tests {
             new_start: 1,
             new_lines: 2,
             header: String::new(),
+            commit: None,
             lines: vec![
                 dl(LineKind::Removed, "a", true),
                 add("a"),
@@ -515,6 +520,7 @@ mod tests {
             new_start: 1,
             new_lines: 3,
             header: String::new(),
+            commit: None,
             lines: vec![
                 ctx("a"),
                 dl(LineKind::Removed, "b", true),
@@ -539,6 +545,7 @@ mod tests {
             new_start: 1,
             new_lines: 2,
             header: String::new(),
+            commit: None,
             lines: vec![ctx("a"), dl(LineKind::Context, "b", true)],
         };
         assert_eq!(stage_whole_hunk(b"a\nb", &hunk).unwrap(), b"a\nb");

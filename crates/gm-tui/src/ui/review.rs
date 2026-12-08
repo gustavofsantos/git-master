@@ -383,6 +383,7 @@ mod tests {
                 new_start: 3,
                 new_lines: 2,
                 header: "fn main() {".to_owned(),
+                commit: None,
                 lines: vec![
                     line(LineKind::Context, "    let a = 1;", Some(3)),
                     line(LineKind::Removed, "    old();", None),

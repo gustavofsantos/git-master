@@ -222,6 +222,7 @@ fn parse_hunk_header(line: &[u8]) -> Result<Hunk, GitError> {
         new_start,
         new_lines,
         header: header.to_owned(),
+        commit: None,
         lines: Vec::new(),
     })
 }
@@ -320,6 +321,7 @@ mod tests {
             new_start,
             new_lines,
             header: header.to_owned(),
+            commit: None,
             lines,
         };
         hunk.id = hunk_id(path, &hunk);

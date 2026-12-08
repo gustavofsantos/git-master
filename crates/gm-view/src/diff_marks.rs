@@ -245,6 +245,7 @@ mod tests {
             new_start: 1,
             new_lines: 1,
             header: String::new(),
+            commit: None,
             lines,
         }
     }
