@@ -1061,18 +1061,6 @@ impl StatusView {
             DiffPaneEvent::Chunk { action, args } | DiffPaneEvent::Run { action, args } => {
                 self.run_action(*action, args, window, cx);
             }
-            DiffPaneEvent::Stage(target) => self.send_line_command(
-                CommandKind::Stage {
-                    target: target.clone(),
-                },
-                cx,
-            ),
-            DiffPaneEvent::Unstage(target) => self.send_line_command(
-                CommandKind::Unstage {
-                    target: target.clone(),
-                },
-                cx,
-            ),
             DiffPaneEvent::LeaveCommit => self.close_commit_file(cx),
             DiffPaneEvent::OpenFile { path, line } => self.view_file(path, *line, cx),
             // One layout for both diffs: the other pane follows, and the choice is saved.
@@ -1086,17 +1074,6 @@ impl StatusView {
                 self.save_layout(*layout, cx);
             }
         }
-    }
-
-    /// Sends a line-level stage or unstage, which the registry does not
-    /// list. It waits for an open or a checkout like every other change.
-    fn send_line_command(&mut self, kind: CommandKind, cx: &mut Context<Self>) {
-        if let Some(reason) = self.busy_reason() {
-            self.notify_user(reason, cx);
-            return;
-        }
-        self.engine.dispatch(kind);
-        cx.notify();
     }
 
     /// Reloads the staged and unstaged diffs of the selected file. The pane is

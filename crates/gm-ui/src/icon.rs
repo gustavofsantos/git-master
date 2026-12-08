@@ -12,15 +12,12 @@ pub const SMALL: Pixels = px(14.);
 /// Every bundled icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    CheckSquare,
-    Square,
     CaretDown,
     CaretRight,
     Check,
     Folder,
     GitBranch,
     MagnifyingGlass,
-    Warning,
     CheckCircle,
     Minimize,
     Maximize,
@@ -37,15 +34,12 @@ impl Icon {
     /// Every bundled icon, for the test that checks each one loads.
     #[cfg(test)]
     pub const ALL: &[Icon] = &[
-        Self::CheckSquare,
-        Self::Square,
         Self::CaretDown,
         Self::CaretRight,
         Self::Check,
         Self::Folder,
         Self::GitBranch,
         Self::MagnifyingGlass,
-        Self::Warning,
         Self::CheckCircle,
         Self::Minimize,
         Self::Maximize,
@@ -58,15 +52,13 @@ impl Icon {
 
     fn name(self) -> &'static str {
         match self {
-            Self::CheckSquare => "check-square",
-            Self::Square | Self::Maximize => "square",
+            Self::Maximize => "square",
             Self::CaretDown => "caret-down",
             Self::CaretRight => "caret-right",
             Self::Check => "check",
             Self::Folder => "folder",
             Self::GitBranch => "git-branch",
             Self::MagnifyingGlass => "magnifying-glass",
-            Self::Warning => "warning",
             Self::CheckCircle => "check-circle",
             Self::Minimize => "minus",
             Self::Restore => "copy",

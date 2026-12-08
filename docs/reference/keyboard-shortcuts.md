@@ -36,11 +36,9 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 | Move to the next changed line | `Down` | `Down` |
 | Move to the previous hunk | `Ctrl+Shift+B` | `⇧⌘B` |
 | Move to the next hunk | `Ctrl+Shift+N` | `⇧⌘N` |
-| Mark or unmark the line under the cursor | `Space` | `Space` |
+| Choose or clear the line under the cursor, for a comment | `Space` | `Space` |
 | Start a visual selection at the cursor | `Ctrl+Shift+V` | `⇧⌘V` |
 | Stage or unstage the chunk under the cursor | `Ctrl+Shift+A` | `⇧⌘A` |
-| Stage the selected lines | `Ctrl+Shift+S` | `⇧⌘S` |
-| Unstage the selected lines | `Ctrl+Shift+I` | `⇧⌘I` |
 | Clear the selection | `Esc` | `Esc` |
 | Open the file at the first line in view | `Ctrl+Shift+O` | `⇧⌘O` |
 | Comment on the selected lines, or on the line under the cursor | `Ctrl+Shift+C` | `⇧⌘C` |

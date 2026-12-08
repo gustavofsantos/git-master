@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use gm_schema::{
-    Change, CommitFile, FileDiff, HighlightSpan, LineKind, PlacedThread, ReviewStatus, StageTarget,
+    Change, CommitFile, FileDiff, HighlightSpan, LineKind, PlacedThread, ReviewStatus,
 };
 use gm_view::diff_marks;
 use gm_view::review::{ThreadPart, Turn};
@@ -21,13 +21,12 @@ use gpui::{
 
 use crate::action_registry::{Action, Args};
 use crate::diff_rows::{
-    Apply, Cell, Diffs, Layout, LineKey, Mode, Press, Row, Selection, Side, SplitRow, SplitRows,
-    StackFile, build_rows, build_stack, change_counts, changed_keys_between, complete_pairs,
-    concat_hunks, controls, default_side, file_at_row, file_notice, file_open_line,
-    hunk_header_text, hunk_selection_count, hunks_of, max_scroll_columns, next_changed_line,
-    next_hunk_header, no_newline_mark, notice_text, open_file_refusal, open_target, press,
-    prev_changed_line, prev_hunk_header, scroll_padding, split_cell_on_cursor, split_new_lines,
-    split_pairs, split_rows, step_from_top, unified_new_lines,
+    Cell, Diffs, Layout, LineKey, Mode, Row, Selection, Side, SplitRow, SplitRows, StackFile,
+    build_rows, build_stack, change_counts, changed_keys_between, concat_hunks, controls,
+    default_side, file_at_row, file_notice, file_open_line, hunk_header_text, hunks_of,
+    max_scroll_columns, next_changed_line, next_hunk_header, no_newline_mark, notice_text,
+    open_file_refusal, open_target, prev_changed_line, prev_hunk_header, scroll_padding,
+    split_cell_on_cursor, split_new_lines, split_rows, step_from_top, unified_new_lines,
 };
 use crate::icon::{self, Icon};
 use crate::shell_history::{change_color, file_counts, path_label};
@@ -58,7 +57,7 @@ struct KeyRow {
 /// hunk. The letters avoid the registry's shortcuts (⇧⌘R restack, ⇧⌘P push), the
 /// text area's redo (⇧⌘Z), the palette and quit (⌘K, ⌘Q), and Ctrl+Shift+U, which
 /// is the Unicode entry of `IBus` on GNOME: that key never reaches the app there.
-const WORKING_KEYS: [KeyRow; 12] = [
+const WORKING_KEYS: [KeyRow; 10] = [
     KeyRow {
         keys: "up",
         action: "PrevChangedLine",
@@ -82,27 +81,17 @@ const WORKING_KEYS: [KeyRow; 12] = [
     KeyRow {
         keys: "space",
         action: "ToggleLine",
-        what: "Select or clear the line",
+        what: "Select or clear the line to comment on",
     },
     KeyRow {
         keys: "secondary-shift-v",
         action: "ToggleVisual",
-        what: "Visual selection",
+        what: "Select lines to comment on",
     },
     KeyRow {
         keys: "secondary-shift-a",
         action: "StageHunkUnderCursor",
         what: "Stage or unstage the chunk under the cursor",
-    },
-    KeyRow {
-        keys: "secondary-shift-s",
-        action: "StageSelectedLines",
-        what: "Stage the selected lines",
-    },
-    KeyRow {
-        keys: "secondary-shift-i",
-        action: "UnstageSelectedLines",
-        what: "Unstage the selected lines",
     },
     KeyRow {
         keys: "escape",
@@ -196,8 +185,6 @@ const ROW_HEIGHT: f32 = 22.;
 /// Columns the split view moves per wheel step, sideways.
 const SCROLL_STEP: usize = 4;
 
-const PAIR_WARNING: &str = "Half-staged −/+ pair: the index would lose both the old and the new line, and may not compile.";
-
 actions!(
     diff_pane,
     [
@@ -207,8 +194,6 @@ actions!(
         PrevHunk,
         ToggleLine,
         StageHunkUnderCursor,
-        StageSelectedLines,
-        UnstageSelectedLines,
         ClearSelection,
         ToggleVisual,
         PrevFile,
@@ -227,28 +212,16 @@ actions!(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DiffPaneEvent {
     /// A chunk action from a hunk header, run through the action registry.
-    Chunk {
-        action: Action,
-        args: Args,
-    },
-    /// Stage or unstage of selected lines, sent to the engine as is.
-    Stage(StageTarget),
-    Unstage(StageTarget),
+    Chunk { action: Action, args: Args },
     /// Escape in a read-only pane: back to the commit view.
     LeaveCommit,
     /// Open File: the shell opens `path` in the Code viewer at `line`, on
     /// the new side of the diff.
-    OpenFile {
-        path: String,
-        line: Option<u32>,
-    },
+    OpenFile { path: String, line: Option<u32> },
     /// The user chose a layout in the header; the shell saves it.
     LayoutChosen(Layout),
     /// A review action on lines or on a comment, run through the action registry.
-    Run {
-        action: Action,
-        args: Args,
-    },
+    Run { action: Action, args: Args },
 }
 
 /// Which lines of a pane are lines of the working tree as it is, so review comments show under
@@ -321,8 +294,6 @@ pub struct DiffPane {
     /// Index into `rows`.
     cursor: usize,
     visual: Option<Visual>,
-    /// The apply key pressed once while its selection splits a pair.
-    pending: Option<Apply>,
     /// The hunk whose discard waits for its confirmation.
     discard_armed: Option<usize>,
     /// A read-only pane's stack (H4c): the files in order, how many more the
@@ -393,7 +364,6 @@ impl DiffPane {
             selection: Selection::default(),
             cursor: 0,
             visual: None,
-            pending: None,
             discard_armed: None,
             stack_files: Vec::new(),
             stack_more: 0,
@@ -453,7 +423,6 @@ impl DiffPane {
         self.rebuild_rows(cx);
         self.selection = kept;
         self.visual = None;
-        self.pending = None;
         self.discard_armed = None;
         if !same_file {
             self.scroll_columns = 0;
@@ -514,7 +483,6 @@ impl DiffPane {
         self.scroll_columns = 0;
         self.selection.clear();
         self.visual = None;
-        self.pending = None;
         self.discard_armed = None;
         self.cursor = 0;
         self.rebuild_marks();
@@ -689,7 +657,6 @@ impl DiffPane {
         self.scroll_columns = 0;
         self.selection.clear();
         self.visual = None;
-        self.pending = None;
         self.discard_armed = None;
         self.cursor = next_changed_line(&self.rows, self.diffs(), 0).unwrap_or(0);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -974,22 +941,15 @@ impl DiffPane {
             .flex()
             .flex_row()
             .child(self.comment_gutter(ix, base, marked, cx))
-            .child(self.split_cell(ix, 0, old, split_cell_on_cursor(old, cursor), cx))
-            .child(self.split_cell(ix, 1, new, split_cell_on_cursor(new, cursor), cx))
+            .child(self.split_cell(0, old, split_cell_on_cursor(old, cursor)))
+            .child(self.split_cell(1, new, split_cell_on_cursor(new, cursor)))
             .into_any_element()
     }
 
     /// One cell of a split row. `which` is 0 for the old side and 1 for the new.
-    /// The gutter toggles this cell's own line; the text is shifted by the
+    /// The text is shifted by the
     /// shared scroll and cut at the cell's edge, with no wrap.
-    fn split_cell(
-        &self,
-        ix: usize,
-        which: usize,
-        cell: Option<Cell>,
-        on_cursor: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn split_cell(&self, which: usize, cell: Option<Cell>, on_cursor: bool) -> Div {
         let base = div()
             .flex_1()
             .min_w(px(0.))
@@ -1020,29 +980,16 @@ impl DiffPane {
             LineKind::Removed => (theme::removed_bg(), theme::removed_fg(), "−"),
             LineKind::Context => (theme::editor(), theme::text(), " "),
         };
-        let changed = line.kind != LineKind::Context;
         let selected = self.selection.contains(cell.key);
-        let background = if on_cursor { theme::cursor_row() } else { tint };
-        let number = if which == 0 { line.old_no } else { line.new_no };
-        let checkbox = if changed && controls(self.mode).line_selection {
-            let mark = if selected {
-                icon::filled(Icon::CheckSquare, icon::SMALL, theme::accent())
-            } else {
-                icon::view(Icon::Square, icon::SMALL, theme::muted())
-            };
-            div()
-                .id(("diff-split-check", ix * 2 + which))
-                .mx_1()
-                .flex_none()
-                .cursor_pointer()
-                .child(mark)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.toggle_key(cell.key, cx);
-                }))
-                .into_any_element()
+        // A line chosen for a comment is drawn selected.
+        let background = if on_cursor {
+            theme::cursor_row()
+        } else if selected {
+            theme::selection()
         } else {
-            div().w(icon::SMALL).mx_1().flex_none().into_any_element()
+            tint
         };
+        let number = if which == 0 { line.old_no } else { line.new_no };
         let number_cell = div()
             .w(px(44.))
             .flex_none()
@@ -1051,7 +998,7 @@ impl DiffPane {
             .child(number.map_or_else(String::new, |n| n.to_string()));
         base.bg(background)
             .child(number_cell)
-            .child(checkbox)
+            .child(div().w_2().flex_none())
             .child(
                 div()
                     .w(px(14.))
@@ -1107,7 +1054,6 @@ impl DiffPane {
     }
 
     fn step_changed(&mut self, forward: bool, cx: &mut Context<Self>) {
-        self.pending = None;
         let target = if forward {
             next_changed_line(&self.rows, self.diffs(), self.cursor)
         } else {
@@ -1119,7 +1065,6 @@ impl DiffPane {
     }
 
     fn step_hunk(&mut self, forward: bool, cx: &mut Context<Self>) {
-        self.pending = None;
         let target = if forward {
             next_hunk_header(&self.rows, self.cursor)
         } else {
@@ -1135,7 +1080,6 @@ impl DiffPane {
         if !controls(self.mode).line_selection {
             return;
         }
-        self.pending = None;
         self.visual = None;
         let diffs = sides(self.unstaged.as_ref(), self.staged.as_ref());
         self.selection.toggle_line(diffs, key);
@@ -1151,7 +1095,6 @@ impl DiffPane {
         {
             self.toggle_key((side, hunk_index, line_index), cx);
         } else {
-            self.pending = None;
             self.visual = None;
             cx.notify();
         }
@@ -1162,7 +1105,6 @@ impl DiffPane {
         if !controls(self.mode).chunk_actions {
             return;
         }
-        self.pending = None;
         let (Some(path), Some(hunk)) = (self.path(), self.hunk_id(side, hunk_index)) else {
             return;
         };
@@ -1176,55 +1118,11 @@ impl DiffPane {
 
     /// Stage (unstaged side) or unstage (staged side) the hunk under the cursor.
     fn chunk_action_at_cursor(&mut self, cx: &mut Context<Self>) {
-        self.pending = None;
         let Some((side, hunk_index)) = self.rows.get(self.cursor).and_then(|row| row.hunk()) else {
             cx.notify();
             return;
         };
         self.run_chunk(chunk_toggle(side), side, hunk_index, cx);
-    }
-
-    /// Stages or unstages the selected lines, one event per hunk, applying the
-    /// two-press rule to a split pair.
-    fn apply_lines(&mut self, action: Apply, cx: &mut Context<Self>) {
-        if !controls(self.mode).line_selection {
-            return;
-        }
-        let side = match action {
-            Apply::Stage => Side::Unstaged,
-            Apply::Unstage => Side::Staged,
-        };
-        let (splits, path, groups) = {
-            let diffs = sides(self.unstaged.as_ref(), self.staged.as_ref());
-            let splits = !split_pairs(diffs, &self.selection, side).is_empty();
-            (
-                splits,
-                self.path(),
-                self.selection.selected_lines_by_hunk(side),
-            )
-        };
-        let (outcome, pending) = press(self.pending, action, splits);
-        self.pending = pending;
-        if let (Press::Apply, Some(path)) = (outcome, path) {
-            {
-                for (hunk_index, lines) in groups {
-                    let Some(hunk) = self.hunk_id(side, hunk_index) else {
-                        continue;
-                    };
-                    let target = StageTarget::Lines {
-                        path: path.clone(),
-                        hunk,
-                        lines,
-                    };
-                    let event = match action {
-                        Apply::Stage => DiffPaneEvent::Stage(target),
-                        Apply::Unstage => DiffPaneEvent::Unstage(target),
-                    };
-                    cx.emit(event);
-                }
-            }
-        }
-        cx.notify();
     }
 
     /// Escape in a read-only pane goes back to the commit view.
@@ -1236,7 +1134,6 @@ impl DiffPane {
 
     /// Escape ends a pending discard or visual mode first, then clears the selection.
     fn escape(&mut self, cx: &mut Context<Self>) {
-        self.pending = None;
         if self.discard_armed.take().is_none() && self.visual.take().is_none() {
             self.selection.clear();
         }
@@ -1247,7 +1144,6 @@ impl DiffPane {
         if !controls(self.mode).line_selection {
             return;
         }
-        self.pending = None;
         if self.visual.take().is_none() {
             let base = self.selection.clone();
             let range = changed_keys_between(&self.rows, self.diffs(), self.cursor, self.cursor);
@@ -1368,59 +1264,6 @@ impl DiffPane {
         ))
     }
 
-    /// The bar at the bottom of the pane while the selection splits a pair.
-    /// "Select the pair" adds the missing half of each split pair.
-    fn warning_bar(&self, cx: &Context<Self>) -> Option<Div> {
-        let diffs = self.diffs();
-        let splits = split_pairs(diffs, &self.selection, Side::Unstaged).len()
-            + split_pairs(diffs, &self.selection, Side::Staged).len();
-        if splits == 0 {
-            return None;
-        }
-        let hint = self
-            .pending
-            .map(|_| "Press the same key again to apply anyway.");
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .px_3()
-                .py_2()
-                .bg(theme::warn_bg())
-                .text_color(theme::warn_fg())
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(icon::view(Icon::Warning, icon::SMALL, theme::warn_fg()))
-                        // A flexible box lets the text wrap inside the pane's width.
-                        .child(div().flex_1().min_w(px(0.)).child(PAIR_WARNING))
-                        .child(
-                            chunk_button("select-pair", "Select the pair", true, theme::warn_fg())
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.select_pairs(cx);
-                                })),
-                        ),
-                )
-                .children(hint.map(|text| div().child(text))),
-        )
-    }
-
-    /// Adds the missing half of every split pair, so the selection splits none.
-    /// Ends a pending two-press apply, since the selection it warned about is gone.
-    fn select_pairs(&mut self, cx: &mut Context<Self>) {
-        let diffs = sides(self.unstaged.as_ref(), self.staged.as_ref());
-        complete_pairs(diffs, &mut self.selection);
-        // Visual mode would rebuild the selection from its range on the next move and split
-        // the pair again, so it ends here and the completed selection stays.
-        self.visual = None;
-        self.pending = None;
-        cx.notify();
-    }
-
     /// A hunk's header row: its text, its line count, and on the right the chunk
     /// buttons. Discard asks first, inline in this row.
     fn hunk_row(
@@ -1434,7 +1277,6 @@ impl DiffPane {
         let Some(hunk) = diffs.hunk(side, hunk_index) else {
             return div().into_any_element();
         };
-        let (selected, total) = hunk_selection_count(diffs, &self.selection, side, hunk_index);
         let background = if ix == self.cursor_ix() {
             theme::cursor_row()
         } else {
@@ -1521,12 +1363,6 @@ impl DiffPane {
                     .text_color(theme::muted())
                     .child(hunk_header_text(hunk)),
             )
-            .children(controls(self.mode).line_selection.then(|| {
-                div()
-                    .flex_none()
-                    .text_color(theme::muted())
-                    .child(format!("{selected} of {total} lines"))
-            }))
             .children(controls(self.mode).chunk_actions.then_some(buttons))
             .into_any_element()
     }
@@ -1545,10 +1381,12 @@ impl DiffPane {
             LineKind::Removed => (theme::removed_bg(), theme::removed_fg(), "−"),
             LineKind::Context => (theme::editor(), theme::text(), " "),
         };
-        let changed = line.kind != LineKind::Context;
         let selected = self.selection.contains((side, hunk_index, line_index));
+        // A line chosen for a comment is drawn selected.
         let background = if ix == self.cursor_ix() {
             theme::cursor_row()
+        } else if selected {
+            theme::selection()
         } else {
             tint
         };
@@ -1559,25 +1397,6 @@ impl DiffPane {
                 .text_right()
                 .text_color(theme::gutter())
                 .child(n.map_or_else(String::new, |n| n.to_string()))
-        };
-        let checkbox = if changed && controls(self.mode).line_selection {
-            let mark = if selected {
-                icon::filled(Icon::CheckSquare, icon::SMALL, theme::accent())
-            } else {
-                icon::view(Icon::Square, icon::SMALL, theme::muted())
-            };
-            div()
-                .id(("diff-check", ix))
-                .mx_1()
-                .flex_none()
-                .cursor_pointer()
-                .child(mark)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.toggle_key((side, hunk_index, line_index), cx);
-                }))
-                .into_any_element()
-        } else {
-            div().w(icon::SMALL).mx_1().flex_none().into_any_element()
         };
         let marked = self.in_open_thread(key);
         div()
@@ -1592,7 +1411,7 @@ impl DiffPane {
             .child(self.comment_gutter(ix, base, marked, cx))
             .child(number(line.old_no))
             .child(number(line.new_no))
-            .child(checkbox)
+            .child(div().w_2().flex_none())
             .child(
                 div()
                     .w(px(14.))
@@ -2451,8 +2270,6 @@ fn binding(action: &str, keys: &'static str, context: &'static str) -> KeyBindin
         "ToggleLine" => crate::key_binding::bind(keys, ToggleLine, context),
         "ToggleVisual" => crate::key_binding::bind(keys, ToggleVisual, context),
         "StageHunkUnderCursor" => crate::key_binding::bind(keys, StageHunkUnderCursor, context),
-        "StageSelectedLines" => crate::key_binding::bind(keys, StageSelectedLines, context),
-        "UnstageSelectedLines" => crate::key_binding::bind(keys, UnstageSelectedLines, context),
         "ClearSelection" => crate::key_binding::bind(keys, ClearSelection, context),
         "NextFile" => crate::key_binding::bind(keys, NextFile, context),
         "PrevFile" => crate::key_binding::bind(keys, PrevFile, context),
@@ -2509,12 +2326,6 @@ impl Render for DiffPane {
             .on_action(cx.listener(|this, _: &StageHunkUnderCursor, _, cx| {
                 this.chunk_action_at_cursor(cx);
             }))
-            .on_action(cx.listener(|this, _: &StageSelectedLines, _, cx| {
-                this.apply_lines(Apply::Stage, cx);
-            }))
-            .on_action(cx.listener(|this, _: &UnstageSelectedLines, _, cx| {
-                this.apply_lines(Apply::Unstage, cx);
-            }))
             .on_action(cx.listener(|this, _: &ClearSelection, _, cx| this.escape(cx)))
             .on_action(cx.listener(|this, _: &ToggleVisual, _, cx| this.toggle_visual(cx)))
             .on_action(cx.listener(|this, _: &CommentOnLines, _, cx| this.comment_at_cursor(cx)))
@@ -2531,7 +2342,6 @@ impl Render for DiffPane {
                 self.file_header(cx)
             })
             .child(body)
-            .children(self.warning_bar(cx))
     }
 }
 
