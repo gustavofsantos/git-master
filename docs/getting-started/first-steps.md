@@ -117,7 +117,7 @@ This walkthrough commits one changed file.
 
 The commit runs your repository's Git hooks, such as `pre-commit`, as `git commit` does. The commit then appears in the Git commands panel. Open [History](../guide/history.md) to see it at the top of the list.
 
-To commit part of a file, stage a single chunk or selected lines from the diff instead. See [Diff and staging](../guide/diff-and-staging.md).
+To commit part of a file, stage single chunks from the diff instead. See [Diff and staging](../guide/diff-and-staging.md).
 
 ## Where to go next
 

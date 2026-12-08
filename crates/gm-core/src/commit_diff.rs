@@ -127,10 +127,10 @@ pub fn attribute_hunks(diff: &mut FileDiff, ranges: &[(usize, u32, u32)], porcel
             if let Some(no) = final_no {
                 lines.push((first, no));
             }
-        } else if first == "boundary" {
-            if let Some(commit) = current {
-                boundary.insert(commit);
-            }
+        } else if first == "boundary"
+            && let Some(commit) = current
+        {
+            boundary.insert(commit);
         }
     }
     for (hunk, start, end) in ranges {

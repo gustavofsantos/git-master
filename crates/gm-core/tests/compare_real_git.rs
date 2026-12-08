@@ -216,7 +216,11 @@ fn each_hunk_of_a_range_stack_names_the_commit_that_wrote_it() {
     write(path, "a.txt", lines.as_bytes());
     commit(path, "base");
     git(path, &["tag", "base"]);
-    write(path, "a.txt", lines.replace("line 2\n", "line two\n").as_bytes());
+    write(
+        path,
+        "a.txt",
+        lines.replace("line 2\n", "line two\n").as_bytes(),
+    );
     commit(path, "first");
     let first = rev(path, "HEAD");
     let both = lines

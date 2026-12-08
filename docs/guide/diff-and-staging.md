@@ -1,10 +1,10 @@
 ---
 title: Diff and staging
-description: Reading diffs, staging and unstaging chunks and single lines, review comments on lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
+description: Reading diffs, staging and unstaging chunks, review comments on lines, the Unified and Split layouts, the stacked commit diff and the keyboard shortcuts of the diff views.
 order: 20
 ---
 
-The diff shows the changes of one file. Read it on the side you choose, stage or unstage whole chunks or single lines, and pick one of two layouts. The same view shows the changes in the Working Copy and the changes of a commit opened from [History](history.md).
+The diff shows the changes of one file. Read it on the side you choose, stage or unstage whole chunks, and pick one of two layouts. The same view shows the changes in the Working Copy and the changes of a commit opened from [History](history.md).
 
 ## Staged and Unstaged
 
@@ -34,19 +34,9 @@ To stage a chunk:
 2. Open the Unstaged side.
 3. Click **Stage Chunk** on the chunk's header line.
 
-## Stage single lines
+## Choose lines to comment on
 
-Stage part of a chunk by choosing lines:
-
-1. Open the Unstaged side of the file.
-2. Choose lines in one of two ways. Tick the checkbox in the gutter of each line, or press `Ctrl+Shift+V` (`⇧⌘V` on macOS) to start a visual selection at the cursor, then move the cursor.
-3. Press `Ctrl+Shift+S` (`⇧⌘S` on macOS) to stage the selected lines.
-
-On the Staged side, press `Ctrl+Shift+I` (`⇧⌘I` on macOS) to unstage the selected lines.
-
-### Half-staged pairs
-
-A removed line and the added line that replaces it form a pair. If you stage only one side of a pair, the index can end up without the old line and without the new one, and the file may not compile. When your selection splits a pair, the view shows the warning **Half-staged −/+ pair: the index would lose both the old and the new line, and may not compile.** The warning has a **Select the pair** button. It adds the missing side of every split pair to your selection, so the staging takes whole pairs. To stage the selection as it is, press the same key a second time: `Ctrl+Shift+S` (`⇧⌘S` on macOS) to stage, or `Ctrl+Shift+I` (`⇧⌘I` on macOS) to unstage.
+Staging takes whole chunks. To comment on several lines, choose them first: press `Space` on each line, or press `Ctrl+Shift+V` (`⇧⌘V` on macOS) to start a visual selection at the cursor and move the cursor. The chosen lines are drawn selected. Then press `Ctrl+Shift+C` (`⇧⌘C` on macOS).
 
 ## Staging uses the exact diff
 
@@ -150,11 +140,9 @@ The diff views have no single-letter shortcuts. Every letter shortcut uses `Ctrl
 | --- | --- |
 | Up, Down | Move the cursor to the previous and next changed line. |
 | `Ctrl+Shift+N`, `Ctrl+Shift+B` (`⇧⌘N`, `⇧⌘B` on macOS) | Next and previous hunk. |
-| `Space` | Select or clear the line at the cursor. |
-| `Ctrl+Shift+V` (`⇧⌘V` on macOS) | Start a visual selection at the cursor. |
+| `Space` | Choose or clear the line at the cursor, for a comment. |
+| `Ctrl+Shift+V` (`⇧⌘V` on macOS) | Start a visual selection at the cursor, for a comment. |
 | `Ctrl+Shift+A` (`⇧⌘A` on macOS) | Stage or unstage the chunk at the cursor. |
-| `Ctrl+Shift+S` (`⇧⌘S` on macOS) | Stage the selected lines. |
-| `Ctrl+Shift+I` (`⇧⌘I` on macOS) | Unstage the selected lines. |
 | `Ctrl+Shift+O` (`⇧⌘O` on macOS) | Open the file at the first line in view. |
 | `Ctrl+Shift+C` (`⇧⌘C` on macOS) | Comment on the selected lines, or on the line at the cursor. |
 | `Esc` | Clear the selection. |

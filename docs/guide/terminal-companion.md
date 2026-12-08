@@ -175,7 +175,7 @@ The keys follow a few rules, so a key you have not used yet is where you would l
 
 ## Stage and unstage
 
-Stage what is under the cursor, at the size you choose: a section, a file, a hunk, or the lines you selected. Open the menu and choose **stage** or **unstage**. Staging lines works as in the app; see [Diff and staging](diff-and-staging.md). A selection over several hunks stages each hunk's selected lines.
+Stage what is under the cursor, at the size you choose: a section, a file, a hunk, or the lines you selected. Open the menu and choose **stage** or **unstage**. A selection over several hunks stages each hunk's selected lines.
 
 ## Commit, pull and push
 
