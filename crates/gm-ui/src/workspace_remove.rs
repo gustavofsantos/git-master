@@ -9,21 +9,14 @@
 use std::path::Path;
 
 use gm_schema::{CommandKind, OperationId, OperationState, RemovalBlocker, RemovalBlockerKind};
-use gpui::{
-    ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
-    Stateful, Window, div, prelude::*, px,
-};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, div, prelude::*};
 
-use crate::FocusNext;
-use crate::FocusPrev;
-use crate::icon::{self, Icon};
+use crate::components::{self, Disableable as _, Tone};
 use crate::theme;
 use crate::view::StatusView;
 use crate::workspace_list::{self, AfterRemoval};
 
 const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// Shown while the engine has not answered the inspection yet.
 const CHECKING: &str = "Checking the workspace…";
 
@@ -427,19 +420,16 @@ impl StatusView {
         let Some(dialog) = self.workspace_removal_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_remove_workspace_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        div().absolute().inset_0().child(outside).child(
-            self.workspace_removal_panel(dialog, left, cx)
-                // Tab has nothing else to reach while the dialog is open.
-                .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
-                .capture_action(|_: &FocusPrev, _, cx| cx.stop_propagation()),
+        let view = cx.entity().downgrade();
+        components::dialog_layer(
+            window,
+            WIDTH,
+            |left| self.workspace_removal_panel(dialog, left, cx),
+            move |window, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    this.close_remove_workspace_dialog(window, cx);
+                });
+            },
         )
     }
 
@@ -469,21 +459,7 @@ impl StatusView {
         let refused = blockers.is_some_and(|found| {
             !found.is_empty() && found.iter().any(|blocker| !blocker.overridable)
         });
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        components::dialog_panel(left, WIDTH)
             .track_focus(&dialog.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -493,12 +469,7 @@ impl StatusView {
                     _ => {}
                 }
             }))
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
+            .child(components::dialog_title(title))
             .children(
                 body.into_iter()
                     .map(|line| div().text_sm().text_color(theme::text()).child(line)),
@@ -526,76 +497,44 @@ impl RemoveWorkspaceDialog {
 }
 
 /// The checkbox that confirms a forced removal. Space and a click tick it.
-fn confirm_row(confirmed: bool, label: String, cx: &Context<StatusView>) -> Stateful<Div> {
-    let mark = if confirmed {
-        icon::filled(Icon::CheckSquare, icon::SMALL, theme::accent())
-    } else {
-        icon::view(Icon::Square, icon::SMALL, theme::muted())
-    };
-    div()
-        .id("workspace-remove-confirm-check")
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .child(mark)
-        .child(div().text_sm().text_color(theme::text()).child(label))
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.toggle_workspace_confirmation(cx);
-        }))
+fn confirm_row(
+    confirmed: bool,
+    label: String,
+    cx: &Context<StatusView>,
+) -> gpui::component::checkbox::Checkbox {
+    let view = cx.entity().downgrade();
+    components::check_row(
+        "workspace-remove-confirm-check",
+        confirmed,
+        label,
+        move |_, cx| {
+            let _ = view.update(cx, StatusView::toggle_workspace_confirmation);
+        },
+    )
 }
 
 /// Cancel, and the destructive remove button, enabled only when the rules allow.
 fn buttons(pending: bool, allowed: bool, member: bool, cx: &Context<StatusView>) -> Div {
-    let remove: Stateful<Div> = div()
-        .id("workspace-remove-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::error())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(!allowed || pending, |this| this.opacity(0.5))
-        .when(allowed && !pending, gpui::Styled::cursor_pointer)
-        .child(match (pending, member) {
-            (true, _) => "Removing…",
-            (false, true) => "Remove member",
-            (false, false) => "Remove workspace",
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_workspace_removal(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("workspace-remove-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_remove_workspace_dialog(window, cx);
-                    }),
-                ),
+    components::dialog_buttons([
+        components::action(
+            "workspace-remove-cancel",
+            "Cancel",
+            Tone::Quiet,
+            cx.listener(|this, _, window, cx| this.close_remove_workspace_dialog(window, cx)),
+        ),
+        components::action(
+            "workspace-remove-confirm",
+            match (pending, member) {
+                (true, _) => "Removing…",
+                (false, true) => "Remove member",
+                (false, false) => "Remove workspace",
+            },
+            Tone::Destructive,
+            cx.listener(|this, _, _, cx| this.submit_workspace_removal(cx)),
         )
-        .child(remove)
+        .disabled(!allowed || pending)
+        .when(pending, |button| button.opacity(0.5)),
+    ])
 }
 
 #[cfg(test)]

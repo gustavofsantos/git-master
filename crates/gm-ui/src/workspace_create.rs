@@ -17,6 +17,7 @@ use gpui::{
 };
 
 use crate::FocusNext;
+use crate::components::{self};
 use crate::member_branch::{self, Line, Mode};
 use crate::text_area::{Down, Newline, TextArea, TextAreaEvent, Up};
 use crate::text_search::DEBOUNCE_MS;
@@ -28,8 +29,6 @@ use crate::worktree_create::move_pick;
 use crate::worktree_list::same_path;
 
 const WIDTH: f32 = 560.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The width of the repository button of a row.
 const REPO_WIDTH: f32 = 180.;
 
@@ -1051,21 +1050,15 @@ impl StatusView {
         let Some(dialog) = self.workspace_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_workspace_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
         let panel = self.workspace_panel(dialog, left, cx);
         let view = cx.entity().downgrade();
         let tab = view.clone();
         let up = view.clone();
         let down = view.clone();
         let enter = view;
-        div().absolute().inset_0().child(outside).child(
+        components::modal(
             panel
                 .capture_action(move |_: &FocusNext, window, cx| {
                     let _ = tab.update(cx, |this, cx| this.next_workspace_field(window, cx));
@@ -1092,25 +1085,14 @@ impl StatusView {
                     let _ = enter.update(cx, |this, cx| this.workspace_enter(window, cx));
                     cx.stop_propagation();
                 }),
+            move |window, cx| {
+                let _ = outside_view.update(cx, |this, cx| this.close_workspace_dialog(window, cx));
+            },
         )
     }
 
     fn workspace_panel(&self, dialog: &WorkspaceDialog, left: f32, cx: &Context<Self>) -> Div {
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        components::dialog_panel(left, WIDTH)
             .child(
                 div()
                     .text_color(theme::text())

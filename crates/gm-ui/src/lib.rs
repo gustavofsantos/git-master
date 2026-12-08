@@ -14,6 +14,7 @@ mod change_tree;
 mod code_page;
 mod command_panel;
 mod compare;
+mod components;
 mod composer;
 mod context_actions;
 mod context_menu;

@@ -6,20 +6,11 @@
 //! pure and tested here; the window side is the `impl StatusView` at the bottom.
 
 use gm_schema::{CommandKind, OperationId, OperationState};
-use gpui::{
-    ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
-    Stateful, Window, div, prelude::*, px,
-};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, div, prelude::*};
 
-use crate::FocusNext;
-use crate::FocusPrev;
-use crate::icon::{self, Icon};
-use crate::theme;
+use crate::components::{self, Disableable as _, Tone};
 use crate::view::StatusView;
 
-const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The checkbox that allows the force delete.
 const CONFIRM_FORCE: &str = "Discard commits that exist only on this branch";
 /// The text of the safe delete, before Git has refused anything.
@@ -218,19 +209,14 @@ impl StatusView {
         let Some(dialog) = self.delete_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_delete_branch_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        div().absolute().inset_0().child(outside).child(
-            self.delete_panel(dialog, left, cx)
-                // Tab has nothing else to reach while the dialog is open.
-                .capture_action(|_: &FocusNext, _, cx| cx.stop_propagation())
-                .capture_action(|_: &FocusPrev, _, cx| cx.stop_propagation()),
+        let view = cx.entity().downgrade();
+        components::dialog_layer(
+            window,
+            components::DIALOG_WIDTH,
+            |left| self.delete_panel(dialog, left, cx),
+            move |window, cx| {
+                let _ = view.update(cx, |this, cx| this.close_delete_branch_dialog(window, cx));
+            },
         )
     }
 
@@ -241,21 +227,9 @@ impl StatusView {
             Some(message) => message.lines().map(str::to_owned).collect(),
             None => vec![SAFE_BODY.to_owned()],
         };
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        let refused = dialog.refusal.is_some();
+        let view = cx.entity().downgrade();
+        components::dialog_panel(left, components::DIALOG_WIDTH)
             .track_focus(&dialog.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -265,115 +239,48 @@ impl StatusView {
                     _ => {}
                 }
             }))
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("Delete branch {}?", dialog.branch)),
-            )
+            .child(components::dialog_title(format!(
+                "Delete branch {}?",
+                dialog.branch
+            )))
             .children(body.into_iter().map(|line| {
-                div()
-                    .text_sm()
-                    .text_color(if dialog.refusal.is_some() {
-                        theme::error()
-                    } else {
-                        theme::text()
-                    })
-                    .child(line)
+                if refused {
+                    components::dialog_error(line)
+                } else {
+                    components::dialog_text(line)
+                }
             }))
-            .children(
-                dialog
-                    .refusal
-                    .is_some()
-                    .then(|| force_row(dialog.confirmed, cx)),
-            )
-            .children(dialog.error.as_ref().map(|error| {
-                div()
-                    .text_sm()
-                    .text_color(theme::error())
-                    .child(error.clone())
+            .children(refused.then(|| {
+                // Space and a click tick it.
+                components::check_row(
+                    "branch-delete-force-check",
+                    dialog.confirmed,
+                    CONFIRM_FORCE,
+                    move |_, cx| {
+                        let _ = view.update(cx, super::view::StatusView::toggle_delete_force);
+                    },
+                )
             }))
-            .child(buttons(pending, allowed, cx))
-    }
-}
-
-/// The checkbox that allows the force delete. Space and a click tick it.
-fn force_row(confirmed: bool, cx: &Context<StatusView>) -> Stateful<Div> {
-    let mark = if confirmed {
-        icon::filled(Icon::CheckSquare, icon::SMALL, theme::accent())
-    } else {
-        icon::view(Icon::Square, icon::SMALL, theme::muted())
-    };
-    div()
-        .id("branch-delete-force-check")
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .cursor_pointer()
-        .child(mark)
-        .child(
-            div()
-                .text_sm()
-                .text_color(theme::text())
-                .child(CONFIRM_FORCE),
-        )
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.toggle_delete_force(cx);
-        }))
-}
-
-/// Cancel, and the destructive delete button, which waits for the checkbox
-/// after Git's refusal and for an answer while a delete runs.
-fn buttons(pending: bool, allowed: bool, cx: &Context<StatusView>) -> Div {
-    let delete: Stateful<Div> = div()
-        .id("branch-delete-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::error())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(!allowed, |this| this.opacity(0.5))
-        .when(allowed, gpui::Styled::cursor_pointer)
-        .child(if pending {
-            "Deleting…"
-        } else {
-            "Delete branch"
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_delete_branch(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("branch-delete-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_delete_branch_dialog(window, cx);
-                    }),
+            .children(dialog.error.clone().map(components::dialog_error))
+            .child(components::dialog_buttons([
+                components::action(
+                    "branch-delete-cancel",
+                    "Cancel",
+                    Tone::Quiet,
+                    cx.listener(|this, _, window, cx| this.close_delete_branch_dialog(window, cx)),
                 ),
-        )
-        .child(delete)
+                // Waits for the checkbox after Git's refusal, and for an answer while a delete runs.
+                components::running_action(
+                    "branch-delete-confirm",
+                    "Delete branch",
+                    "Deleting…",
+                    pending,
+                    Tone::Destructive,
+                    cx.listener(|this, _, _, cx| this.submit_delete_branch(cx)),
+                )
+                .disabled(!allowed),
+            ]))
+    }
 }
 
 #[cfg(test)]

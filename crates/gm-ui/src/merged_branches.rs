@@ -8,17 +8,13 @@
 use gm_schema::{
     BranchFailure, CommandKind, MERGED_LIST_CHANGED, MergedBranch, OperationId, OperationState,
 };
-use gpui::{
-    ClickEvent, Context, Div, FocusHandle, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
-    Stateful, Window, div, prelude::*, px,
-};
+use gpui::{Context, Div, FocusHandle, KeyDownEvent, Window, div, prelude::*};
 
+use crate::components::{self, Disableable as _, Tone};
 use crate::theme;
 use crate::view::StatusView;
 
 const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The most branch rows drawn. The rest are counted, and still deleted when confirmed.
 pub(crate) const ROWS_SHOWN: usize = 15;
 const CHECKING: &str = "Checking which branches are merged…";
@@ -339,19 +335,11 @@ impl StatusView {
         let Some(dialog) = self.merged_dialog.as_ref() else {
             return div();
         };
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_merged_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
-        div()
-            .absolute()
-            .inset_0()
-            .child(outside)
-            .child(self.merged_panel(dialog, left, cx))
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
+        components::modal(self.merged_panel(dialog, left, cx), move |window, cx| {
+            let _ = outside_view.update(cx, |this, cx| this.close_merged_dialog(window, cx));
+        })
     }
 
     fn merged_panel(&self, dialog: &MergedDialog, left: f32, cx: &Context<Self>) -> Div {
@@ -363,21 +351,7 @@ impl StatusView {
             || CHECKING.to_owned(),
             |found| base_line(found.base.as_deref()),
         );
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
+        components::dialog_panel(left, WIDTH)
             .track_focus(&dialog.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -386,12 +360,7 @@ impl StatusView {
                     _ => {}
                 }
             }))
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Delete merged branches?"),
-            )
+            .child(components::dialog_title("Delete merged branches?"))
             .child(div().text_sm().text_color(theme::muted()).child(INTRO))
             .child(
                 div()
@@ -436,47 +405,22 @@ impl StatusView {
 /// Cancel, and the destructive delete, which waits for a listed, non-empty list
 /// and for nothing else in flight.
 fn buttons(count: usize, busy: bool, enabled: bool, cx: &Context<StatusView>) -> Div {
-    let delete: Stateful<Div> = div()
-        .id("merged-branches-confirm")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::error())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(!enabled, |this| this.opacity(0.5))
-        .when(enabled, gpui::Styled::cursor_pointer)
-        .child(button_label(count, busy))
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.submit_delete_merged(cx);
-        }));
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("merged-branches-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_merged_dialog(window, cx);
-                    }),
-                ),
+    components::dialog_buttons([
+        components::action(
+            "merged-branches-cancel",
+            "Cancel",
+            Tone::Quiet,
+            cx.listener(|this, _, window, cx| this.close_merged_dialog(window, cx)),
+        ),
+        components::action(
+            "merged-branches-confirm",
+            button_label(count, busy),
+            Tone::Destructive,
+            cx.listener(|this, _, _, cx| this.submit_delete_merged(cx)),
         )
-        .child(delete)
+        .disabled(!(enabled))
+        .when(busy, |button| button.opacity(0.5)),
+    ])
 }
 
 #[cfg(test)]

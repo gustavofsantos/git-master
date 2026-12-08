@@ -7,12 +7,10 @@
 
 use gm_core::branch;
 use gm_schema::{CommandKind, OperationId, OperationState};
-use gpui::{
-    App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful, Subscription,
-    Window, div, prelude::*, px,
-};
+use gpui::{App, Context, Div, Entity, Stateful, Subscription, Window, div, prelude::*};
 
 use crate::FocusNext;
+use crate::components::{self, Disableable as _, Tone};
 use crate::icon::{self, Icon};
 use crate::text_area::{Newline, TextArea, TextAreaEvent};
 use crate::theme;
@@ -20,8 +18,6 @@ use crate::view::StatusView;
 use crate::worktree_create::{command_block, field_row};
 
 const WIDTH: f32 = 520.;
-/// The dialog hangs this far below the top of the window.
-const TOP: f32 = 96.;
 /// The message shown when the name is missing from the form.
 const NO_NAME: &str = "Name the new branch.";
 
@@ -315,31 +311,27 @@ impl StatusView {
     /// The dialog's layer, or nothing while the dialog is closed.
     pub(crate) fn new_branch_layer(&self, window: &Window, cx: &Context<Self>) -> Option<Div> {
         let dialog = self.new_branch_dialog.as_ref()?;
-        let outside = div().absolute().size_full().occlude().on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.close_new_branch_dialog(window, cx);
-            }),
-        );
-        let viewport = window.viewport_size();
-        let left = ((f32::from(viewport.width) - WIDTH) / 2.).max(0.);
+        let left = components::dialog_left(window, WIDTH);
+        let outside_view = cx.entity().downgrade();
         let panel = self.new_branch_panel(dialog, left, cx);
         let view = cx.entity().downgrade();
         let tab = view.clone();
         let enter = view;
-        Some(
-            div().absolute().inset_0().child(outside).child(
-                panel
-                    .capture_action(move |_: &FocusNext, window, cx| {
-                        let _ = tab.update(cx, |this, cx| this.next_new_branch_field(window, cx));
-                        cx.stop_propagation();
-                    })
-                    .capture_action(move |_: &Newline, _, cx| {
-                        let _ = enter.update(cx, StatusView::submit_new_branch);
-                        cx.stop_propagation();
-                    }),
-            ),
-        )
+        Some(components::modal(
+            panel
+                .capture_action(move |_: &FocusNext, window, cx| {
+                    let _ = tab.update(cx, |this, cx| this.next_new_branch_field(window, cx));
+                    cx.stop_propagation();
+                })
+                .capture_action(move |_: &Newline, _, cx| {
+                    let _ = enter.update(cx, StatusView::submit_new_branch);
+                    cx.stop_propagation();
+                }),
+            move |window, cx| {
+                let _ =
+                    outside_view.update(cx, |this, cx| this.close_new_branch_dialog(window, cx));
+            },
+        ))
     }
 
     fn new_branch_panel(&self, dialog: &NewBranchDialog, left: f32, cx: &Context<Self>) -> Div {
@@ -347,27 +339,8 @@ impl StatusView {
         let form = dialog.form(cx);
         let live = name_message(&form.name);
         let allowed = may_create(&form, pending);
-        div()
-            .absolute()
-            .top(px(TOP))
-            .left(px(left))
-            .w(px(WIDTH))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::panel())
-            .border_1()
-            .border_color(theme::hairline_strong())
-            .rounded_md()
-            .shadow_lg()
-            .occlude()
-            .child(
-                div()
-                    .text_color(theme::text())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("New branch"),
-            )
+        components::dialog_panel(left, WIDTH)
+            .child(components::dialog_title("New branch"))
             .child(field_row("NAME", dialog.name.clone()))
             .children(live.map(|message| div().text_sm().text_color(theme::error()).child(message)))
             .child(field_row("STARTS FROM", dialog.start.clone()))
@@ -422,54 +395,26 @@ pub(crate) fn checkbox(
 
 /// Cancel and the create button; the button waits while a create runs.
 fn buttons(pending: bool, allowed: bool, cx: &Context<StatusView>) -> Div {
-    let create: Stateful<Div> = div()
-        .id("new-branch-create")
-        .px_3()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .rounded_md()
-        .bg(theme::accent())
-        .text_color(theme::on_accent())
-        .font_weight(FontWeight::MEDIUM)
-        .when(!allowed || pending, |this| this.opacity(0.5))
-        .when(allowed && !pending, gpui::Styled::cursor_pointer)
-        .child(if pending {
-            "Creating…"
-        } else {
-            "Create branch"
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                this.submit_new_branch(cx);
-            }),
-        );
-    div()
-        .flex()
-        .flex_row()
-        .justify_end()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .id("new-branch-cancel")
-                .px_3()
-                .h(px(26.))
-                .flex()
-                .items_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme::text())
-                .child("Cancel")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                        this.close_new_branch_dialog(window, cx);
-                    }),
-                ),
+    components::dialog_buttons([
+        components::action(
+            "new-branch-cancel",
+            "Cancel",
+            Tone::Quiet,
+            cx.listener(|this, _, window, cx| this.close_new_branch_dialog(window, cx)),
+        ),
+        components::action(
+            "new-branch-create",
+            if pending {
+                "Creating…"
+            } else {
+                "Create branch"
+            },
+            Tone::Primary,
+            cx.listener(|this, _, _, cx| this.submit_new_branch(cx)),
         )
-        .child(create)
+        .disabled(!allowed || pending)
+        .when(pending, |button| button.opacity(0.5)),
+    ])
 }
 
 #[cfg(test)]
