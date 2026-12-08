@@ -66,23 +66,31 @@ const BRAND: &[(&str, &[u8])] = &[
     ),
 ];
 
+/// Ours first; GPUI Kit's own icons (its search field, its menus) after them.
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS
+        let ours = ICONS
             .iter()
             .chain(BRAND)
             .find(|(name, _)| *name == path)
-            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
+            .map(|(_, bytes)| Cow::Borrowed(*bytes));
+        match ours {
+            Some(bytes) => Ok(Some(bytes)),
+            // The kit says a missing file is an error; ours says nothing is there.
+            None => Ok(gpui::assets::Assets.load(path).ok().flatten()),
+        }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICONS
+        let mut names: Vec<SharedString> = ICONS
             .iter()
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| SharedString::from(*name))
-            .collect())
+            .collect();
+        names.extend(gpui::assets::Assets.list(path)?);
+        Ok(names)
     }
 }
 

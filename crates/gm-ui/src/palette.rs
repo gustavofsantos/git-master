@@ -259,7 +259,17 @@ impl Palette {
         self.hits.len()
     }
 
+    /// The index in `lines()` of the highlighted line.
+    #[cfg(test)]
+    pub(crate) fn highlight_line(&self) -> Option<usize> {
+        self.lines().iter().position(|line| match line {
+            Line::Row { highlighted, .. } | Line::MoreDisabled { highlighted, .. } => *highlighted,
+            Line::Header(_) => false,
+        })
+    }
+
     /// Up and down: moves the highlight over the choosable lines and stops at both ends.
+    #[cfg(test)]
     pub(crate) fn move_highlight(&mut self, down: bool) {
         let count = self.choosable().len();
         if count == 0 {
@@ -403,14 +413,6 @@ impl Palette {
             }
         }
         lines
-    }
-
-    /// The index in `lines()` of the highlighted line, for scrolling it into view.
-    pub(crate) fn highlight_line(&self) -> Option<usize> {
-        self.lines().iter().position(|line| match line {
-            Line::Row { highlighted, .. } | Line::MoreDisabled { highlighted, .. } => *highlighted,
-            Line::Header(_) => false,
-        })
     }
 }
 

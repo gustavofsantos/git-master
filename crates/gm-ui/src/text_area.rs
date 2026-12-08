@@ -68,7 +68,6 @@ pub struct TextArea {
     /// A text set since the last frame, for the kit's state.
     pending: bool,
     placeholder: SharedString,
-    placeholder_pending: bool,
     min_lines: usize,
     max_lines: usize,
     style: TextStyle,
@@ -83,7 +82,6 @@ impl TextArea {
             text: String::new(),
             pending: false,
             placeholder: placeholder.to_owned().into(),
-            placeholder_pending: false,
             min_lines: 3,
             max_lines: 10,
             style: TextStyle::default(),
@@ -130,15 +128,6 @@ impl TextArea {
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.set_text("", cx);
-    }
-
-    /// Changes the text shown while the box is empty.
-    pub fn set_placeholder(&mut self, placeholder: &str, cx: &mut Context<Self>) {
-        if self.placeholder.as_ref() != placeholder {
-            self.placeholder = placeholder.to_owned().into();
-            self.placeholder_pending = true;
-            cx.notify();
-        }
     }
 
     /// Gives the keyboard to the box.
@@ -189,7 +178,6 @@ impl TextArea {
         };
         self.kit = Some((kit, subscription));
         self.pending = false;
-        self.placeholder_pending = false;
         if was_focused {
             let handle = self.focus_handle(cx);
             window.focus(&handle, cx);
@@ -216,18 +204,6 @@ impl TextArea {
                 Kit::Lines(state) => {
                     state.update(cx, |state, cx| state.set_value(text, window, cx));
                 }
-            }
-        }
-        if self.placeholder_pending {
-            self.placeholder_pending = false;
-            let placeholder = self.placeholder.clone();
-            match kit {
-                Kit::Line(state) => state.update(cx, |state, cx| {
-                    state.set_placeholder(placeholder, window, cx);
-                }),
-                Kit::Lines(state) => state.update(cx, |state, cx| {
-                    state.set_placeholder(placeholder, window, cx);
-                }),
             }
         }
     }
