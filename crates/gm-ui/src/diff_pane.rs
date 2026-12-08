@@ -4,15 +4,19 @@
 //! rows and the selection rules live in `diff_rows`; this file draws them and
 //! maps keys and clicks onto them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use gm_schema::{Change, CommitFile, FileDiff, LineKind, PlacedThread, ReviewStatus, StageTarget};
+use gm_schema::{
+    Change, CommitFile, FileDiff, HighlightSpan, LineKind, PlacedThread, ReviewStatus, StageTarget,
+};
+use gm_view::diff_marks;
 use gm_view::review::{ThreadPart, Turn};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyBinding, Pixels, Render, ScrollEvent, ScrollStrategy, UniformListScrollHandle,
-    Window, actions, div, font, prelude::*, px, uniform_list,
+    AnyElement, App, ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight,
+    HighlightStyle, Hsla, IntoElement, KeyBinding, Pixels, Render, ScrollEvent, ScrollStrategy,
+    StyledText, UnderlineStyle, UniformListScrollHandle, Window, actions, div, font, prelude::*,
+    px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
@@ -22,8 +26,8 @@ use crate::diff_rows::{
     concat_hunks, controls, default_side, file_at_row, file_notice, file_open_line,
     hunk_header_text, hunk_selection_count, hunks_of, max_scroll_columns, next_changed_line,
     next_hunk_header, no_newline_mark, notice_text, open_file_refusal, open_target, press,
-    prev_changed_line, prev_hunk_header, scroll_padding, skip_columns, split_cell_on_cursor,
-    split_new_lines, split_pairs, split_rows, step_from_top, unified_new_lines,
+    prev_changed_line, prev_hunk_header, scroll_padding, split_cell_on_cursor, split_new_lines,
+    split_pairs, split_rows, step_from_top, unified_new_lines,
 };
 use crate::icon::{self, Icon};
 use crate::shell_history::{change_color, file_counts, path_label};
@@ -273,6 +277,21 @@ const THREAD_PADDING: f32 = 10.;
 /// The width the text of a thread is cut to before the list was ever measured.
 const FALLBACK_WRAP: f32 = 640.;
 
+/// What a hunk's lines are drawn with beyond their text.
+struct HunkMarks {
+    /// The changed part of each line, against the line it replaces.
+    words: Vec<Option<Range<usize>>>,
+    /// The syntax spans of each line; all empty when the hunk is not colored.
+    spans: Vec<Vec<HighlightSpan>>,
+    /// Whether the hunk has syntax colors. Its plain text is then the code's text color, not
+    /// the added or removed color.
+    colored: bool,
+}
+
+/// The most diff lines a pane colors by syntax. Past it the lines are drawn plain, so a large
+/// diff opens as fast as before.
+const SYNTAX_LINE_LIMIT: usize = 4_000;
+
 /// Visual mode: where it started, and the selection made before it.
 struct Visual {
     anchor: usize,
@@ -327,6 +346,8 @@ pub struct DiffPane {
     base_of_slot: Vec<usize>,
     /// The file of each hunk of a stack, by hunk index.
     hunk_file: Vec<usize>,
+    /// The word marks and syntax colors of each hunk, by side and hunk index.
+    marks: HashMap<(Side, usize), HunkMarks>,
     /// The width the threads' text was cut to: the list's, when it was last drawn.
     wrap_width: Pixels,
 }
@@ -386,6 +407,7 @@ impl DiffPane {
             slot_of_base: Vec::new(),
             base_of_slot: Vec::new(),
             hunk_file: Vec::new(),
+            marks: HashMap::new(),
             wrap_width: px(0.),
         }
     }
@@ -495,6 +517,7 @@ impl DiffPane {
         self.pending = None;
         self.discard_armed = None;
         self.cursor = 0;
+        self.rebuild_marks();
         self.rebuild_slots(cx);
         self.scroll_to_file(focus);
         // The list measures its rows on the frame after its rows change, and a
@@ -674,7 +697,99 @@ impl DiffPane {
     }
 
     /// Rebuilds the unified rows and their split pairing for the shown side.
+    /// Works out the word marks and syntax colors of every hunk on both sides.
+    fn rebuild_marks(&mut self) {
+        self.marks.clear();
+        let mut budget = SYNTAX_LINE_LIMIT;
+        for side in [Side::Unstaged, Side::Staged] {
+            let diff = match side {
+                Side::Unstaged => self.unstaged.as_ref(),
+                Side::Staged => self.staged.as_ref(),
+            };
+            let Some(diff) = diff else { continue };
+            for (index, hunk) in diff.hunks.iter().enumerate() {
+                let path = if diff.path.is_empty() {
+                    self.hunk_file
+                        .get(index)
+                        .and_then(|file| self.stack_files.get(*file))
+                        .map_or("", |file| file.path.as_str())
+                } else {
+                    diff.path.as_str()
+                };
+                let language = (budget >= hunk.lines.len())
+                    .then(|| gm_core::syntax::language_for_path(path))
+                    .flatten();
+                let spans = language.map(|language| {
+                    budget -= hunk.lines.len();
+                    diff_marks::hunk_spans(hunk, language)
+                });
+                let colored = spans
+                    .as_ref()
+                    .is_some_and(|spans| spans.iter().any(|line| !line.is_empty()));
+                self.marks.insert(
+                    (side, index),
+                    HunkMarks {
+                        words: diff_marks::word_marks(hunk),
+                        spans: spans.unwrap_or_default(),
+                        colored,
+                    },
+                );
+            }
+        }
+    }
+
+    /// The text of line `key` from the scrolled column, colored by syntax and with its word
+    /// mark. `plain` colors the text no syntax role names.
+    fn line_text(&self, key: LineKey, text: &str, plain: Hsla) -> StyledText {
+        let (side, hunk_index, line_index) = key;
+        let marks = self.marks.get(&(side, hunk_index));
+        let spans = marks
+            .and_then(|marks| marks.spans.get(line_index))
+            .map_or(&[][..], Vec::as_slice);
+        let word = marks
+            .and_then(|marks| marks.words.get(line_index))
+            .and_then(Option::as_ref);
+        let plain = if marks.is_some_and(|marks| marks.colored) {
+            theme::text()
+        } else {
+            plain
+        };
+        let kind = self
+            .diffs()
+            .hunk(side, hunk_index)
+            .and_then(|hunk| hunk.lines.get(line_index))
+            .map(|line| line.kind);
+        // The changed words get a stronger tint and a line under them in the line's own color:
+        // the tint alone stays faint so every syntax color keeps its contrast on it.
+        let word = word.filter(|_| kind.is_some_and(|kind| kind != LineKind::Context));
+        let (word_bg, word_line) = match kind {
+            Some(LineKind::Added) => (theme::added_word_bg(), theme::added_fg()),
+            _ => (theme::removed_word_bg(), theme::removed_fg()),
+        };
+        let mut shown = String::new();
+        let mut highlights = Vec::new();
+        for piece in diff_marks::line_pieces(text, self.scroll_columns, spans, word) {
+            let start = shown.len();
+            shown.push_str(&piece.text);
+            highlights.push((
+                start..shown.len(),
+                HighlightStyle {
+                    color: Some(piece.role.map_or(plain, theme::syntax)),
+                    background_color: piece.marked.then_some(word_bg),
+                    underline: piece.marked.then_some(UnderlineStyle {
+                        thickness: px(1.),
+                        color: Some(word_line),
+                        wavy: false,
+                    }),
+                    ..HighlightStyle::default()
+                },
+            ));
+        }
+        StyledText::new(shown).with_highlights(highlights)
+    }
+
     fn rebuild_rows(&mut self, cx: &App) {
+        self.rebuild_marks();
         self.rows = build_rows(self.diffs(), self.side);
         self.split = split_rows(self.diffs(), self.side);
         self.rebuild_slots(cx);
@@ -951,8 +1066,7 @@ impl DiffPane {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .child(code_with_mark(
-                        skip_columns(&line.text, self.scroll_columns).to_owned(),
-                        text_colour,
+                        self.line_text(cell.key, &line.text, text_colour),
                         line.no_newline,
                     )),
             )
@@ -1493,8 +1607,7 @@ impl DiffPane {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .child(code_with_mark(
-                        skip_columns(&line.text, self.scroll_columns).to_owned(),
-                        text_colour,
+                        self.line_text(key, &line.text, text_colour),
                         line.no_newline,
                     )),
             )
@@ -2248,12 +2361,12 @@ fn text_row(text: &str, colour: Hsla) -> AnyElement {
 /// A line's text, then git's no-newline mark after it in muted colour when the
 /// line has no newline at the end of its file. The text is not cut short by the
 /// mark: both are kept on one line and the cell clips the end.
-fn code_with_mark(text: String, colour: Hsla, no_newline: bool) -> Div {
+fn code_with_mark(text: StyledText, no_newline: bool) -> Div {
     div()
         .flex()
         .flex_row()
         .items_center()
-        .child(div().flex_none().text_color(colour).child(text))
+        .child(div().flex_none().child(text))
         .when(no_newline, |row| {
             row.child(
                 div()

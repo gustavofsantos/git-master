@@ -931,17 +931,23 @@ pub fn change_counts(hunks: &[Hunk]) -> (usize, usize) {
         })
 }
 
-/// The header line of a hunk, as shown in the list.
+/// The header line of a hunk, as shown in the list: the code it is in (git's function
+/// context), or else the lines it spans on the new side (the old side for a deletion). The
+/// `@@` ranges are left out; the line numbers in the gutter say the same.
 pub fn hunk_header_text(hunk: &Hunk) -> String {
-    let mut text = format!(
-        "@@ -{},{} +{},{} @@",
-        hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines
-    );
-    if !hunk.header.is_empty() {
-        text.push(' ');
-        text.push_str(&hunk.header);
+    let context = hunk.header.trim();
+    if !context.is_empty() {
+        return context.to_owned();
     }
-    text
+    let (start, count) = if hunk.new_lines == 0 {
+        (hunk.old_start, hunk.old_lines)
+    } else {
+        (hunk.new_start, hunk.new_lines)
+    };
+    match count {
+        0 | 1 => format!("Line {start}"),
+        _ => format!("Lines {start}\u{2013}{}", start + count - 1),
+    }
 }
 
 fn index_u32(index: usize) -> u32 {
@@ -1434,15 +1440,19 @@ mod tests {
     }
 
     #[test]
-    fn hunk_header_text_has_both_spans_and_the_context() {
+    fn hunk_header_text_is_the_context_or_the_lines_it_spans() {
         let mut h = simple("h");
         h.old_start = 4;
         h.old_lines = 3;
         h.new_start = 5;
         h.new_lines = 2;
-        assert_eq!(hunk_header_text(&h), "@@ -4,3 +5,2 @@");
-        h.header = "fn main()".to_owned();
-        assert_eq!(hunk_header_text(&h), "@@ -4,3 +5,2 @@ fn main()");
+        assert_eq!(hunk_header_text(&h), "Lines 5\u{2013}6");
+        h.new_lines = 0;
+        assert_eq!(hunk_header_text(&h), "Lines 4\u{2013}6");
+        h.old_lines = 1;
+        assert_eq!(hunk_header_text(&h), "Line 4");
+        h.header = " fn main() {".to_owned();
+        assert_eq!(hunk_header_text(&h), "fn main() {");
     }
 
     #[test]
