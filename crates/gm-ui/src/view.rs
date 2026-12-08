@@ -1427,12 +1427,8 @@ impl StatusView {
         window_chrome::header_bar(window)
             .h(title_bar::HEIGHT)
             .child(window_chrome::no_drag_shrinking(self.title_block(cx)))
-            .child(match self.context_zone(cx) {
-                Some(zone) => window_chrome::no_drag_shrinking(zone).flex_1(),
-                None => div().flex_1(),
-            })
-            .child(div().flex_none().text_color(theme::muted()).child(loading))
-            .child(window_chrome::no_drag(self.toolbar(cx)))
+            .child(window_chrome::no_drag(self.search_pill(cx)).flex_1())
+            .child(self.title_end(loading))
             .children(
                 window_chrome::draws_frame(window).then(|| window_chrome::window_controls(window)),
             )
