@@ -16,10 +16,10 @@ pub fn bind<A: Action>(keys: &'static str, action: A, context: Option<&str>) -> 
 
 /// `keys` with `secondary-` replaced by this platform's modifier.
 pub fn resolve(keys: &'static str) -> &'static str {
+    static RESOLVED: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
     if !keys.contains("secondary-") {
         return keys;
     }
-    static RESOLVED: OnceLock<Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
     let mut resolved = RESOLVED
         .get_or_init(Mutex::default)
         .lock()

@@ -571,7 +571,7 @@ impl StatusView {
         let fields = dialog.fields();
         let current = fields
             .iter()
-            .position(|area| area.read(cx).is_focused(window))
+            .position(|area| area.read(cx).is_focused(window, cx))
             .unwrap_or(fields.len() - 1);
         let next = fields[(current + 1) % fields.len()].clone();
         next.update(cx, |area, cx| area.focus(window, cx));
