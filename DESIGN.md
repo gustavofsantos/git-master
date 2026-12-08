@@ -304,8 +304,10 @@ The ghost shows the file name. A target row that accepts is highlighted with a h
 ### Diff
 
 - Unified (default) or Split; the choice is shared by every diff and saved in Git config (`gitmaster.diffLayout`).
-- Added and removed lines tinted with `added_bg` / `removed_bg`, text stays `text`; gutters show line numbers in `muted`. No line wrap; horizontal scroll, both sides together in Split.
-- Word-level marks only in visible hunks. Moved code and whitespace filters are display only; staging always uses the exact diff.
+- Added and removed lines tinted with `added_bg` / `removed_bg`; the code keeps its syntax colors (plain text in `text`); gutters show line numbers in `muted`. No line wrap; horizontal scroll, both sides together in Split.
+- Chunk header: the function context git gives, else `Lines a–b`; never the raw `@@` ranges.
+- Word-level marks: the part of a changed line that differs from its pair gets `added_word_bg` / `removed_word_bg` and a 1px underline in `added_fg` / `removed_fg`. The tint stays faint so every syntax color keeps 4.5:1 on it; the underline carries the mark.
+- Moved code and whitespace filters are display only; staging always uses the exact diff.
 - Binary files say so instead of drawing lines.
 
 ## Interaction

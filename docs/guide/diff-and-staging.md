@@ -15,9 +15,15 @@ The **Staged | Unstaged** selector in the diff header chooses the side you look 
 
 The header is one row. It shows the file path, then the totals, such as `+5 −1 · 2 chunks`. On the right it has the **Staged | Unstaged** selector and the **Unified | Split** selector.
 
+## Reading changed lines
+
+Added lines are tinted green and removed lines red, and the code keeps its syntax colors. When a line changed only in part, the words that differ from the line it replaces are underlined and tinted more strongly, on both the removed and the added line. A line that changed almost everywhere has no such mark.
+
+A very large diff is drawn without syntax colors, so it opens as fast as a small one.
+
 ## Stage and unstage chunks
 
-A chunk is a block of changed lines. Each chunk starts with a `@@` header line, and its buttons sit on that line:
+A chunk is a block of changed lines. Each chunk starts with a header line that names the code it is in, such as `fn main() {`, or the lines it spans, such as `Lines 12–18`, when there is no such name. The chunk's buttons sit on that line:
 
 - **Discard Chunk** throws away the chunk's changes. Click it, and the header asks **Discard this chunk?** with **Discard** and **Cancel** buttons. Only the Unstaged side can discard. On the Staged side the button is dimmed and does nothing.
 - **Stage Chunk** stages the chunk. On the Staged side, the button reads **Unstage Chunk** and unstages it.

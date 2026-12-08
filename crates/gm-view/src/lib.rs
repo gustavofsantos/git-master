@@ -4,6 +4,7 @@
 //! terminal.
 
 pub mod conflict;
+pub mod diff_marks;
 pub mod diff_rows;
 pub mod history_graph;
 pub mod merge_rows;
