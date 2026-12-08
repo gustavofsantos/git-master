@@ -15,7 +15,7 @@ The documentation in `docs/` describes the product as it works today. A change t
 ## Toolchain pitfalls
 
 - **Linux packages.** Building needs `build-essential pkg-config libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev`. Running the window headless also needs `xvfb xdotool scrot imagemagick mesa-vulkan-drivers` (lavapipe). `scripts/setup-dev.sh` installs both sets.
-- **`PATH`.** A distro `rustc` earlier on `PATH` than `~/.cargo/bin` breaks the build (E0514, clippy failing in dependencies). Put `~/.cargo/bin` first. A container may ship a `rustc` older than `rust-toolchain.toml` asks for: run `rustup update stable`.
+- **`PATH`.** A distro `rustc` earlier on `PATH` than `~/.cargo/bin` breaks the build (E0514, clippy failing in dependencies). Put `~/.cargo/bin` first. A container may ship a `rustc` older than `rust-toolchain.toml` asks for: run `rustup update stable`. GPUI Kit needs Rust 1.100 or later (`std::mem::DropGuard`); an older stable fails with E0658 `drop_guard`.
 - **macOS.** GPUI Kit builds GPUI with the `runtime_shaders` feature, so the Command Line Tools are enough; no full Xcode.
 - **Lints.** Clippy pedantic is on for the workspace. Fix the warning instead of adding an `allow`; when a `match` grows past the line limit, move an arm into a method.
 
