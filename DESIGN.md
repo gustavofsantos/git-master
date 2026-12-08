@@ -255,7 +255,7 @@ Twelve syntax roles; plain names keep `text`. Each color keeps 4.5:1 on the edit
 
 ## Components
 
-Every component below is built on GPUI Kit: buttons, checkboxes, dialogs, hints and tabs through `crates/gm-ui/src/components.rs`, the design's vocabulary on the kit; text boxes through `text_area.rs`; context, repository and branch menus on the kit's popup menu; the palette, Quick Open and the branch list on the kit's command list; panel edges on the kit's resize handle. A screen composes those and never styles a control by hand. A new component, or a v2 change to one, goes there first, so every screen picks it up.
+Every component below is built on GPUI Kit: buttons (the action ladder: `action` by tone, `inline_action`, `icon_action`), switches (`segmented`), checkboxes, dialogs, hints and tabs through `crates/gm-ui/src/components.rs`, the design's vocabulary on the kit; text boxes through `text_area.rs`; context, repository and branch menus on the kit's popup menu; the palette, Quick Open and the branch list on the kit's command list; panel edges on the kit's resize handle. A screen composes those and never styles a control by hand. A new component, or a v2 change to one, goes there first, so every screen picks it up.
 
 ### Buttons
 

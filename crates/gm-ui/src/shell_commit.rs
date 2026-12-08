@@ -1,11 +1,10 @@
 //! The commit box at the bottom of the left column: the message, its subject
 //! counter and hint, and the Commit button under it.
 
-use gpui::{
-    Context, Div, KeyDownEvent, MouseButton, MouseDownEvent, Stateful, div, prelude::*, px,
-};
+use gpui::{Context, Div, KeyDownEvent, div, prelude::*, px};
 
 use crate::action_registry::{Action, Args};
+use crate::components;
 use crate::composer;
 use crate::name_fit::{self, name_label};
 use crate::resize::{self, COMMIT};
@@ -16,41 +15,37 @@ use crate::view::StatusView;
 /// The subject length a commit should not pass.
 const SUBJECT_LIMIT: usize = 72;
 
-/// The commit button under the message box: the dark primary button when enabled, the panel with
-/// muted text and an outline when not, so the label stays readable. A click commits.
-fn commit_button(branch: &str, enabled: bool, cx: &mut Context<StatusView>) -> Stateful<Div> {
-    let muted = theme::muted();
-    // Enabled: the dark primary button. Disabled: the panel with muted text
-    // and an outline, so the label stays readable.
-    let (button_fill, button_text, button_edge) = if enabled {
-        (theme::text(), theme::ground(), theme::text())
+/// The commit button under the message box: the page's primary action when it
+/// can run; outlined with muted text when not, still taking the click so the
+/// action says why.
+fn commit_button(
+    branch: &str,
+    enabled: bool,
+    cx: &mut Context<StatusView>,
+) -> gpui::component::button::Button {
+    let tone = if enabled {
+        components::Tone::Primary
     } else {
-        (theme::panel(), muted, theme::hairline_strong())
+        components::Tone::Quiet
     };
     let full = branch.to_owned();
-    div()
-        .id("commit-button")
-        .w_full()
-        .when(name_fit::needs_hover(&full), |this| {
-            this.tooltip(crate::components::hint(full))
-        })
-        .h(px(28.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_md()
-        .border_1()
-        .border_color(button_edge)
-        .bg(button_fill)
-        .text_color(button_text)
-        .cursor_pointer()
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.run_action(Action::Commit, &Args::None, window, cx);
-            }),
-        )
-        .child(commit_label(branch))
+    components::action_with(
+        "commit-button",
+        commit_label(branch),
+        tone,
+        cx.listener(|this, _: &gpui::ClickEvent, window, cx| {
+            this.run_action(Action::Commit, &Args::None, window, cx);
+        }),
+    )
+    .w_full()
+    .h(px(28.))
+    .when(!enabled, |button| {
+        button
+            .border_1()
+            .border_color(theme::hairline_strong())
+            .text_color(theme::muted())
+    })
+    .when(name_fit::needs_hover(&full), |button| button.tooltip(full))
 }
 
 impl StatusView {

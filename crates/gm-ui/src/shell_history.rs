@@ -492,35 +492,22 @@ pub(crate) fn action_button(
     target: &Args,
     ctx: &ActionContext<'_>,
     cx: &Context<StatusView>,
-) -> Stateful<Div> {
+) -> gpui::component::button::Button {
     let refusal = action.enabled(target, ctx).err();
     let colour = match refusal {
         Some(_) => theme::muted(),
         None if action.destructive() => theme::removed_fg(),
         None => theme::text(),
     };
-    let button = div()
-        .id(id)
-        .flex_none()
-        .px_2()
-        .h(px(24.))
-        .flex()
-        .items_center()
-        .rounded_sm()
-        .border_1()
-        .border_color(theme::button_border())
-        .text_xs()
-        .text_color(colour)
-        .child(label)
-        .on_mouse_down(MouseButton::Left, {
-            let target = target.clone();
-            cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                this.run_action(action, &target, window, cx);
-            })
-        });
+    let target = target.clone();
+    let button = crate::components::inline_action(id, label, colour).on_click(cx.listener(
+        move |this, _: &gpui::ClickEvent, window, cx| {
+            this.run_action(action, &target, window, cx);
+        },
+    ));
     match refusal {
-        None => button.cursor_pointer(),
-        Some(reason) => button.tooltip(crate::components::hint(reason)),
+        None => button,
+        Some(reason) => button.tooltip(reason),
     }
 }
 

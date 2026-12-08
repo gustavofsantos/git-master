@@ -789,37 +789,21 @@ impl DiffPane {
 
     /// The "Unified | Split" switch in the file header.
     fn layout_selector(&self, cx: &Context<Self>) -> Div {
-        let segment = |layout: Layout, label: &'static str| {
-            let active = self.layout == layout;
-            div()
-                .id(label)
-                .px_2()
-                .h(px(22.))
-                .flex()
-                .items_center()
-                .rounded_sm()
-                .cursor_pointer()
-                .when(active, |this| {
-                    this.bg(theme::panel())
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text())
-                })
-                .when(!active, |this| this.text_color(theme::muted()))
-                .child(label)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.choose_layout(layout, cx);
-                }))
-        };
-        div().flex_none().child(
-            div()
-                .p(px(2.))
-                .flex()
-                .flex_row()
-                .rounded_md()
-                .bg(theme::selected_row())
-                .child(segment(Layout::Unified, "Unified"))
-                .child(segment(Layout::Split, "Split")),
-        )
+        let view = cx.entity().downgrade();
+        let selected = usize::from(self.layout == Layout::Split);
+        div().flex_none().child(crate::components::segmented(
+            "diff-layout",
+            &["Unified", "Split"],
+            selected,
+            move |index, _, cx| {
+                let layout = if index == 0 {
+                    Layout::Unified
+                } else {
+                    Layout::Split
+                };
+                let _ = view.update(cx, |this, cx| this.choose_layout(layout, cx));
+            },
+        ))
     }
 
     /// One row of the list: a row of the diff, or of a thread under it.
@@ -1243,39 +1227,23 @@ impl DiffPane {
         Some(row)
     }
 
-    /// The two-way switch "Staged | Unstaged", styled like the sidebar's.
+    /// The two-way switch "Staged | Unstaged".
     fn side_selector(&self, cx: &Context<Self>) -> Div {
-        let segment = |side: Side, label: &'static str| {
-            let active = self.side == side;
-            div()
-                .id(label)
-                .px_2()
-                .h(px(22.))
-                .flex()
-                .items_center()
-                .rounded_sm()
-                .cursor_pointer()
-                .when(active, |this| {
-                    this.bg(theme::panel())
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text())
-                })
-                .when(!active, |this| this.text_color(theme::muted()))
-                .child(label)
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.select_side(side, cx);
-                }))
-        };
-        div().flex_none().child(
-            div()
-                .p(px(2.))
-                .flex()
-                .flex_row()
-                .rounded_md()
-                .bg(theme::selected_row())
-                .child(segment(Side::Staged, "Staged"))
-                .child(segment(Side::Unstaged, "Unstaged")),
-        )
+        let view = cx.entity().downgrade();
+        let selected = usize::from(self.side == Side::Unstaged);
+        div().flex_none().child(crate::components::segmented(
+            "diff-side",
+            &["Staged", "Unstaged"],
+            selected,
+            move |index, _, cx| {
+                let side = if index == 0 {
+                    Side::Staged
+                } else {
+                    Side::Unstaged
+                };
+                let _ = view.update(cx, |this, cx| this.select_side(side, cx));
+            },
+        ))
     }
 
     /// The bar at the bottom of the pane while the selection splits a pair.
@@ -2319,23 +2287,9 @@ fn chunk_button(
     label: &'static str,
     enabled: bool,
     text: gpui::Hsla,
-) -> gpui::Stateful<Div> {
-    let button = div()
-        .id(id)
-        .h(px(ROW_HEIGHT - 4.))
-        .px_2()
-        .flex()
-        .items_center()
-        .rounded_sm()
-        .border_1()
-        .border_color(theme::button_border())
-        .text_color(text)
-        .child(label);
-    if enabled {
-        button.cursor_pointer()
-    } else {
-        button
-    }
+) -> gpui::component::button::Button {
+    use crate::components::Disableable as _;
+    crate::components::inline_action(id, label, text).disabled(!enabled)
 }
 
 /// Binds the pane's keys; called once at startup.

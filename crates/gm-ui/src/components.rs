@@ -1,22 +1,28 @@
 //! `GitMaster`'s component collection: the v2 design's vocabulary, built on GPUI
 //! Kit. Screens compose these and never style a button or a dialog by hand.
 //!
-//! - Actions, from loud to quiet: `primary` (the one filled button of a
-//!   surface), `destructive` (the confirm of a dialog that deletes), `quiet`
-//!   (no fill: Cancel, row buttons).
+//! - Actions, from loud to quiet (the v2 action ladder): `action` with
+//!   `Tone::Primary` (the one filled button of a surface), `Tone::Destructive`
+//!   (the confirm of a dialog that deletes) or `Tone::Quiet` (no fill:
+//!   Cancel); `inline_action` (outlined, for a row, a chunk or a panel);
+//!   `icon_action` (a glyph with a hint, such as + and ×).
+//! - Choices: `segmented` (a two- or three-way switch), `tabs`, `check_row`,
+//!   `selection_mark`.
 //! - Dialogs: `dialog_layer` (centred under the top, closes on a click
 //!   outside, keeps Tab inside), `dialog_panel` (the floating panel),
 //!   `dialog_title`, `dialog_text`, `dialog_error` and `dialog_buttons`.
 
 pub use gpui::component::Disableable;
+use gpui::component::Selectable as _;
 use gpui::component::Sizable as _;
-use gpui::component::button::{Button, ButtonVariants as _};
+use gpui::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui::component::checkbox::Checkbox;
 use gpui::component::tab::{Tab, TabBar};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, SharedString, Styled as _, Window, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    px,
 };
 
 use crate::theme;
@@ -50,6 +56,94 @@ pub fn action(
         .small()
         .h(px(BUTTON_HEIGHT))
         .font_weight(FontWeight::MEDIUM)
+        .on_click(on_click);
+    match tone {
+        Tone::Primary => button.primary(),
+        Tone::Destructive => button.danger(),
+        Tone::Quiet => button.ghost(),
+    }
+}
+
+/// An outlined small action for a row, a chunk header or a detail panel; give
+/// it `.on_click`. A muted one may still take the click, so the action can say
+/// why it cannot run.
+pub fn inline_action(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    colour: gpui::Hsla,
+) -> Button {
+    Button::new(id)
+        .label(label)
+        .xsmall()
+        .outline()
+        .text_color(colour)
+}
+
+/// A glyph-only action (+, ×) with its hint; quiet until hovered. Its press
+/// and click stop here, so the row or header under it never sees them.
+pub fn icon_action(
+    id: impl Into<SharedString>,
+    glyph: impl IntoElement,
+    hint_text: impl Into<SharedString>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    let id: SharedString = id.into();
+    div()
+        .id(id.clone())
+        .flex_none()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            Button::new(SharedString::from(format!("{id}-button")))
+                .ghost()
+                .xsmall()
+                .text_color(theme::muted())
+                .child(glyph)
+                .tooltip(hint_text)
+                .on_click(move |event, window, cx| {
+                    cx.stop_propagation();
+                    on_click(event, window, cx);
+                }),
+        )
+}
+
+/// A switch between a few labels, the chosen one raised. `on_select` gets the
+/// index clicked.
+pub fn segmented(
+    id: impl Into<gpui::ElementId>,
+    labels: &[&'static str],
+    selected: usize,
+    on_select: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> ButtonGroup {
+    let id: gpui::ElementId = id.into();
+    ButtonGroup::new(id.clone())
+        .xsmall()
+        .children(labels.iter().enumerate().map(|(index, label)| {
+            Button::new(SharedString::from(format!("{id}-{index}")))
+                .label(*label)
+                .ghost()
+                .selected(index == selected)
+        }))
+        .on_click(move |chosen, window, cx| {
+            if let Some(index) = chosen.first() {
+                on_select(*index, window, cx);
+            }
+        })
+}
+
+/// `action` whose label is an element rather than text, such as a branch
+/// name cut to fit.
+pub fn action_with(
+    id: impl Into<gpui::ElementId>,
+    content: impl IntoElement,
+    tone: Tone,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Button {
+    let button = Button::new(id)
+        .small()
+        .h(px(BUTTON_HEIGHT))
+        .font_weight(FontWeight::MEDIUM)
+        .child(content)
         .on_click(on_click);
     match tone {
         Tone::Primary => button.primary(),
