@@ -908,6 +908,16 @@ pub enum Event {
         /// The Review message of each branch that has one, by branch name.
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         messages: std::collections::BTreeMap<String, String>,
+        /// The repository's agent reviewers, by name.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        reviewers: Vec<crate::Reviewer>,
+        /// Every verdict kept, one per reviewer and branch.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        verdicts: Vec<crate::ReviewVerdict>,
+        /// The change the working tree holds now, to tell which verdicts judged it; `None` when
+        /// there is no verdict to compare, or it could not be read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snapshot: Option<crate::ReviewSnapshot>,
     },
     /// Answers `AddReviewComment`: the id of the new thread.
     ReviewCommentAdded {

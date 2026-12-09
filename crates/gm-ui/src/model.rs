@@ -1151,8 +1151,16 @@ impl Model {
                 id,
                 threads,
                 messages,
+                reviewers,
+                verdicts,
+                snapshot,
             } => {
-                self.review.listed(id, threads, messages);
+                let agents = crate::review::AgentReviews {
+                    reviewers,
+                    verdicts,
+                    snapshot,
+                };
+                self.review.listed(id, threads, messages, agents);
                 None
             }
             // The read opens the resolver; the staged note is the resolver's own.

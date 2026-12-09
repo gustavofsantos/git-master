@@ -2197,6 +2197,12 @@ impl DiffPane {
             .child(div().font_weight(FontWeight::SEMIBOLD).child(lines))
             .child(div().text_color(theme::muted()).child(format!("· {count}")))
             .child(tag(state_label(placed), state_colour(placed)))
+            .children(
+                placed
+                    .thread
+                    .severity
+                    .map(crate::shell_review_panel::severity_tag),
+            )
             .when(folded, |row| {
                 row.child(
                     div()

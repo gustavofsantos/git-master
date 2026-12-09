@@ -47,6 +47,8 @@ pub(crate) struct ReviewNotes {
     jump: Option<String>,
     /// The open comment "Next of N open comments" showed last.
     next: Option<usize>,
+    /// The person closed the Review panel beside the diff; its link in the header opens it.
+    pub(crate) panel_hidden: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -68,6 +70,7 @@ impl ReviewNotes {
             saving: None,
             jump: None,
             next: None,
+            panel_hidden: false,
             _subscriptions: subscriptions,
         }
     }

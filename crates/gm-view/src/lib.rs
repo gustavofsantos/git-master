@@ -10,4 +10,5 @@ pub mod history_graph;
 pub mod merge_rows;
 pub mod review;
 pub mod review_notes;
+pub mod review_panel;
 pub mod time;

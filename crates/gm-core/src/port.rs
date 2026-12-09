@@ -240,6 +240,15 @@ pub trait GitPort: Send {
         ))
     }
 
+    /// The change the working tree holds now, as a review judges it (`reviewers::snapshot`): the
+    /// content's tree and its merge base with the default base branch. Writes objects into the
+    /// object store through a copy of the index; never touches the index or the work tree.
+    fn review_snapshot(&self, _root: &Path) -> Result<gm_schema::ReviewSnapshot, GitError> {
+        Err(GitError(
+            "review snapshot is not supported by this adapter".into(),
+        ))
+    }
+
     /// Every value of `key` in the configuration the repository sees, in config
     /// order, following includes. Empty when the key is not set. Never records
     /// anything.
