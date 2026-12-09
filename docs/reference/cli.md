@@ -427,7 +427,7 @@ gitmaster review message "Start with the rounding; the CSV quoting can wait."
 gitmaster review message --clear
 ```
 
-With no text, `message` prints the Review message of the branch checked out, or nothing when it has none. With a text, it sets it; `--clear` removes it. `--branch <name>` works on another branch than the one checked out, and is needed on a detached `HEAD`. Anyone reads the message; only you set or remove it. Like the comments, it is kept inside the repository's `.git` folder and every worktree of the clone reads it. The [Review tab](../guide/review.md) of the window writes and reads the same message.
+With no text, `message` prints the Review message of the branch checked out, or nothing when it has none. With a text, it sets it; `--clear` removes it. `--branch <name>` works on another branch than the one checked out, and is needed on a detached `HEAD`. Anyone reads the message; only you set or remove it. Like the comments, it is kept inside the repository's `.git` folder and every worktree of the clone reads it. The [Review scope](../guide/review.md) of the window writes and reads the same message.
 
 ### Reviewers and verdicts
 
