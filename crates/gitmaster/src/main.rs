@@ -19,6 +19,48 @@ use gm_core::git::SubprocessGit;
 /// argument: it asks for the window.
 const APP_VAR: &str = "GITMASTER_APP";
 
+/// What `gitmaster plugins` prints: where the agent skills live and how to install them. The
+/// skills are in their own repository (docs/reference/cli.md, "Skills").
+const PLUGINS_HEADER: &str =
+    "The skills that teach coding agents to use this command line are a plugin in
+https://github.com/gustavofsantos/git-master-ai:
+
+  gitmaster        work through your review comments
+  create-reviewer  write an agent reviewer with one narrow point of view
+  run-reviewers    run every reviewer on the branch's change and record verdicts
+";
+
+const PLUGINS_CLAUDE: &str = "
+Claude Code:
+  claude plugin marketplace add gustavofsantos/git-master-ai
+  claude plugin install gitmaster@gitmaster
+  Update: claude plugin marketplace update gitmaster && claude plugin update gitmaster@gitmaster
+";
+
+const PLUGINS_CURSOR: &str = "
+Cursor:
+  Add https://github.com/gustavofsantos/git-master-ai as a plugin marketplace (dashboard:
+  Settings > Plugins > Import from Repo, or
+  cursor-agent plugin marketplace add https://github.com/gustavofsantos/git-master-ai)
+  and install the gitmaster plugin from it.
+";
+
+const PLUGINS_OTHER: &str = "
+Other agents that read skills: copy the folders of gitmaster/skills/ from that repository into
+~/.agents/skills (or ~/.claude/skills).
+";
+
+/// The text of `gitmaster plugins [claude|cursor]`, or `None` for a wrong command line.
+fn plugins_text(words: &[String]) -> Option<String> {
+    let body = match words {
+        [] => format!("{PLUGINS_CLAUDE}{PLUGINS_CURSOR}{PLUGINS_OTHER}"),
+        [tool] if tool == "claude" => PLUGINS_CLAUDE.to_owned(),
+        [tool] if tool == "cursor" => PLUGINS_CURSOR.to_owned(),
+        _ => return None,
+    };
+    Some(format!("{PLUGINS_HEADER}{body}"))
+}
+
 const HELP: &str = "gitmaster: a Git client for the desktop, the terminal and the command line.
 
 usage: gitmaster <command> [<args>]
@@ -29,6 +71,7 @@ Commands:
   review         Read and write local review comments on the code.
   worktree       List, find, create and remove worktrees.
   workspace      Create and look after workspaces of several repositories.
+  plugins        Show how to install the skills for coding agents (Claude Code, Cursor).
   manual [PAGE]  Print the manual.
 
   --version      Print the version.
@@ -67,6 +110,16 @@ fn main() {
             }
         },
         "manual" => manual_command(&words),
+        "plugins" => match plugins_text(&words) {
+            Some(text) => {
+                print!("{text}");
+                0
+            }
+            None => {
+                eprintln!("usage: gitmaster plugins [claude|cursor]");
+                2
+            }
+        },
         // The terminal companion: no window, no GPUI.
         "tui" => gm_tui::command(&words),
         name => engine_command(name, &words).unwrap_or_else(|| unknown(name)),
@@ -188,7 +241,25 @@ fn display_version<'a>(tag: Option<&'a str>, fallback: &'a str) -> &'a str {
 
 #[cfg(test)]
 mod tests {
-    use super::display_version;
+    use super::{display_version, plugins_text};
+
+    fn words(list: &[&str]) -> Vec<String> {
+        list.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    #[test]
+    fn plugins_shows_every_tool_or_the_one_named() {
+        let all = plugins_text(&[]).unwrap();
+        assert!(all.contains("claude plugin install gitmaster@gitmaster"));
+        assert!(all.contains("Cursor:"));
+        assert!(all.contains("~/.agents/skills"));
+        let claude = plugins_text(&words(&["claude"])).unwrap();
+        assert!(claude.contains("claude plugin marketplace add") && !claude.contains("Cursor:"));
+        let cursor = plugins_text(&words(&["cursor"])).unwrap();
+        assert!(cursor.contains("Cursor:") && !cursor.contains("claude plugin"));
+        assert!(plugins_text(&words(&["nope"])).is_none());
+        assert!(plugins_text(&words(&["claude", "cursor"])).is_none());
+    }
 
     #[test]
     fn version_comes_from_the_package() {
