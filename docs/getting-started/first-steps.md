@@ -122,6 +122,6 @@ To commit part of a file, stage single chunks from the diff instead. See [Diff a
 ## Where to go next
 
 - [Working Copy](../guide/working-copy.md) for the file list and the composer.
-- [Diff and staging](../guide/diff-and-staging.md) for chunks, lines and the Staged and Unstaged views.
+- [Diff and staging](../guide/diff-and-staging.md) for chunks, review comments and the Staged and Unstaged views.
 - [Branches](../guide/branches.md) for switching, creating and deleting branches.
 - [Command palette](../guide/command-palette.md) for every action in one list.

@@ -10,9 +10,10 @@ GitMaster shows the changes in your repository, the history and the branches, an
 
 Everything you do in a repository every day, without waiting for the UI.
 
-- **Working Copy** with staging per file, per chunk and per line, and a commit composer.
+- **Changes**: your branch against the default branch and your uncommitted files on one page, with staging per file and per chunk, and a commit composer.
+- **Review the diff** file by file: mark files **Viewed**, see which commit wrote each chunk, and leave review comments on lines.
 - **History** as a commit graph, with the files and diff of every commit.
-- **Branches and worktrees** one click away in the sidebar, plus fetch, pull and push.
+- **Branches, worktrees and workspaces**, each on its own page, plus fetch, pull and push from the palette.
 - **Command palette** (`Ctrl+K`, `⌘K` on macOS): every action, reachable from the keyboard.
 
 It is native and built for speed. Long lists stay smooth, and nothing blocks while Git works.
@@ -24,6 +25,11 @@ Move around the repository where you stand, without opening another tool.
 - **Quick Open** to jump to any file by name.
 - **Text search** with case, whole-word and regex options, grouped by file.
 - **A code viewer** with the folder tree, all local and instant.
+
+### Review with coding agents
+
+- **Review comments** that a coding agent reads and answers from its shell with `gitmaster review`.
+- **Agent reviewers**: write a reviewer for one risk of your system, and your coding agent runs it on the change and gives a verdict. Verdicts inform, they never block. The skills are in [git-master-ai](https://github.com/gustavofsantos/git-master-ai).
 
 ## Built to be trusted
 

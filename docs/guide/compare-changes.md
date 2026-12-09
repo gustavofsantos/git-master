@@ -23,11 +23,11 @@ The scope you choose lasts while the window is open. Opening another repository 
 
 The **against** scope shows what the branch you are on brings to its base, under **Committed on this branch**: the changes of its own commits, as if you reviewed it before merging. The diff beside the list opens on all of them, one file after the other.
 
-The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists locally or on `origin`. The remote is the source of truth, so the tab compares with the remote branch whenever there is one: the local branch's upstream, else the branch of the same name on `origin`, such as `origin/main`. Your local `main` can be behind or have commits of its own; neither changes what the tab shows. The local branch is used only when no remote has it. Fetch to bring the remote branch up to date. Choose another base under **Against** in the scope menu, which lists the local and the remote branches.
+The base is the default branch: the branch of `origin/HEAD`, else the first of `main`, `master`, `trunk` and `develop` that exists locally or on `origin`. The remote is the source of truth, so the scope compares with the remote branch whenever there is one: the local branch's upstream, else the branch of the same name on `origin`, such as `origin/main`. Your local `main` can be behind or have commits of its own; neither changes what the scope shows. The local branch is used only when no remote has it. Fetch to bring the remote branch up to date. Choose another base under **Against** in the scope menu, which lists the local and the remote branches.
 
-The tab compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this list: they are in the **Uncommitted** list above it.
+The scope compares the tip of the branch with the **merge base** of the branch and its base, the commit where the two histories split. Commits that landed on the base after that point are not shown as changes of your branch. Uncommitted changes are not part of this list: they are in the **Uncommitted** list above it.
 
-| Situation | What the tab shows |
+| Situation | What the scope shows |
 | --- | --- |
 | You are on the base branch itself, local or remote | **You are on the default branch.** Choose another base in the scope menu to compare with it. |
 | HEAD is detached | The commit HEAD points at, named **HEAD (detached)**, against the base. |
@@ -43,24 +43,24 @@ The tab compares the tip of the branch with the **merge base** of the branch and
 2. Type the older revision in **From** and the newer one in **To**. Each field suggests branches and tags as you type. Press `Enter` or click a suggestion to take it.
 3. Read the file list and the diff.
 
-**To** starts as `HEAD` and **From** starts empty. Until you fill **From**, the tab says **Type the older revision in From.** **Swap** exchanges the two fields, to read the same change backwards.
+**To** starts as `HEAD` and **From** starts empty. Until you fill **From**, the scope says **Type the older revision in From.** **Swap** exchanges the two fields, to read the same change backwards.
 
 The **Mode** selector chooses what is compared:
 
 | Mode | Compares | Use it for |
 | --- | --- | --- |
 | **Direct** | The tree at **From** with the tree at **To**, exactly. | Two tags, a release and a branch, any two commits. |
-| **Since common ancestor** | The merge base of the two revisions with **To**. | What **To** brings over **From**, the way **Branch** does. |
+| **Since common ancestor** | The merge base of the two revisions with **To**. | What **To** brings over **From**, the way the **against** scope does. |
 
-**Direct** is the default. The header shows what was resolved, such as `v1.4.0 (a1b2c3d) → main (e4f5a6b)`, so a moving branch name is tied to the commit it pointed at when the tab was read.
+**Direct** is the default. The header shows what was resolved, such as `v1.4.0 (a1b2c3d) → main (e4f5a6b)`, so a moving branch name is tied to the commit it pointed at when the scope was read.
 
-When a revision cannot be resolved, the message appears under the fields, for example **unknown revision `v9`**. A failed read clears the list and the diff, so no result from earlier revisions stays on screen. The tab never changes your repository, so a wrong name costs nothing.
+When a revision cannot be resolved, the message appears under the fields, for example **unknown revision `v9`**. A failed read clears the list and the diff, so no result from earlier revisions stays on screen. The scope never changes your repository, so a wrong name costs nothing.
 
 Comparing a revision with itself shows **No changes between these revisions.**
 
 ## Changed files and diff
 
-Both tabs show the changed files the way a commit's file list does, and the diff of every file in one continuous view, as in the [stacked diff of a commit](diff-and-staging.md#stacked-diff-of-a-commit):
+The **against** and **Compare two revisions…** scopes show the changed files the way a commit's file list does, and the diff of every file in one continuous view, as in the [stacked diff of a commit](diff-and-staging.md#stacked-diff-of-a-commit):
 
 - Each file has its state letter (`M`, `A`, `D`, `R` for renamed), its path (a renamed file shows `old → new`) and its `+` and `−` counts.
 - Click a file to scroll the diff to it. The **Unified | Split** selector applies to every file.
@@ -72,6 +72,6 @@ The diff is read-only. Select a file and right-click it to open its menu and cho
 
 ## Staying current
 
-The tab reads again by itself when the repository changes: a commit, a fetch, a checkout or any other move of a reference. A revision typed as a name, such as `main`, follows the name, so the result is up to date. A revision typed as a hash never moves.
+Each scope reads again by itself when the repository changes: a commit, a fetch, a checkout or any other move of a reference. A revision typed as a name, such as `main`, follows the name, so the result is up to date. A revision typed as a hash never moves.
 
 Reading runs in the background, so the window stays responsive, and a new request cancels the one still running. While a read runs and nothing is on screen yet, a **Reading** indicator shows. When an earlier result is on screen, it stays until the new one arrives. These reads do not add entries to the [Git commands panel](working-copy.md#git-commands-panel).

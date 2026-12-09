@@ -18,6 +18,7 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 | Quit | `Ctrl+Q` | `⌘Q` |
 | Open the context menu of the selected file | `Shift+F10` | `Shift+F10` |
 | Refresh | `R` | `R` |
+| Move the focus to the next or previous area | `Tab`, `Shift+Tab` | `Tab`, `Shift+Tab` |
 
 `R` does not work while you type in the message box or in a diff.
 
@@ -25,6 +26,8 @@ The [terminal companion](../guide/terminal-companion.md) has keys of its own, li
 
 | Action | Linux and Windows | macOS |
 |---|---|---|
+| Select the next file | `Down`, `J` | `Down`, `J` |
+| Select the previous file | `Up`, `K` | `Up`, `K` |
 | Stage or unstage the selected file | `Space` | `Space` |
 | Commit, from the commit message box | `Ctrl+Enter` | `⌘↵` |
 

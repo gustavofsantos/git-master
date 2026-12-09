@@ -10,9 +10,11 @@ GitMaster is a native Git client joined to the tools an engineer needs to work w
 
 ### A complete and fast Git client
 
-GitMaster covers the work you do every day in a repository. The **Working Copy** shows your changes, with staging per file, per chunk and per line, and a commit composer. **History** shows the commit graph with the files and diff of each commit. Branches and worktrees are managed from the sidebar, and the remote operations **Fetch**, **Pull** and **Push with lease** run from the command palette. Every action can be reached from the command palette (`Ctrl+K`, `⌘K` on macOS), the menus and the keyboard.
+GitMaster covers the work you do every day in a repository. The **Changes** page shows what your branch changed against the default branch and your uncommitted changes, with staging per file and per chunk, and a commit composer. **History** shows the commit graph with the files and diff of each commit. **Branches**, **Worktrees** and **Workspaces** each have a page, and the remote operations **Fetch**, **Pull** and **Push with lease** run from the command palette. Every action can be reached from the command palette (`Ctrl+K`, `⌘K` on macOS), the menus and the keyboard.
 
 Conflicts are resolved by hand in a three-way view. See [Resolving conflicts](guide/conflicts.md).
+
+The diff of a branch is read like a review: file after file, each marked **Viewed** once read, with review comments under the lines they are on. A coding agent reads and answers those comments from its shell, and agent reviewers you write for the repository give the change a verdict. See [Review](guide/review.md).
 
 ### A workspace for working with code
 
@@ -41,9 +43,9 @@ GitMaster runs on Linux and macOS. Each release has prebuilt Linux binaries for 
 | Concepts | [Principles](concepts/principles.md) | The rules every feature follows. |
 | Concepts | [Trust and safety](concepts/trust-and-safety.md) | What the app changes, what it runs and what it records. |
 | Guide | [Working Copy](guide/working-copy.md) | Changes, staging and commits. |
-| Guide | [Diff and staging](guide/diff-and-staging.md) | Reading diffs, and staging chunks and lines. |
+| Guide | [Diff and staging](guide/diff-and-staging.md) | Reading diffs, staging chunks, and review comments. |
 | Guide | [Compare changes](guide/compare-changes.md) | The branch against the default branch, and any two revisions. |
-| Guide | [Review](guide/review.md) | A branch's review comments, the Review message and Copy Review. |
+| Guide | [Review](guide/review.md) | A branch's review comments, the Review message, Copy Review and agent reviewers. |
 | Guide | [History](guide/history.md) | The commit graph and commit details. |
 | Guide | [Branches](guide/branches.md) | Switching, creating and deleting branches. |
 | Guide | [Worktrees](guide/worktrees.md) | Working on several branches at once in one window. |
