@@ -1,12 +1,12 @@
 ---
 title: Command line
-description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, agent reviewers and their verdicts, the skills for coding agents, the offline manual, and the subcommands that list and create worktrees and workspaces.
+description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, agent reviewers and their verdicts, where to get the skills for coding agents, the offline manual, and the subcommands that list and create worktrees and workspaces.
 order: 30
 ---
 
 `gitmaster` is a command line first. Run with no argument, it prints its commands and exits. Only `gitmaster gui` opens the window, so a script or an agent that runs `gitmaster` in a shell never opens one by accident.
 
-The manual, review, skill, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove`, the writing `gitmaster review` commands, and `gitmaster skill install`, which writes into your agents' skills folders, change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
+The manual, review, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove` and the writing `gitmaster review` commands change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ```sh
 gitmaster                 # print the commands
@@ -496,13 +496,7 @@ From a workspace's root, `list` also reads every member that is checked out. A m
 
 ## Skills
 
-```sh
-gitmaster skill list
-gitmaster skill show [<name>]
-gitmaster skill install [<name>] [--to claude|agents|<dir>]... [--force]
-```
-
-A skill is a short guide that a coding agent reads when a task calls for it. GitMaster carries three:
+A skill is a short guide that a coding agent reads when a task calls for it. The skills for the `gitmaster` command line live in their own repository, [git-master-ai](https://github.com/gustavofsantos/git-master-ai), as a plugin for Claude Code and Cursor:
 
 | Skill | What it teaches an agent |
 |---|---|
@@ -510,25 +504,14 @@ A skill is a short guide that a coding agent reads when a task calls for it. Git
 | `create-reviewer` | To write a [reviewer](#reviewers-and-verdicts) with you: ask how the system runs and where the value flows, read the code, and save instructions limited to one point of view. |
 | `run-reviewers` | To run every reviewer on the change, one agent each, that only reads the code, writes its findings as comments with a severity and records its verdict. |
 
-Install them once, and an agent that supports skills uses the `gitmaster` command line the way this page describes.
+In Claude Code:
 
-- `list` prints each skill's name and, after a tab, what it is for.
-- `show` prints a skill's text, or every skill's without a name.
-- `install` writes a skill, or every skill without a name, as `<folder>/<name>/SKILL.md`, and prints the path of each file it wrote.
+```sh
+claude plugin marketplace add gustavofsantos/git-master-ai
+claude plugin install gitmaster@gitmaster
+```
 
-The folder comes from `--to`, which can be given more than once:
-
-| `--to` | Folder |
-|---|---|
-| `claude` | `~/.claude/skills` |
-| `agents` | `~/.agents/skills` |
-| any other value | That folder; a relative path is taken from the current directory, and a leading `~/` is the home directory. |
-
-Without `--to`, `install` writes to `~/.claude/skills` and `~/.agents/skills`, each one only when its tool folder, `~/.claude` or `~/.agents`, already exists, and says on the standard error which one it skipped. When neither exists, it writes nothing and exits `1`.
-
-Installing again replaces the files, so run it after you update GitMaster to bring the skills up to date. An installed `SKILL.md` has a line that says GitMaster wrote it and which version. A `SKILL.md` without that line, such as a skill of your own with the same name, is kept and reported, and the exit status is `1`; `--force` replaces it.
-
-The exit status is `0` when every file was written, `1` when one was not, and `2` for a wrong command line.
+The repository's README says how to install them in Cursor and in other agents that read skills.
 
 ## Terminal companion
 
