@@ -119,7 +119,7 @@ Removing the program does not remove your settings or app data. On Linux and mac
 
 ## Build from source
 
-Use this path on macOS, or on Linux when you want a build of the repository itself. Building from source needs the stable Rust toolchain. Install Rust with [rustup](https://rustup.rs). If a Rust compiler from your distribution is on your `PATH`, put `~/.cargo/bin` before it.
+Use this path on macOS, or on Linux when you want a build of the repository itself. Building from source needs the stable Rust toolchain, Rust 1.100 or later. Install Rust with [rustup](https://rustup.rs). If a Rust compiler from your distribution is on your `PATH`, put `~/.cargo/bin` before it.
 
 1. On Linux, install the development packages. On Debian and Ubuntu:
 

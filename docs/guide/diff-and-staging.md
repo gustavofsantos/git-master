@@ -13,7 +13,7 @@ The **Staged | Unstaged** selector in the diff header chooses the side you look 
 - **Staged** shows the changes already staged for the next commit.
 - **Unstaged** shows the changes you have not staged yet.
 
-The header is one row. It shows the file path, then the totals, such as `+5 −1 · 2 chunks`. On the right it has the **Staged | Unstaged** selector and the **Unified | Split** selector.
+The header is one row. It shows the file path, then the totals, such as `+5 −1 · 2 chunks`. On the right it has the **Staged | Unstaged** selector.
 
 ## Reading changed lines
 
@@ -48,7 +48,7 @@ The diff uses Git's `histogram` algorithm, the one that `git diff --histogram` u
 
 ## Unified and Split layouts
 
-Use the **Unified | Split** selector in the diff header to switch layouts. **Unified** is the default.
+Use the **Unified | Split** selector to switch layouts: on the **Changes** page it is in the page header, and in the diff of a commit opened from [History](history.md) it is in the diff header. **Unified** is the default.
 
 - **Unified** shows removed and added lines one after another, in one column.
 - **Split** shows the old side on the left and the new side on the right. The two sides are paired one row at a time: each row holds one line of the old side and one line of the new side. Where a side has no line for a row, that side stays empty, with no line number and no marker. Each side's gutter marks only its own line.
@@ -70,7 +70,7 @@ The viewer shows the file as it is on disk. This has two consequences:
 
 ## Review comments
 
-A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The window writes and reads the same comments as the [terminal companion](terminal-companion.md#review-comments) and [`gitmaster review`](../reference/cli.md#review): an agent lists the open ones in its shell, changes the code, and marks each one handled with a summary of what it did. You read what it did in the diff, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree. The [Review tab](review.md) of the Changes page gathers the comments of a branch.
+A review comment is a note on lines of code, for yourself or for a coding agent, and the start of a thread of replies. The window writes and reads the same comments as the [terminal companion](terminal-companion.md#review-comments) and [`gitmaster review`](../reference/cli.md#review): an agent lists the open ones in its shell, changes the code, and marks each one handled with a summary of what it did. You read what it did in the diff, and resolve the comment or reopen it. Comments are kept in the repository's `.git` folder, never in the working tree. The [Review scope](review.md) of the Changes page gathers the comments of a branch.
 
 ### Write a comment
 
