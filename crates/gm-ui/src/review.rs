@@ -181,6 +181,7 @@ mod tests {
                 body: "why?".into(),
                 created_at: 0,
                 replies: Vec::new(),
+                severity: None,
             },
             placement: ReviewPlacement::At { start: 1, end: 1 },
             now: vec!["x".into()],

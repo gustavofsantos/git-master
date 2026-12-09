@@ -1,6 +1,6 @@
 ---
 title: Command line
-description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, the skill for coding agents, the offline manual, and the subcommands that list and create worktrees and workspaces.
+description: The gitmaster command and its subcommands, the window and the terminal companion, local review comments, agent reviewers and their verdicts, the skills for coding agents, the offline manual, and the subcommands that list and create worktrees and workspaces.
 order: 30
 ---
 
@@ -323,12 +323,16 @@ A member whose folder is gone prints `(missing)` as its branch, and the command 
 ```sh
 gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format csv|json]
 gitmaster review show <id> [--format text|json]
-gitmaster review add <path> <line>[-<line>] <text|->
+gitmaster review add <path> <line>[-<line>] <text|-> [--severity high|medium|low]
 gitmaster review reply <id> <text|->
 gitmaster review handle <id> <summary|->
 gitmaster review resolve <id>
 gitmaster review reopen <id>
 gitmaster review message [<text|->] [--branch <name>] [--clear]
+gitmaster review change [--format json|text]
+gitmaster review verdict pass|attention|risk <summary|-> [--reviewer <name>] [--change <base>..<tree>]
+gitmaster review verdicts [--all] [--format csv|json]
+gitmaster review reviewer list|show|add|remove ...
 ```
 
 These subcommands read and write local review comments: notes on lines of code that you leave for yourself or for an agent, each the start of a thread of replies. An agent reads the open comments, works on the code, and marks each comment handled with a summary of what it did. You read the change and resolve the comment, or reopen it. The [window](../guide/diff-and-staging.md#review-comments) and the [terminal companion](../guide/terminal-companion.md#review-comments) write and read the same comments, under the lines they are on.
@@ -393,11 +397,12 @@ The output is CSV (the default): a header line, then one row per comment, with t
 | `outdated` | `true` or `false`. |
 | `author` | `human` or `agent:<name>`. |
 | `replies` | How many replies the thread has. |
+| `severity` | `high`, `medium` or `low` for a [finding](#findings), else empty. |
 | `body` | The whole comment. |
 
 A field that holds a comma, a double quote or a line break is put in double quotes, with each double quote inside it written twice, so a comment of several lines stays one row for a CSV reader. With no comment to list, the output is the header line alone.
 
-`--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `changed` (`true` when its lines changed since it was written), `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
+`--format json` prints one line with a JSON array that has an object per comment: `id`, `path`, `status`, `outdated`, `changed` (`true` when its lines changed since it was written), `start_line` and `end_line` (where it is in this checkout; `null` when outdated), `anchor_text` (the lines as they were when the comment was written), `written_on` (`start_line`, `end_line`, `commit` and `branch` of the checkout it was written in), `author`, `severity`, `body`, `created_at` (Unix seconds) and `replies`, oldest first, each with `author`, `body` and `created_at`.
 
 `show <id>` prints one comment: its state, its place (followed by `(changed)` when its lines changed), the lines it is on with their numbers in this checkout, or the lines as they were written when they changed or the comment is outdated, the comment and every reply. `--format json` prints the same object as `list`.
 
@@ -424,6 +429,67 @@ gitmaster review message --clear
 
 With no text, `message` prints the Review message of the branch checked out, or nothing when it has none. With a text, it sets it; `--clear` removes it. `--branch <name>` works on another branch than the one checked out, and is needed on a detached `HEAD`. Anyone reads the message; only you set or remove it. Like the comments, it is kept inside the repository's `.git` folder and every worktree of the clone reads it. The [Review tab](../guide/review.md) of the window writes and reads the same message.
 
+### Reviewers and verdicts
+
+```sh
+gitmaster review change [--format json|text]
+gitmaster review verdict pass|attention|risk <summary|-> [--reviewer <name>] [--change <base>..<tree>]
+gitmaster review verdicts [--all] [--format csv|json]
+gitmaster review reviewer list [--format csv|json]
+gitmaster review reviewer show <name>
+gitmaster review reviewer add <name> <text|-> [--replace]
+gitmaster review reviewer remove <name>
+```
+
+A reviewer is an agent review with one narrow point of view on your code, written for your repository: "can this change make a job process the same payment twice?", "can this change make our totals disagree with the ledger?". Your coding agent runs the reviewers on the change you are working on. Each one writes what it finds as ordinary review comments with a severity, and ends with a verdict on the whole change from its point of view. GitMaster never starts an agent and never calls a model: the reviewers run in the coding agent you already use. The `create-reviewer` and `run-reviewers` [skills](#skills) teach an agent these commands, so you can ask it in your own words to create a reviewer, or to run the reviewers on this branch.
+
+Verdicts only inform you. They never block a commit, a push or a merge.
+
+#### Reviewers
+
+A reviewer is a Markdown file of instructions: what its point of view checks, how the system runs, what counts as a risk and how severe, what is safe, and what is out of scope. Its front matter may give a `title` and a one-line `description`:
+
+```markdown
+---
+title: Duplicate processing
+description: Can this change make a job or message be processed more than once?
+---
+```
+
+A name is 1 to 40 of `a-z`, `0-9` and `-`, not starting with `-`, such as `duplicate-processing`. Reviewers are kept inside the repository's `.git` folder, beside the comments, and nothing is written into the working tree. A reviewer's text is at most 64 KiB.
+
+- `reviewer list` prints the reviewers, by name, with the columns `name`, `title` and `description`, or a JSON array of objects with those keys with `--format json`.
+- `reviewer show <name>` prints a reviewer's text.
+- `reviewer add <name> <text>` saves a reviewer and prints its name. An existing reviewer is replaced only with `--replace`.
+- `reviewer remove <name>` removes a reviewer. Its comments and verdicts stay.
+
+#### The change
+
+`change` prints the change a review judges: the branch checked out against the commit where it left the default branch, the one the **Changes** page compares with, uncommitted changes included. The index and the working tree are left as they are. It prints JSON: `change` (a token `<base>..<tree>` that names it), `branch`, `head`, `base_ref` (the branch compared with), `base` (the commit where the branch left it, `null` when there is none), `tree` (the content judged), `diff` (a `git diff` command that prints the change) and `files` (each changed file's `status` letter and `path`). `--format text` prints the token, the command and the files, one per line.
+
+#### Findings
+
+A finding is a review comment written with `add`, as any comment is, with `--severity high|medium|low`. It shows under its lines like any other comment, and you resolve it when you are done with it. The `severity` column of `list`, and the `severity` key of its JSON, give the severity, empty or `null` for a comment written without one.
+
+#### Verdicts
+
+`verdict <status> <summary>` records the verdict of a review on the whole change, with a summary of at most 4,000 characters: `pass` when nothing in the change can cause the harm, `attention` when something deserves a look, `risk` for a risk to act on. `--reviewer <name>` names the reviewer that gives it, which must exist; without it, the verdict is the writer's own, under its author name. `--change <token>` names the change judged, as `change` printed it, so a verdict given after a long review is on the change the review read; without it, the verdict is on the change the working tree holds now. A new verdict from the same reviewer on the same branch replaces the old one. It prints the verdict as `verdicts` does.
+
+`verdicts` prints the verdicts on the branch checked out; `--all` prints those on every branch. The CSV columns are:
+
+| Column | Value |
+|---|---|
+| `reviewer` | The reviewer's name, or the author's for a verdict without one. |
+| `status` | `pass`, `attention` or `risk`. |
+| `current` | `true` when the verdict is on the change the working tree holds now, `false` when it is outdated. |
+| `author` | `agent:<name>` or `human`. |
+| `created_at` | Unix seconds. |
+| `summary` | The summary. |
+
+`--format json` prints a JSON array with an object per verdict: the same values, with `branch`, `head`, `base_ref`, `base`, `tree` and `change` of the change it judged.
+
+A verdict is current while the working tree's content and the commit where the branch left its base are the ones it judged. A new commit of the same content keeps it current; an edit makes it outdated.
+
 ### In a workspace
 
 From a workspace's root, `list` also reads every member that is checked out. A member's comments have ids and paths that start with the member's folder, such as `billing/3` and `billing/src/ledger.rs:42`, and `show`, `reply`, `handle`, `resolve` and `reopen` take those ids from the workspace's root. `add` on a file of a member stores the comment with the member's repository and prints the id in that form. Inside a member, ids and paths are the member's own, without the folder.
@@ -436,7 +502,15 @@ gitmaster skill show [<name>]
 gitmaster skill install [<name>] [--to claude|agents|<dir>]... [--force]
 ```
 
-A skill is a short guide that a coding agent reads when a task calls for it. GitMaster carries one, `gitmaster`, which teaches an agent to work through your [review comments](#review): list the open ones, change the code, mark each one handled with a summary, ask with a reply when a comment is unclear, and never resolve one. Install it once, and an agent that supports skills uses the `gitmaster` command line the way this page describes.
+A skill is a short guide that a coding agent reads when a task calls for it. GitMaster carries three:
+
+| Skill | What it teaches an agent |
+|---|---|
+| `gitmaster` | To work through your [review comments](#review): list the open ones, change the code, mark each one handled with a summary, ask with a reply when a comment is unclear, and never resolve one. |
+| `create-reviewer` | To write a [reviewer](#reviewers-and-verdicts) with you: ask how the system runs and where the value flows, read the code, and save instructions limited to one point of view. |
+| `run-reviewers` | To run every reviewer on the change, one agent each, that only reads the code, writes its findings as comments with a severity and records its verdict. |
+
+Install them once, and an agent that supports skills uses the `gitmaster` command line the way this page describes.
 
 - `list` prints each skill's name and, after a tab, what it is for.
 - `show` prints a skill's text, or every skill's without a name.

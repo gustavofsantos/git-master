@@ -433,6 +433,7 @@ mod tests {
                         created_at: 0,
                     })
                     .collect(),
+                severity: None,
             },
             placement: ReviewPlacement::At { start: 3, end: 4 },
             now: vec!["    let a = 1;".into(), "    new();".into()],

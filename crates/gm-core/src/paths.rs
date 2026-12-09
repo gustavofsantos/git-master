@@ -59,6 +59,13 @@ pub fn review_dir(common_dir: &std::path::Path) -> PathBuf {
     common_dir.join("gitmaster").join("review")
 }
 
+/// The folder of a repository's reviewers, one `<name>.md` each, inside its common Git directory
+/// like the review comments, so every checkout of the clone has the same reviewers.
+#[must_use]
+pub fn reviewers_dir(common_dir: &std::path::Path) -> PathBuf {
+    common_dir.join("gitmaster").join("reviewers")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,7 +25,7 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 }
 
 /// The first line of the CSV output.
-const HEAD: &str = "id,status,path,start_line,end_line,outdated,author,replies,body\n";
+const HEAD: &str = "id,status,path,start_line,end_line,outdated,author,replies,severity,body\n";
 
 const LEDGER: &str = "fn total() {\n    let sum = items.unwrap();\n    sum\n}\n";
 
@@ -111,11 +111,11 @@ fn a_comment_written_in_one_worktree_shows_in_another_at_its_own_lines() {
     .unwrap();
     assert_eq!(
         ok(&other, &["list"]),
-        format!("{HEAD}1,open,src/ledger.rs,4,4,false,human,0,Return an error here.\n")
+        format!("{HEAD}1,open,src/ledger.rs,4,4,false,human,0,,Return an error here.\n")
     );
     assert_eq!(
         ok(&repo, &["list"]),
-        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Return an error here.\n")
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,,Return an error here.\n")
     );
     // Nothing went into either working tree.
     assert_eq!(git_in(&repo, &["status", "--porcelain"]), "");
@@ -135,7 +135,7 @@ fn a_changed_comment_sits_between_its_neighbors_and_without_them_is_outdated() {
     std::fs::write(repo.join("src/ledger.rs"), "fn total() {\n    0\n}\n").unwrap();
     assert_eq!(
         ok(&repo, &["list"]),
-        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Unwrap panics.\n")
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,,Unwrap panics.\n")
     );
     let json: serde_json::Value =
         serde_json::from_str(&ok(&repo, &["show", "1", "--format", "json"])).unwrap();
@@ -150,7 +150,7 @@ fn a_changed_comment_sits_between_its_neighbors_and_without_them_is_outdated() {
     .unwrap();
     assert_eq!(
         ok(&repo, &["list"]),
-        format!("{HEAD}1,open,src/ledger.rs,,,true,human,0,Unwrap panics.\n")
+        format!("{HEAD}1,open,src/ledger.rs,,,true,human,0,,Unwrap panics.\n")
     );
     let json: serde_json::Value =
         serde_json::from_str(&ok(&repo, &["show", "1", "--format", "json"])).unwrap();
@@ -182,7 +182,7 @@ fn an_agent_handles_and_the_person_resolves() {
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        format!("{HEAD}1,handled,src/ledger.rs,2,2,false,human,1,Return an error here.\n")
+        format!("{HEAD}1,handled,src/ledger.rs,2,2,false,human,1,,Return an error here.\n")
     );
     let (code, _, err) = review(&repo, Some("claude"), &["resolve", "1"], "");
     assert_eq!(code, 1);
@@ -218,7 +218,7 @@ fn csv_quotes_a_text_with_commas_quotes_or_line_breaks() {
     assert_eq!(
         ok(&repo, &["list"]),
         format!(
-            "{HEAD}1,open,src/ledger.rs,2,2,false,human,0,\"Use \"\"?\"\", not unwrap,\nhere.\"\n"
+            "{HEAD}1,open,src/ledger.rs,2,2,false,human,0,,\"Use \"\"?\"\", not unwrap,\nhere.\"\n"
         )
     );
 }
@@ -295,12 +295,12 @@ fn from_a_workspace_root_members_comments_are_named_by_member() {
     );
     assert_eq!(
         ok(&ws, &["list"]),
-        format!("{HEAD}billing/1,open,billing/src/ledger.rs,2,2,false,human,0,Check this.\n")
+        format!("{HEAD}billing/1,open,billing/src/ledger.rs,2,2,false,human,0,,Check this.\n")
     );
     // The member is a worktree of the clone: the clone's own checkout sees the comment too.
     assert_eq!(
         ok(&billing, &["list"]),
-        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,Check this.\n")
+        format!("{HEAD}1,open,src/ledger.rs,2,2,false,human,0,,Check this.\n")
     );
     ok(&ws, &["resolve", "billing/1"]);
     assert_eq!(ok(&ws, &["list", "--path", "billing/src"]), HEAD);

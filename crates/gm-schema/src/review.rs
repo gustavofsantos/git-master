@@ -75,6 +75,9 @@ pub struct ReviewThread {
     /// Unix seconds.
     pub created_at: i64,
     pub replies: Vec<ReviewReply>,
+    /// How much harm what the comment points at can do, when its author said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<Severity>,
 }
 
 /// Every review thread of a repository.
@@ -89,6 +92,137 @@ pub struct ReviewStore {
     /// review as a whole, to direct an agent's attention. A branch with none is left out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub messages: BTreeMap<String, String>,
+    /// The newest verdict of each reviewer on each branch, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub verdicts: Vec<ReviewVerdict>,
+}
+
+/// How a review judged a change as a whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum VerdictStatus {
+    /// Nothing to worry about from the reviewer's point of view.
+    Pass,
+    /// Something deserves a look, but nothing is known to break.
+    Attention,
+    /// The change can do harm from the reviewer's point of view.
+    Risk,
+}
+
+impl VerdictStatus {
+    /// Every status, from the best to the worst.
+    pub const ALL: [VerdictStatus; 3] = [Self::Pass, Self::Attention, Self::Risk];
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Attention => "attention",
+            Self::Risk => "risk",
+        }
+    }
+
+    /// The status a word names: `pass`, `attention` or `risk`.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|status| status.as_str() == word)
+    }
+
+    /// As a person reads it.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Pass => "Pass",
+            Self::Attention => "Attention",
+            Self::Risk => "Risk",
+        }
+    }
+}
+
+/// How much harm what a comment points at can do.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    High,
+    Medium,
+    Low,
+}
+
+impl Severity {
+    pub const ALL: [Severity; 3] = [Self::High, Self::Medium, Self::Low];
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|severity| severity.as_str() == word)
+    }
+}
+
+/// The change a review judged, exactly: the content of the working tree, uncommitted changes
+/// included, against the commit it grew from on the base branch. Commits rewritten without a
+/// change of content (an amend of the message, a new commit of what was uncommitted) keep it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewSnapshot {
+    /// The branch checked out; `None` on a detached `HEAD`.
+    pub branch: Option<String>,
+    /// The commit `HEAD` named; `None` on an unborn branch.
+    pub head: Option<String>,
+    /// The branch compared with, such as `origin/main`; `None` when there is none.
+    pub base_ref: Option<String>,
+    /// The commit where `HEAD` left `base_ref` (their merge base); `None` without a base.
+    pub base: Option<String>,
+    /// The tree of the working tree's content as `git add -A` would stage it.
+    pub tree: String,
+}
+
+impl ReviewSnapshot {
+    /// Whether `other` is the same change: the same content on the same base.
+    #[must_use]
+    pub fn same_change(&self, other: &ReviewSnapshot) -> bool {
+        self.tree == other.tree && self.base == other.base
+    }
+}
+
+/// What one reviewer, usually an agent, said of a branch's change as a whole. Its findings are
+/// ordinary review comments on the lines.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewVerdict {
+    /// The reviewer whose point of view it is: a reviewer's name, or the author's label when the
+    /// review followed no reviewer.
+    pub reviewer: String,
+    /// `agent:<name>` for an agent, `human` for the person.
+    pub author: String,
+    pub status: VerdictStatus,
+    /// What was checked and what was found, in a few sentences.
+    pub summary: String,
+    /// The change judged.
+    pub snapshot: ReviewSnapshot,
+    /// Unix seconds.
+    pub created_at: i64,
+}
+
+/// A reviewer as the repository defines it: a narrow point of view an agent reviews a change
+/// from, with its instructions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reviewer {
+    /// `a-z`, `0-9` and `-`, as its file is named.
+    pub name: String,
+    /// As a person reads it, such as "Duplicate processing".
+    pub title: String,
+    /// What it looks for, in one line.
+    pub description: String,
 }
 
 /// Where a comment is in a checkout's copy of its file.
