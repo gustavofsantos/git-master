@@ -6,7 +6,7 @@ order: 30
 
 `gitmaster` is a command line first. Run with no argument, it prints its commands and exits. Only `gitmaster gui` opens the window, so a script or an agent that runs `gitmaster` in a shell never opens one by accident.
 
-The manual, review, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove` and the writing `gitmaster review` commands change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
+The manual, plugins, review, worktree and workspace subcommands run once and exit. They keep no process running and no state between runs. Only `gitmaster worktree add`, `remove` and `include`, `gitmaster workspace create`, `add`, `remove-member` and `remove`, and the writing `gitmaster review` commands change anything. `gitmaster gui` runs until you close the window, and `gitmaster tui` runs GitMaster in the terminal until you quit it.
 
 ```sh
 gitmaster                 # print the commands
@@ -511,7 +511,13 @@ claude plugin marketplace add gustavofsantos/git-master-ai
 claude plugin install gitmaster@gitmaster
 ```
 
-The repository's README says how to install them in Cursor and in other agents that read skills.
+The repository's README says how to install them in Cursor and in other agents that read skills. The command line prints the same instructions:
+
+```sh
+gitmaster plugins [claude|cursor]
+```
+
+Without a tool it shows every one. It changes nothing; the exit status is `0`, or `2` for a wrong command line.
 
 ## Terminal companion
 
