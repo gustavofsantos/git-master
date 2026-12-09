@@ -27,10 +27,20 @@ pub struct Skill {
 }
 
 /// Every skill the binary carries.
-pub const SKILLS: &[Skill] = &[Skill {
-    name: "gitmaster",
-    text: include_str!("../skills/gitmaster/SKILL.md"),
-}];
+pub const SKILLS: &[Skill] = &[
+    Skill {
+        name: "gitmaster",
+        text: include_str!("../skills/gitmaster/SKILL.md"),
+    },
+    Skill {
+        name: "create-reviewer",
+        text: include_str!("../skills/create-reviewer/SKILL.md"),
+    },
+    Skill {
+        name: "run-reviewers",
+        text: include_str!("../skills/run-reviewers/SKILL.md"),
+    },
+];
 
 /// The start of the line that marks a `SKILL.md` as written by `gitmaster skill install`.
 const MARKER: &str = "<!-- Installed by gitmaster";
@@ -303,7 +313,19 @@ mod tests {
         let (code, out, err) = run_in(home, &["install"]);
         assert_eq!(code, 0, "{err}");
         let path = home.join(".claude/skills/gitmaster/SKILL.md");
-        assert_eq!(out, format!("{}\n", path.display()));
+        let written: Vec<String> = SKILLS
+            .iter()
+            .map(|s| {
+                format!(
+                    "{}\n",
+                    home.join(".claude/skills")
+                        .join(s.name)
+                        .join("SKILL.md")
+                        .display()
+                )
+            })
+            .collect();
+        assert_eq!(out, written.concat());
         assert!(err.contains("skipped ~/.agents/skills"), "{err}");
         assert!(!home.join(".agents").exists());
 

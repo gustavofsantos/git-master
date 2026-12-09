@@ -31,7 +31,7 @@ The user reviews code by leaving comments on lines of a file with `gitmaster rev
    gitmaster review list --status open --format json
    ```
 
-   Each object has `id`, `path`, `start_line`, `end_line` (where the comment is in this checkout, `null` when `outdated` is true), `changed` (`true` when the commented lines were edited since: the comment then sits on what replaced them), `anchor_text` (the lines the user commented on), `body` (the comment) and `replies` (oldest first). A comment the user replied to after you handled it is `open` again; read its last reply.
+   Each object has `id`, `path`, `start_line`, `end_line` (where the comment is in this checkout, `null` when `outdated` is true), `changed` (`true` when the commented lines were edited since: the comment then sits on what replaced them), `anchor_text` (the lines the user commented on), `body` (the comment), `severity` (`high`, `medium` or `low` for a finding of an agent reviewer, else `null`) and `replies` (oldest first). A comment the user replied to after you handled it is `open` again; read its last reply.
 
 3. For one comment, read it whole with the code around it:
 
@@ -90,7 +90,7 @@ The path is relative to the current directory; the lines are 1-based, a single l
 
 ## Output and errors
 
-- `list` prints CSV by default: a header line, then one row per comment (`id,status,path,start_line,end_line,outdated,author,replies,body`). Prefer `--format json` to read it.
+- `list` prints CSV by default: a header line, then one row per comment (`id,status,path,start_line,end_line,outdated,author,replies,severity,body`). Prefer `--format json` to read it.
 - `--status` takes `open`, `handled`, `resolved`, `unresolved` (the default) or `all`; `--path` keeps one file or folder.
 - Exit status `0` is success, `1` means the work failed (the reason is on standard error), `2` a wrong command line. Read the reason before retrying.
 - `gitmaster manual reference/cli` prints the full command-line reference.

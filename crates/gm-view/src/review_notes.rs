@@ -171,6 +171,7 @@ mod tests {
                     body: "It was two.".into(),
                     created_at: 0,
                 }],
+                severity: None,
             },
             placement: ReviewPlacement::At {
                 start: line,

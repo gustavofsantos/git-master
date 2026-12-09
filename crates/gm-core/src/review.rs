@@ -300,6 +300,7 @@ pub fn open(
         body: text,
         created_at: now,
         replies: Vec::new(),
+        severity: None,
     });
     id
 }
@@ -427,6 +428,7 @@ impl Store {
                     next_id: 1,
                     threads: Vec::new(),
                     messages: std::collections::BTreeMap::new(),
+                    verdicts: Vec::new(),
                 });
             }
             Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
@@ -584,6 +586,7 @@ mod tests {
             body: "Call two here.".into(),
             created_at: 0,
             replies: Vec::new(),
+            severity: None,
         };
         // `one();` in b became two lines, and the file grew above it.
         let fixed = "// top\nfn a() {\n    one();\n}\n\nfn b() {\n    two();\n    three();\n}\n";

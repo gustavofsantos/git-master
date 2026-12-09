@@ -13,7 +13,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use gm_schema::{ReviewStatus, ReviewThread};
+use gm_schema::{ReviewStatus, ReviewThread, Severity};
 use serde_json::{Value, json};
 
 use crate::review::{self, Author, Placement, Store};
@@ -21,17 +21,25 @@ use crate::worktree_cli::{Args, Failure};
 
 const USAGE: &str = "usage: gitmaster review list [--status open|handled|resolved|unresolved|all] [--path <path>] [--format csv|json]
        gitmaster review show <id> [--format text|json]
-       gitmaster review add <path> <line>[-<line>] <text|->
+       gitmaster review add <path> <line>[-<line>] <text|-> [--severity high|medium|low]
        gitmaster review reply <id> <text|->
        gitmaster review handle <id> <summary|->
        gitmaster review resolve <id>
        gitmaster review reopen <id>
        gitmaster review message [<text|->] [--branch <name>] [--clear]
+       gitmaster review change [--format json|text]
+       gitmaster review verdict pass|attention|risk <summary|-> [--reviewer <name>] [--change <base>..<tree>]
+       gitmaster review verdicts [--all] [--format csv|json]
+       gitmaster review reviewer list [--format csv|json]
+       gitmaster review reviewer show <name>
+       gitmaster review reviewer add <name> <text|-> [--replace]
+       gitmaster review reviewer remove <name>
 
 Every command takes --repo <path> to work on another repository, and --agent <name> to write as
 an agent (default: $GITMASTER_AGENT, else the person). A text of - is read from standard input.
 `message` prints the Review message of the branch checked out, or of --branch; with a text, or
-with --clear, the person sets or removes it.
+with --clear, the person sets or removes it. `change` prints the change a review judges, `verdict`
+records the review's verdict on it, and `reviewer` keeps the instructions of agent reviewers.
 ";
 
 /// The variable that names the agent a command writes as, when `--agent` does not.
@@ -93,6 +101,10 @@ pub fn run(
         "reply" | "handle" => answer(name, rest, env, stdin, out),
         "resolve" | "reopen" => decide(name, rest, env, out),
         "message" => message(rest, env, stdin, out),
+        "change" => crate::review_verdict_cli::change(rest, env, out),
+        "verdict" => crate::review_verdict_cli::verdict(rest, env, stdin, out),
+        "verdicts" => crate::review_verdict_cli::verdicts(rest, env, out),
+        "reviewer" => crate::review_verdict_cli::reviewer(rest, env, stdin, out),
         "--help" | "-h" | "help" => {
             let _ = write!(out, "{USAGE}");
             Ok(())
@@ -122,7 +134,7 @@ fn parse(words: &[String], extra: &[&str]) -> Result<Args, Failure> {
 }
 
 /// Who the command writes as.
-fn author(args: &Args, env: &Env) -> Result<Author, Failure> {
+pub(crate) fn author(args: &Args, env: &Env) -> Result<Author, Failure> {
     match args.option("agent").or(env.agent.as_deref()) {
         Some(name) => Author::agent(name).map_err(Failure::Usage),
         None => Ok(Author::Human),
@@ -168,7 +180,7 @@ impl Checkout {
 }
 
 /// `git <args>` in `dir`, its output without the final newline. Never takes `index.lock`.
-fn git(dir: &Path, args: &[&str]) -> Result<String, Failure> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, Failure> {
     let output = Command::new("git")
         .arg("--no-optional-locks")
         .args(args)
@@ -190,19 +202,19 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, Failure> {
 }
 
 /// `git <args>` in `dir`, or `None` when Git has no answer, as for `HEAD` on an unborn branch.
-fn git_maybe(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn git_maybe(dir: &Path, args: &[&str]) -> Option<String> {
     git(dir, args).ok().filter(|text| !text.is_empty())
 }
 
 /// The top folder of the working tree that contains `dir`.
-fn toplevel(dir: &Path) -> Result<PathBuf, Failure> {
+pub(crate) fn toplevel(dir: &Path) -> Result<PathBuf, Failure> {
     git(dir, &["rev-parse", "--show-toplevel"])
         .map(PathBuf::from)
         .map_err(|_| Failure::Run(format!("{} is not inside a git repository", dir.display())))
 }
 
 /// The folder the command works from: `--repo`, else the current directory.
-fn base_dir(args: &Args, env: &Env) -> Result<PathBuf, Failure> {
+pub(crate) fn base_dir(args: &Args, env: &Env) -> Result<PathBuf, Failure> {
     match args.option("repo") {
         Some(spec) => {
             let dir = env.cwd.join(spec);
@@ -258,7 +270,7 @@ fn by_id(base: &Path, id: &str) -> Result<(Checkout, u64), Failure> {
 }
 
 /// A text argument: itself, or standard input for `-`.
-fn text_of(word: &str, stdin: &mut dyn Read) -> Result<String, Failure> {
+pub(crate) fn text_of(word: &str, stdin: &mut dyn Read) -> Result<String, Failure> {
     let text = if word == "-" {
         let mut text = String::new();
         stdin.read_to_string(&mut text)?;
@@ -270,7 +282,7 @@ fn text_of(word: &str, stdin: &mut dyn Read) -> Result<String, Failure> {
 }
 
 /// `12` or `12-15`.
-fn line_range(word: &str) -> Result<(u32, u32), Failure> {
+pub(crate) fn line_range(word: &str) -> Result<(u32, u32), Failure> {
     let wrong = || Failure::Usage(format!("'{word}' is not a line or a range such as 12-15"));
     let (start, end) = word.split_once('-').unwrap_or((word, word));
     let start: u32 = start.parse().map_err(|_| wrong())?;
@@ -323,6 +335,9 @@ impl Shown<'_> {
             (self.placement == Placement::Outdated).to_string(),
             self.thread.author.clone(),
             self.thread.replies.len().to_string(),
+            self.thread
+                .severity
+                .map_or_default(|s| s.as_str().to_owned()),
             self.thread.body.clone(),
         ];
         fields
@@ -351,6 +366,7 @@ impl Shown<'_> {
                 "branch": anchor.branch,
             },
             "author": self.thread.author,
+            "severity": self.thread.severity.map(Severity::as_str),
             "body": self.thread.body,
             "created_at": self.thread.created_at,
             "replies": self.thread.replies.iter().map(|r| json!({
@@ -363,11 +379,11 @@ impl Shown<'_> {
 }
 
 /// The columns of the CSV output, its first line.
-const CSV_HEADER: &str = "id,status,path,start_line,end_line,outdated,author,replies,body";
+const CSV_HEADER: &str = "id,status,path,start_line,end_line,outdated,author,replies,severity,body";
 
 /// A CSV field (RFC 4180): quoted, with its quotes doubled, when it holds a comma, a quote or a
 /// line break.
-fn csv_field(text: &str) -> String {
+pub(crate) fn csv_field(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
@@ -523,9 +539,16 @@ fn add(
     stdin: &mut dyn Read,
     out: &mut dyn Write,
 ) -> Result<(), Failure> {
-    let args = parse(words, &[])?;
+    let args = parse(words, &["severity"])?;
     args.exactly(3, "a path, a line or range of lines, and the comment")?;
     let author = author(&args, env)?;
+    let severity = args
+        .option("severity")
+        .map(|word| {
+            Severity::parse(word)
+                .ok_or_else(|| Failure::Usage(format!("unknown severity '{word}'")))
+        })
+        .transpose()?;
     let base = base_dir(&args, env)?;
     let (start, end) = line_range(&args.positional[1])?;
     let file = base.join(&args.positional[0]);
@@ -579,7 +602,13 @@ fn add(
     let checkout = Checkout::at(root, prefix)?;
     let id = checkout
         .store()
-        .update(|store| Ok(review::open(store, anchor, &author, text, env.now)))
+        .update(|store| {
+            let id = review::open(store, anchor, &author, text, env.now);
+            if let Some(thread) = store.threads.iter_mut().find(|t| t.id == id) {
+                thread.severity = severity;
+            }
+            Ok(id)
+        })
         .map_err(Failure::Run)?;
     writeln!(out, "{}{id}", checkout.prefix)?;
     Ok(())

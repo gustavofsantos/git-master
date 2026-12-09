@@ -31,6 +31,8 @@ pub mod remote;
 pub mod review;
 pub mod review_cli;
 mod review_ops;
+mod review_verdict_cli;
+pub mod reviewers;
 mod revision_range;
 mod runner;
 pub mod settings;

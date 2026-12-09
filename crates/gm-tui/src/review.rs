@@ -312,6 +312,7 @@ mod tests {
                         created_at: 0,
                     })
                     .collect(),
+                severity: None,
             },
             placement: ReviewPlacement::At { start: 2, end: 2 },
             now: vec!["    one();".into()],

@@ -41,8 +41,8 @@ pub use operation::{
 };
 pub use reflog::{REFLOG_PAGE, ReflogEntry};
 pub use review::{
-    PlacedThread, ReviewAnchor, ReviewPlacement, ReviewReply, ReviewStatus, ReviewStore,
-    ReviewThread,
+    PlacedThread, ReviewAnchor, ReviewPlacement, ReviewReply, ReviewSnapshot, ReviewStatus,
+    ReviewStore, ReviewThread, ReviewVerdict, Reviewer, Severity, VerdictStatus,
 };
 pub use stash::StashEntry;
 pub use status::{
