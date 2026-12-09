@@ -132,9 +132,7 @@ fn findings_are_comments_with_a_severity() {
     assert_eq!(out, "1\n");
     let (_, out, _) = review(&repo, None, &["list"], "");
     assert!(
-        out.ends_with(
-            "1,open,src/ledger.rs,1,1,false,agent:coder/money,0,high,Rounds twice.\n"
-        ),
+        out.ends_with("1,open,src/ledger.rs,1,1,false,agent:coder/money,0,high,Rounds twice.\n"),
         "{out}"
     );
     let (_, out, _) = review(&repo, None, &["list", "--format", "json"], "");

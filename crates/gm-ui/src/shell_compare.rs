@@ -338,7 +338,12 @@ impl StatusView {
                                         this.model.review.threads(),
                                         &file.path,
                                     );
-                                    compare_row(file, index, comments, cx).into_any_element()
+                                    let severity = gm_view::review_panel::file_severity(
+                                        this.model.review.threads(),
+                                        &file.path,
+                                    );
+                                    compare_row(file, index, (comments, severity), cx)
+                                        .into_any_element()
                                 })
                                 .collect()
                         },
@@ -705,13 +710,17 @@ fn suggestion_row(
 }
 
 /// One changed file of the shown range, with the count of its review comments that are not
-/// resolved. A right click opens its menu (Copy File Path).
+/// resolved, coloured by the highest severity of its open findings. A right click opens its menu
+/// (Copy File Path).
 fn compare_row(
     file: &CommitFile,
     index: usize,
-    comments: usize,
+    (comments, severity): (usize, Option<gm_schema::Severity>),
     cx: &mut Context<StatusView>,
 ) -> Stateful<Div> {
+    let colour = severity.map_or_else(theme::accent, |severity| {
+        crate::shell_review_panel::severity_colours(severity).0
+    });
     let path = file.path.clone();
     // Lined up with the uncommitted rows above: the letter sits where theirs does, past the
     // column of their boxes.
@@ -731,11 +740,11 @@ fn compare_row(
             .items_center()
             .gap_0p5()
             .text_xs()
-            .text_color(theme::accent())
+            .text_color(colour)
             .child(crate::icon::view(
                 crate::icon::Icon::Comment,
                 crate::icon::SMALL,
-                theme::accent(),
+                colour,
             ))
             .child(comments.to_string())
     }))

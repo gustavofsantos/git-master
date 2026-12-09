@@ -62,6 +62,7 @@ mod shell_pages;
 mod shell_reflog;
 mod shell_review;
 mod shell_review_notes;
+mod shell_review_panel;
 mod shell_search;
 mod shell_sidebar;
 mod shell_stashes;

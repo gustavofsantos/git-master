@@ -5,7 +5,17 @@
 
 use std::collections::BTreeMap;
 
-use gm_schema::{CommandKind, OperationId, PlacedThread};
+use gm_schema::{CommandKind, OperationId, PlacedThread, ReviewSnapshot, ReviewVerdict, Reviewer};
+
+/// What the agent reviewers said, as the review listing carries it (docs/guide/review.md,
+/// "Agent reviewers").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AgentReviews {
+    pub reviewers: Vec<Reviewer>,
+    pub verdicts: Vec<ReviewVerdict>,
+    /// The change the working tree held when the listing was read.
+    pub snapshot: Option<ReviewSnapshot>,
+}
 
 /// The review threads the window shows, and the reads and writes it waits for.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -13,6 +23,7 @@ pub struct ReviewState {
     threads: Vec<PlacedThread>,
     /// The Review message of each branch that has one.
     messages: BTreeMap<String, String>,
+    agents: AgentReviews,
     /// The operation whose listing is shown; an older one is dropped.
     shown: Option<OperationId>,
     /// The writes in flight, to say why one failed.
@@ -30,6 +41,12 @@ impl ReviewState {
     #[must_use]
     pub fn message(&self, branch: &str) -> &str {
         self.messages.get(branch).map_or("", String::as_str)
+    }
+
+    /// The agent reviewers and their verdicts.
+    #[must_use]
+    pub fn agents(&self) -> &AgentReviews {
+        &self.agents
     }
 
     /// A write was sent: its failure is the person's to read.
@@ -56,16 +73,18 @@ impl ReviewState {
         id: OperationId,
         threads: Vec<PlacedThread>,
         messages: BTreeMap<String, String>,
+        agents: AgentReviews,
     ) -> bool {
         if self.shown.is_some_and(|shown| id < shown) {
             return false;
         }
         self.shown = Some(id);
-        if self.threads == threads && self.messages == messages {
+        if self.threads == threads && self.messages == messages && self.agents == agents {
             return false;
         }
         self.threads = threads;
         self.messages = messages;
+        self.agents = agents;
         true
     }
 
@@ -191,12 +210,32 @@ mod tests {
     #[test]
     fn an_older_listing_never_replaces_a_newer_one() {
         let mut state = ReviewState::default();
-        assert!(state.listed(OperationId(5), vec![thread(1), thread(2)], BTreeMap::new()));
-        assert!(!state.listed(OperationId(4), vec![thread(1)], BTreeMap::new()));
+        assert!(state.listed(
+            OperationId(5),
+            vec![thread(1), thread(2)],
+            BTreeMap::new(),
+            AgentReviews::default()
+        ));
+        assert!(!state.listed(
+            OperationId(4),
+            vec![thread(1)],
+            BTreeMap::new(),
+            AgentReviews::default()
+        ));
         assert_eq!(state.threads().len(), 2);
-        assert!(state.listed(OperationId(6), vec![thread(1)], BTreeMap::new()));
+        assert!(state.listed(
+            OperationId(6),
+            vec![thread(1)],
+            BTreeMap::new(),
+            AgentReviews::default()
+        ));
         assert_eq!(state.threads().len(), 1);
-        assert!(!state.listed(OperationId(7), vec![thread(1)], BTreeMap::new()));
+        assert!(!state.listed(
+            OperationId(7),
+            vec![thread(1)],
+            BTreeMap::new(),
+            AgentReviews::default()
+        ));
     }
 
     #[test]

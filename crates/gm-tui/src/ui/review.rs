@@ -445,6 +445,9 @@ mod tests {
             id: OperationId(id),
             threads,
             messages: std::collections::BTreeMap::new(),
+            reviewers: Vec::new(),
+            verdicts: Vec::new(),
+            snapshot: None,
         });
     }
 

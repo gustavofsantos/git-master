@@ -1352,6 +1352,10 @@ impl GitPort for SubprocessGit {
         ))
     }
 
+    fn review_snapshot(&self, root: &Path) -> Result<gm_schema::ReviewSnapshot, GitError> {
+        crate::reviewers::snapshot(&|| self.git(root)).map_err(GitError)
+    }
+
     fn config_values(&self, root: &Path, key: &str) -> Result<Vec<String>, GitError> {
         let mut command = self.git(root);
         command.args(["config", "--includes", "--null", "--get-all", key]);

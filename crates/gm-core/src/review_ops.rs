@@ -84,10 +84,25 @@ pub(crate) fn run(
         _ => return Err("not a review command".to_owned()),
     }
     let store = store.load()?;
+    let common = git.common_dir(root).map_err(|e| e.0)?;
+    // A reviewer file that cannot be read leaves the list short rather than failing the comments.
+    let reviewers = crate::reviewers::Reviewers::of(&common)
+        .list()
+        .unwrap_or_default();
+    // The change now is read only when there is a verdict to compare it with: it costs a pass
+    // over the working tree.
+    let snapshot = if store.verdicts.is_empty() {
+        None
+    } else {
+        git.review_snapshot(root).ok()
+    };
     events.push(Event::ReviewCommentsListed {
         id,
         threads: placed(root, &store),
         messages: store.messages,
+        reviewers,
+        verdicts: store.verdicts,
+        snapshot,
     });
     Ok(events)
 }

@@ -49,8 +49,28 @@ impl StatusView {
     }
 
     /// What the right of the page shows: the Review comments, the read-only diff of a committed
-    /// file, or the diff of the uncommitted file selected.
+    /// file, or the diff of the uncommitted file selected; beside a diff of the branch, the
+    /// Review panel when the agent reviewers said something or a finding is open.
     fn changes_right(&self, cx: &mut Context<Self>) -> Div {
+        let area = self.changes_diff_area(cx);
+        let beside = matches!(
+            self.model.compare.tab,
+            ChangesTab::Branch | ChangesTab::Uncommitted
+        ) && self.review_panel_shown();
+        if !beside {
+            return area;
+        }
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .min_h(px(0.))
+            .flex()
+            .flex_row()
+            .child(area)
+            .child(self.review_panel(cx))
+    }
+
+    fn changes_diff_area(&self, cx: &mut Context<Self>) -> Div {
         match self.model.compare.tab {
             ChangesTab::Review => self.review_notes_area(cx),
             ChangesTab::Compare => self.compare_diff_area(cx),
@@ -114,6 +134,7 @@ impl StatusView {
                     .text_color(theme::muted())
                     .child(self.changes_counts()),
             )
+            .children(self.review_panel_link(cx))
             .children(next)
             .child(div().flex_none().child(components::segmented(
                 "changes-layout",
