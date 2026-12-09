@@ -110,16 +110,15 @@ fn main() {
             }
         },
         "manual" => manual_command(&words),
-        "plugins" => match plugins_text(&words) {
-            Some(text) => {
+        "plugins" => {
+            if let Some(text) = plugins_text(&words) {
                 print!("{text}");
                 0
-            }
-            None => {
+            } else {
                 eprintln!("usage: gitmaster plugins [claude|cursor]");
                 2
             }
-        },
+        }
         // The terminal companion: no window, no GPUI.
         "tui" => gm_tui::command(&words),
         name => engine_command(name, &words).unwrap_or_else(|| unknown(name)),
