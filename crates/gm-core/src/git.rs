@@ -88,18 +88,23 @@ impl SubprocessGit {
             return;
         }
         let mut command = self.git(root);
-        command.args(["show", "-s", "--no-walk", "--format=%H %ct"]);
+        command.args(["show", "-s", "--no-walk", "--format=%H %ct %s"]);
         command.args(&heads);
         command.arg("--");
         let Ok(out) = Self::run(command) else {
             return;
         };
         let times = parse_commit_times(&out);
+        let subjects = parse_commit_subjects(&out);
         for entry in entries {
             entry.head_time = entry
                 .head
                 .as_ref()
                 .and_then(|head| times.get(head).copied());
+            entry.head_subject = entry
+                .head
+                .as_ref()
+                .and_then(|head| subjects.get(head).cloned());
         }
     }
 
@@ -3087,14 +3092,32 @@ fn change(code: u8) -> Option<Change> {
     }
 }
 
-/// The `<oid> <unix time>` lines of `git show -s --format=%H %ct`, by oid.
+/// The `<oid> <unix time>` lines of `git show -s --format=%H %ct [%s]`, by oid. A subject after
+/// the time is ignored here; `parse_commit_subjects` reads it.
 #[must_use]
 pub fn parse_commit_times(raw: &[u8]) -> std::collections::HashMap<String, i64> {
     String::from_utf8_lossy(raw)
         .lines()
         .filter_map(|line| {
-            let (oid, time) = line.trim().split_once(' ')?;
-            Some((oid.to_owned(), time.trim().parse().ok()?))
+            let (oid, rest) = line.trim().split_once(' ')?;
+            let time = rest.split_whitespace().next()?;
+            Some((oid.to_owned(), time.parse().ok()?))
+        })
+        .collect()
+}
+
+/// The subjects of `git show -s --format=%H %ct %s` lines, by oid; a commit without one has
+/// no entry.
+#[must_use]
+pub fn parse_commit_subjects(raw: &[u8]) -> std::collections::HashMap<String, String> {
+    String::from_utf8_lossy(raw)
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.trim().splitn(3, ' ');
+            let oid = parts.next()?;
+            parts.next()?;
+            let subject = parts.next()?.trim();
+            (!subject.is_empty()).then(|| (oid.to_owned(), subject.to_owned()))
         })
         .collect()
 }
@@ -3339,6 +3362,19 @@ mod tests {
     use gm_schema::SubmoduleChange;
 
     use super::*;
+
+    #[test]
+    fn commit_subjects_are_read_after_the_time() {
+        let raw = b"abc 100 Fix the thing\ndef 200\nghi 300 Two  words\n";
+        let subjects = parse_commit_subjects(raw);
+        assert_eq!(
+            subjects.get("abc").map(String::as_str),
+            Some("Fix the thing")
+        );
+        assert_eq!(subjects.get("def"), None);
+        assert_eq!(subjects.get("ghi").map(String::as_str), Some("Two  words"));
+        assert_eq!(parse_commit_times(raw).get("abc"), Some(&100));
+    }
 
     #[test]
     fn commit_times_are_read_by_oid_and_a_bad_line_is_skipped() {

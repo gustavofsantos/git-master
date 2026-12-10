@@ -93,6 +93,7 @@ impl Draft {
             prunable: self.prunable,
             changes: None,
             head_time: None,
+            head_subject: None,
         }
     }
 }

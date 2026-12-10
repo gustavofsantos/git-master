@@ -1482,6 +1482,7 @@ impl StatusView {
                 format!("· fetched {minutes} min ago")
             }
         });
+        let worktrees_line = (self.screen == Screen::Worktrees).then(|| self.worktrees_status());
         let state = div()
             .flex_none()
             .flex()
@@ -1489,7 +1490,10 @@ impl StatusView {
             .items_center()
             .gap(px(6.))
             .children(head)
-            .child(format!("· {changed} uncommitted"))
+            .child(match worktrees_line {
+                Some(line) => format!("· {line}"),
+                None => format!("· {changed} uncommitted"),
+            })
             .children((ahead > 0 || behind > 0).then(|| {
                 div()
                     .flex()

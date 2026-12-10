@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use gm_schema::{BranchEntry, HistoryScope};
 use gpui::{
-    ClickEvent, Context, Div, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*,
-    px, uniform_list,
+    ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, SharedString, Window, div,
+    prelude::*, px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
@@ -26,6 +26,8 @@ use crate::worktree_list;
 const BRANCH_ROW: f32 = 24.;
 /// The height of a worktree or workspace row: a name over a detail.
 const TWO_LINE_ROW: f32 = 24.;
+/// The height of a table row of the Worktrees page.
+const ROW: f32 = 24.;
 
 /// What each page has selected, and which branches the Branches page lists.
 #[derive(Debug, Default)]
@@ -297,15 +299,25 @@ impl StatusView {
     fn worktrees_page(&self, cx: &mut Context<Self>) -> Div {
         let here = self.model.status().map(|status| status.root.clone());
         let rows = worktree_list::rows(&self.model.worktrees, here.as_deref(), theme::LANE_COUNT);
-        let header = components::page_header("Worktrees", Some(rows.len().to_string()))
-            .child(div().flex_1())
-            .child(components::quiet_button(
-                "worktrees-new",
-                "New Worktree…",
-                cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.run_action(Action::NewWorktree, &Args::None, window, cx);
-                }),
-            ));
+        let with_changes = rows
+            .iter()
+            .filter(|row| row.entry.changes.is_some_and(|count| count > 0))
+            .count();
+        let header = components::page_header(
+            "Worktrees",
+            Some(format!("{} · {with_changes} with changes", rows.len())),
+        )
+        .child(div().flex_1())
+        .child(components::icon_link(
+            "worktrees-new",
+            "New worktree…",
+            Icon::Plus,
+            theme::text(),
+            true,
+            cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.run_action(Action::NewWorktree, &Args::None, window, cx);
+            }),
+        ));
         let picked = self.pages.worktree.as_deref();
         // Until one is picked, the worktree this window shows, wherever its last commit sorts it.
         let selected = rows
@@ -314,44 +326,101 @@ impl StatusView {
             .or_else(|| rows.iter().position(|row| row.here))
             .unwrap_or_default();
         let now = unix_now();
+        let home = std::env::var("HOME").ok();
+        let columns = div()
+            .flex_none()
+            .h(px(22.))
+            .px_3()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .bg(theme::ground())
+            .border_t_1()
+            .border_b_1()
+            .border_color(theme::hairline())
+            .text_color(theme::muted())
+            .text_size(px(11.))
+            .font_weight(FontWeight::MEDIUM)
+            .child(div().w(px(12.)).flex_none())
+            .child(column(180., "WORKTREE"))
+            .child(column(170., "BRANCH"))
+            .child(column(64., "CHANGES"))
+            .child(div().flex_1().child("HEAD"))
+            .child(div().w(px(56.)).flex().justify_end().child("AGE"));
         let list = scrolling_list("worktree-list").children(rows.iter().enumerate().map(
             |(index, row)| {
                 let path = row.entry.path.clone();
                 let menu_path = path.clone();
                 let open_path = path.clone();
-                let (tag, state) = worktree_marks(row);
+                let (changes, changes_colour) = match worktree_changes_text(row) {
+                    (text, true) => (text, theme::warn_fg()),
+                    (text, false) => (text, theme::muted()),
+                };
                 components::list_row(
                     ("worktree-row", index),
-                    TWO_LINE_ROW,
+                    ROW,
                     index == selected,
                     index % 2 == 1,
                 )
+                // A check mark for the worktree this window shows, so the paths line up.
+                .child(
+                    div().w(px(12.)).flex_none().children(
+                        row.here
+                            .then(|| icon::view(Icon::Check, px(12.), theme::accent())),
+                    ),
+                )
+                .child(
+                    cell(180.)
+                        .font_family(theme::code_font())
+                        .child(branch_page::home_relative(&row.entry.path, home.as_deref())),
+                )
+                .child(
+                    cell(170.)
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1p5()
+                        .text_color(theme::muted())
+                        .child(
+                            div()
+                                .min_w(px(0.))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .font_family(theme::code_font())
+                                .child(
+                                    row.entry
+                                        .branch
+                                        .clone()
+                                        .unwrap_or_else(|| "detached HEAD".to_owned()),
+                                ),
+                        )
+                        .children(
+                            row.entry
+                                .locked
+                                .as_ref()
+                                .map(|_| icon::view(Icon::Lock, px(11.), theme::warn_fg())),
+                        ),
+                )
+                .child(cell(64.).text_color(changes_colour).child(changes))
                 .child(
                     div()
-                        .flex_none()
-                        .size(px(10.))
-                        .rounded_full()
-                        .bg(theme::lane(row.lane)),
+                        .flex_1()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(theme::muted())
+                        .child(row.entry.head_subject.clone().unwrap_or_default()),
                 )
-                .child(two_lines(
-                    folder_name(&row.entry.path),
-                    row.entry
-                        .branch
-                        .clone()
-                        .unwrap_or_else(|| "detached HEAD".to_owned()),
-                    tag,
-                ))
-                .children(state.map(|(text, colour)| {
-                    div().flex_none().text_xs().text_color(colour).child(text)
-                }))
                 // How old the last commit is: what the list is sorted by.
                 .child(
                     div()
-                        .w(px(40.))
+                        .w(px(56.))
                         .flex_none()
                         .flex()
                         .justify_end()
-                        .text_xs()
                         .text_color(theme::muted())
                         .child(
                             row.entry
@@ -384,85 +453,263 @@ impl StatusView {
         ));
         let inspector = rows
             .get(selected)
-            .map(|row| self.worktree_inspector(row, cx));
-        page_body(header, list_frame(list), inspector)
+            .map(|row| self.worktree_inspector(row, now, cx));
+        page_body(header, list_frame(columns, list), inspector)
     }
 
-    fn worktree_inspector(&self, row: &worktree_list::Row<'_>, cx: &mut Context<Self>) -> Div {
+    /// The status bar's line on this page: the branch, the counts and, when the selected
+    /// worktree's primary action cannot run, why.
+    pub(crate) fn worktrees_status(&self) -> String {
+        let here = self.model.status().map(|status| status.root.clone());
+        let rows = worktree_list::rows(&self.model.worktrees, here.as_deref(), theme::LANE_COUNT);
+        let changed = rows
+            .iter()
+            .filter(|row| row.entry.changes.is_some_and(|count| count > 0))
+            .count();
+        let locked = rows.iter().filter(|row| row.entry.locked.is_some()).count();
+        let mut line = format!(
+            "{} worktrees · {changed} with changes · {locked} locked",
+            rows.len()
+        );
+        let picked = self.pages.worktree.as_deref();
+        let selected = rows
+            .iter()
+            .find(|row| Some(row.entry.path.as_str()) == picked)
+            .or_else(|| rows.iter().find(|row| row.here));
+        if let Some(row) = selected {
+            let ctx = self.action_context("");
+            let args = Args::Worktree(row.entry.path.clone());
+            if let Err(reason) = Action::OpenWorktree.enabled(&args, &ctx) {
+                line = format!("{line} · {reason}");
+            }
+        }
+        line
+    }
+
+    fn worktree_inspector(
+        &self,
+        row: &worktree_list::Row<'_>,
+        now: i64,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let path = row.entry.path.clone();
         let branch = row.entry.branch.clone();
-        let mut detail = match &branch {
-            Some(branch) => format!("On {branch}"),
-            None => "Detached HEAD".to_owned(),
-        };
-        if let Some((changes, _)) = branch_page::worktree_changes(row.entry.changes) {
-            detail = format!("{detail} · {}", changes.to_lowercase());
-        }
-        let menu_path = path.clone();
-        let more = components::more_button("worktree-more").on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.open_worktree_menu(&menu_path, event.position, cx);
-            }),
-        );
+        let home = std::env::var("HOME").ok();
         let ctx = self.action_context("");
         let args = Args::Worktree(path.clone());
-        let enabled = Action::OpenWorktree.enabled(&args, &ctx);
-        let (consequence, blocked) = match enabled {
-            Ok(()) => ("Opens it in this window.".to_owned(), false),
-            Err(reason) => (reason.to_owned(), true),
-        };
+        let open_ok = Action::OpenWorktree.enabled(&args, &ctx).is_ok();
         let switch_args = args.clone();
         let primary = components::primary_action(
             "worktree-switch",
-            "Switch to Worktree",
-            !blocked,
+            "Switch to worktree",
+            open_ok,
             cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.run_action(Action::OpenWorktree, &switch_args, window, cx);
             }),
         );
-        let window_args = args.clone();
-        let reveal_args = args;
-        let links = div()
+        let (changes, _) = worktree_changes_text(row);
+        let compared = branch.as_deref().and_then(|name| {
+            self.model
+                .branches
+                .known()
+                .iter()
+                .find(|entry| !entry.is_remote && entry.name == name)
+        });
+        let head = match (&row.entry.head, row.entry.head_time) {
+            (Some(head), Some(time)) => format!(
+                "{} · {} ago",
+                head.chars().take(7).collect::<String>(),
+                branch_page::short_age(now, time)
+            ),
+            (Some(head), None) => head.chars().take(7).collect(),
+            _ => "none".to_owned(),
+        };
+        let table = div()
+            .flex()
+            .flex_col()
+            .child(kv(
+                "Branch",
+                branch.clone().unwrap_or_else(|| "detached HEAD".to_owned()),
+                true,
+            ))
+            .child(kv("HEAD", head, true))
+            .child(kv("Changes", changes, true))
+            .children(compared.and_then(|entry| {
+                let base = entry.compared_with.clone()?;
+                Some(kv(
+                    "Compared",
+                    format!("{} ahead · {} behind {base}", entry.ahead, entry.behind),
+                    false,
+                ))
+            }))
+            .child(kv(
+                "Locked",
+                match &row.entry.locked {
+                    None => "no".to_owned(),
+                    Some(reason) if reason.is_empty() => "yes".to_owned(),
+                    Some(reason) => format!("yes · {reason}"),
+                },
+                false,
+            ));
+
+        // Every action stays on the surface, with its icon; one that cannot run is dimmed.
+        let secondary = |id: &'static str,
+                         label: &'static str,
+                         glyph: Icon,
+                         action: Action,
+                         action_args: Args,
+                         danger: bool,
+                         cx: &mut Context<Self>| {
+            let ok = action.enabled(&action_args, &ctx).is_ok();
+            let colour = if danger {
+                theme::error()
+            } else {
+                theme::text()
+            };
+            components::icon_link(
+                id,
+                label,
+                glyph,
+                colour,
+                ok,
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.run_action(action, &action_args, window, cx);
+                }),
+            )
+        };
+        let locked = row.entry.locked.is_some();
+        let mut actions = div()
             .flex()
             .flex_row()
             .flex_wrap()
             .gap_1p5()
-            .child(components::detail_link(
-                "worktree-new-window",
-                "Open in New Window",
-                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.run_action(Action::OpenWorktreeNewWindow, &window_args, window, cx);
-                }),
-            ))
-            .children(branch.map(|branch| {
-                components::detail_link(
-                    "worktree-branch",
-                    "Show Branch",
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.pages.branch = Some(branch.clone());
-                        this.pages.remote = false;
-                        this.show_page(Repo::Branches, cx);
-                    }),
-                )
-            }))
-            .child(components::detail_link(
+            .child(secondary(
                 "worktree-reveal",
-                "Open Folder",
-                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.run_action(Action::RevealWorktree, &reveal_args, window, cx);
+                "Reveal",
+                Icon::Folder,
+                Action::RevealWorktree,
+                args.clone(),
+                false,
+                cx,
+            ))
+            .child(secondary(
+                "worktree-new-window",
+                "New window",
+                Icon::SquaresFour,
+                Action::OpenWorktreeNewWindow,
+                args.clone(),
+                false,
+                cx,
+            ));
+        if let Some(branch) = branch {
+            actions = actions.child(components::icon_link(
+                "worktree-branch",
+                "Branch",
+                Icon::GitBranch,
+                theme::text(),
+                true,
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.pages.branch = Some(branch.clone());
+                    this.pages.remote = false;
+                    this.show_page(Repo::Branches, cx);
                 }),
             ));
-        components::inspector()
-            .child(components::inspector_title(folder_name(&path), detail, more))
-            .child(path_box(&path))
-            .child(primary_block(primary, consequence, blocked))
-            .child(links)
+        }
+        actions = actions
+            .child(secondary(
+                "worktree-new",
+                "New worktree",
+                Icon::Plus,
+                Action::NewWorktree,
+                Args::None,
+                false,
+                cx,
+            ))
+            .child(if locked {
+                secondary(
+                    "worktree-lock",
+                    "Unlock",
+                    Icon::LockOpen,
+                    Action::UnlockWorktree,
+                    args.clone(),
+                    false,
+                    cx,
+                )
+            } else {
+                secondary(
+                    "worktree-lock",
+                    "Lock",
+                    Icon::Lock,
+                    Action::LockWorktree,
+                    args.clone(),
+                    false,
+                    cx,
+                )
+            })
+            .child(secondary(
+                "worktree-prune",
+                "Prune",
+                Icon::Broom,
+                Action::PruneWorktrees,
+                Args::None,
+                false,
+                cx,
+            ))
+            .child(secondary(
+                "worktree-remove",
+                "Remove",
+                Icon::Trash,
+                Action::RemoveWorktree,
+                args,
+                true,
+                cx,
+            ));
+        div()
+            .w(px(340.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_l_1()
+            .border_color(theme::hairline())
             .child(
                 div()
-                    .text_xs()
-                    .text_color(theme::muted())
-                    .child("Each worktree keeps its own page, selected file and draft message. Switching back returns you to where you left off."),
+                    .px_3()
+                    .pt(px(10.))
+                    .pb_2()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .font_family(theme::code_font())
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(row.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme::muted())
+                            .child(branch_page::home_relative(&path, home.as_deref())),
+                    ),
+            )
+            .child(table)
+            .child(
+                div()
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(primary_block(
+                        primary,
+                        if open_ok {
+                            "Opens this worktree in the window.".to_owned()
+                        } else {
+                            String::new()
+                        },
+                        false,
+                    ))
+                    .child(actions),
             )
     }
 
@@ -532,7 +779,7 @@ impl StatusView {
         let inspector = rows
             .get(selected)
             .map(|row| self.workspace_inspector(row, cx));
-        page_body(header, list_frame(list), inspector)
+        page_body(header, list_frame(div(), list), inspector)
     }
 
     fn workspace_inspector(&self, row: &workspace_list::Row<'_>, cx: &mut Context<Self>) -> Div {
@@ -706,42 +953,6 @@ fn branch_row(
     )
 }
 
-/// The marks of a worktree row: its tag after the name (Open here, Missing or Locked), and
-/// what its right side says about its files, with the colour to say it in.
-fn worktree_marks(row: &worktree_list::Row<'_>) -> (Option<Div>, Option<(String, gpui::Hsla)>) {
-    let tag = if row.here {
-        Some(components::tag(
-            "Open here",
-            theme::accent(),
-            theme::selection(),
-        ))
-    } else if row.missing {
-        Some(components::tag(
-            "Missing",
-            theme::error(),
-            theme::removed_bg(),
-        ))
-    } else {
-        row.entry
-            .locked
-            .as_ref()
-            .map(|_| components::tag("Locked", theme::warn_fg(), theme::warn_bg()))
-    };
-    let state = if row.missing {
-        Some(("Folder missing".to_owned(), theme::error()))
-    } else {
-        branch_page::worktree_changes(row.entry.changes).map(|(text, warn)| {
-            let colour = if warn {
-                theme::warn_fg()
-            } else {
-                theme::staged()
-            };
-            (text, colour)
-        })
-    };
-    (tag, state)
-}
-
 /// LATEST COMMITS: the newest commits of the branch, each with its short id and age.
 fn latest_commits(branch: &BranchEntry) -> Option<Div> {
     if branch.recent.is_empty() {
@@ -808,14 +1019,70 @@ fn scrolling_list(id: &'static str) -> gpui::Stateful<Div> {
 }
 
 /// The list's place beside the inspector: it takes the width left and the page's height.
-fn list_frame(list: gpui::Stateful<Div>) -> Div {
+fn list_frame(columns: impl IntoElement, list: gpui::Stateful<Div>) -> Div {
     div()
         .flex_1()
         .min_w(px(0.))
         .min_h(px(0.))
         .flex()
         .flex_col()
+        .child(columns)
         .child(list)
+}
+
+/// A fixed-width table cell that cuts long text with an ellipsis.
+fn cell(width: f32) -> Div {
+    div()
+        .w(px(width))
+        .flex_none()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
+}
+
+/// A column title of a table header.
+fn column(width: f32, title: &'static str) -> Div {
+    div().w(px(width)).flex_none().child(title)
+}
+
+/// One row of an inspector's key-value table: 22 px, a hairline under it.
+fn kv(label: &'static str, value: String, code: bool) -> Div {
+    div()
+        .h(px(22.))
+        .flex_none()
+        .px_3()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .border_b_1()
+        .border_color(theme::hairline())
+        .text_xs()
+        .child(
+            div()
+                .w(px(76.))
+                .flex_none()
+                .text_color(theme::muted())
+                .child(label),
+        )
+        .child(
+            div()
+                .min_w(px(0.))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .when(code, |value| value.font_family(theme::code_font()))
+                .child(value),
+        )
+}
+
+/// What the worktree's Changes cell says, and whether it warns: `clean`, `3 files`, or that
+/// the folder is gone.
+fn worktree_changes_text(row: &worktree_list::Row<'_>) -> (String, bool) {
+    if row.missing {
+        return ("missing".to_owned(), true);
+    }
+    branch_page::worktree_changes(row.entry.changes).unwrap_or_default()
 }
 
 /// A page: its header over the list and the inspector beside it.
@@ -895,14 +1162,6 @@ fn two_lines(name: String, detail: String, tag: Option<Div>) -> Div {
                 .text_ellipsis()
                 .child(detail),
         )
-}
-
-/// The last part of a folder's path: how a worktree is named on its page.
-fn folder_name(path: &str) -> String {
-    std::path::Path::new(path).file_name().map_or_else(
-        || path.to_owned(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 /// A folder path in the code font, on a panel.

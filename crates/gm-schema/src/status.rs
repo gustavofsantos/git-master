@@ -289,4 +289,7 @@ pub struct WorktreeEntry {
     /// read: the worktree list reads it, other reads leave `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_time: Option<i64>,
+    /// The subject of the commit HEAD points at, read with `head_time`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_subject: Option<String>,
 }

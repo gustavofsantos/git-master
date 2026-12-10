@@ -44,6 +44,11 @@ pub enum Icon {
     Backspace,
     ArrowUp,
     ArrowDown,
+    Plus,
+    Lock,
+    LockOpen,
+    Broom,
+    Trash,
 }
 
 impl Icon {
@@ -80,6 +85,11 @@ impl Icon {
         Self::Backspace,
         Self::ArrowUp,
         Self::ArrowDown,
+        Self::Plus,
+        Self::Lock,
+        Self::LockOpen,
+        Self::Broom,
+        Self::Trash,
     ];
 
     fn name(self) -> &'static str {
@@ -114,6 +124,11 @@ impl Icon {
             Self::Backspace => "backspace",
             Self::ArrowUp => "arrow-up",
             Self::ArrowDown => "arrow-down",
+            Self::Plus => "plus",
+            Self::Lock => "lock",
+            Self::LockOpen => "lock-open",
+            Self::Broom => "broom",
+            Self::Trash => "trash",
         }
     }
 
