@@ -179,12 +179,30 @@ impl StatusView {
             .left(left)
             .top(bottom + px(4.))
             .w(px(MENU_WIDTH))
-            .rounded_md()
+            .rounded(px(4.))
+            .overflow_hidden()
             .shadow_lg()
             .occlude()
             // The kit lets Escape go on once it has acted; it ends here.
             .on_action(|_: &gpui::base::actions::Cancel, _, cx| cx.stop_propagation())
-            .child(self.branch_command(&view));
+            .child(self.branch_command(&view))
+            .child(
+                div()
+                    .h(px(22.))
+                    .px_3()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .text_xs()
+                    .border_t_1()
+                    .border_color(theme::window_border())
+                    .bg(theme::panel())
+                    .text_color(theme::muted())
+                    .child(div().flex().flex_row().items_center().gap_1().child(icon::view(Icon::ArrowUp, px(11.), theme::muted())).child(icon::view(Icon::ArrowDown, px(11.), theme::muted())).child("Navigate"))
+                    .child(div().flex().flex_row().items_center().gap_1().child(crate::components::keys("↵")).child("Switch"))
+                    .child("Esc Close"),
+            );
         crate::components::modal(panel, move |window, cx| {
             let _ = view.update(cx, |this, cx| this.close_branch_menu(window, cx));
         })
