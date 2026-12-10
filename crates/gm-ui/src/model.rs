@@ -2154,6 +2154,7 @@ mod tests {
             locked: None,
             prunable: None,
             changes: None,
+            head_time: None,
         };
         let mut model = Model::default();
         let _ = model.apply(Event::WorktreesLoaded {

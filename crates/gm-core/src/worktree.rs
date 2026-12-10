@@ -92,6 +92,7 @@ impl Draft {
             locked: self.locked,
             prunable: self.prunable,
             changes: None,
+            head_time: None,
         }
     }
 }

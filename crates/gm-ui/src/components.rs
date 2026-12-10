@@ -284,7 +284,8 @@ pub fn page_header(title: &'static str, detail: Option<String>) -> Div {
         .children(detail.map(|detail| div().flex_none().text_color(theme::muted()).child(detail)))
 }
 
-/// A row of a page's list, `height` tall, rounded; the selected one is raised.
+/// A row of a page's list, `height` tall whatever room the list has (it never shrinks: the
+/// list scrolls instead), rounded; the selected one is raised.
 pub fn list_row(
     id: impl Into<gpui::ElementId>,
     height: f32,
@@ -294,6 +295,7 @@ pub fn list_row(
         .id(id)
         .w_full()
         .h(px(height))
+        .flex_none()
         .px_4()
         .flex()
         .flex_row()

@@ -306,18 +306,15 @@ impl StatusView {
                 }),
             ));
         let picked = self.pages.worktree.as_deref();
+        // Until one is picked, the worktree this window shows, wherever its last commit sorts it.
         let selected = rows
             .iter()
             .position(|row| Some(row.entry.path.as_str()) == picked)
+            .or_else(|| rows.iter().position(|row| row.here))
             .unwrap_or_default();
-        let list = div()
-            .flex_1()
-            .min_w(px(0.))
-            .p_3()
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .children(rows.iter().enumerate().map(|(index, row)| {
+        let now = unix_now();
+        let list = scrolling_list("worktree-list").children(rows.iter().enumerate().map(
+            |(index, row)| {
                 let path = row.entry.path.clone();
                 let menu_path = path.clone();
                 let open_path = path.clone();
@@ -341,6 +338,21 @@ impl StatusView {
                     .children(state.map(|(text, colour)| {
                         div().flex_none().text_xs().text_color(colour).child(text)
                     }))
+                    // How old the last commit is: what the list is sorted by.
+                    .child(
+                        div()
+                            .w(px(40.))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .text_xs()
+                            .text_color(theme::muted())
+                            .child(
+                                row.entry
+                                    .head_time
+                                    .map_or_default(|time| branch_page::short_age(now, time)),
+                            ),
+                    )
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -362,11 +374,12 @@ impl StatusView {
                             this.open_worktree_menu(&menu_path, event.position, cx);
                         }),
                     )
-            }));
+            },
+        ));
         let inspector = rows
             .get(selected)
             .map(|row| self.worktree_inspector(row, cx));
-        page_body(header, list, inspector)
+        page_body(header, list_frame(list), inspector)
     }
 
     fn worktree_inspector(&self, row: &worktree_list::Row<'_>, cx: &mut Context<Self>) -> Div {
@@ -464,13 +477,7 @@ impl StatusView {
             .iter()
             .position(|row| Some(row.workspace.path.as_str()) == picked)
             .unwrap_or_default();
-        let list = div()
-            .flex_1()
-            .min_w(px(0.))
-            .p_3()
-            .flex()
-            .flex_col()
-            .gap_0p5()
+        let list = scrolling_list("workspace-list")
             .when(rows.is_empty(), |list| {
                 list.child(div().px_4().py_3().text_color(theme::muted()).child(
                     "No workspaces yet. A workspace groups repositories that change together.",
@@ -513,7 +520,7 @@ impl StatusView {
         let inspector = rows
             .get(selected)
             .map(|row| self.workspace_inspector(row, cx));
-        page_body(header, list, inspector)
+        page_body(header, list_frame(list), inspector)
     }
 
     fn workspace_inspector(&self, row: &workspace_list::Row<'_>, cx: &mut Context<Self>) -> Div {
@@ -767,6 +774,31 @@ fn latest_commits(branch: &BranchEntry) -> Option<Div> {
                     )
             })),
     )
+}
+
+/// The rows of a short list (worktrees, workspaces): a column that scrolls once its rows are
+/// taller than the page, so each row keeps its height however small the window is.
+fn scrolling_list(id: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_0p5()
+}
+
+/// The list's place beside the inspector: it takes the width left and the page's height.
+fn list_frame(list: gpui::Stateful<Div>) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(0.))
+        .min_h(px(0.))
+        .flex()
+        .flex_col()
+        .child(list)
 }
 
 /// A page: its header over the list and the inspector beside it.

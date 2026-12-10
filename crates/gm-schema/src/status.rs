@@ -285,4 +285,8 @@ pub struct WorktreeEntry {
     /// counted: the worktree list counts them, other reads leave `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<u32>,
+    /// When the commit HEAD points at was made (committer time, Unix seconds), when it was
+    /// read: the worktree list reads it, other reads leave `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head_time: Option<i64>,
 }
