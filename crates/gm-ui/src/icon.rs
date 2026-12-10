@@ -28,6 +28,22 @@ pub enum Icon {
     Comment,
     /// A review comment whose last word is an agent's question.
     Question,
+    Copy,
+    GitDiff,
+    History,
+    Code,
+    TreeStructure,
+    SquaresFour,
+    Archive,
+    Reflog,
+    Gear,
+    DotsThree,
+    Command,
+    Shift,
+    Return,
+    Backspace,
+    ArrowUp,
+    ArrowDown,
 }
 
 impl Icon {
@@ -48,6 +64,22 @@ impl Icon {
         Self::Terminal,
         Self::Comment,
         Self::Question,
+        Self::Copy,
+        Self::GitDiff,
+        Self::History,
+        Self::Code,
+        Self::TreeStructure,
+        Self::SquaresFour,
+        Self::Archive,
+        Self::Reflog,
+        Self::Gear,
+        Self::DotsThree,
+        Self::Command,
+        Self::Shift,
+        Self::Return,
+        Self::Backspace,
+        Self::ArrowUp,
+        Self::ArrowDown,
     ];
 
     fn name(self) -> &'static str {
@@ -66,6 +98,22 @@ impl Icon {
             Self::Terminal => "terminal",
             Self::Comment => "chat-circle",
             Self::Question => "question",
+            Self::Copy => "copy",
+            Self::GitDiff => "git-diff",
+            Self::History => "clock-counter-clockwise",
+            Self::Code => "code",
+            Self::TreeStructure => "tree-structure",
+            Self::SquaresFour => "squares-four",
+            Self::Archive => "archive",
+            Self::Reflog => "clock-clockwise",
+            Self::Gear => "gear",
+            Self::DotsThree => "dots-three",
+            Self::Command => "command",
+            Self::Shift => "arrow-fat-up",
+            Self::Return => "arrow-elbow-down-left",
+            Self::Backspace => "backspace",
+            Self::ArrowUp => "arrow-up",
+            Self::ArrowDown => "arrow-down",
         }
     }
 

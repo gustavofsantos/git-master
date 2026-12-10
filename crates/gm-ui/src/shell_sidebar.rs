@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::action_registry::Args;
+use crate::icon::{self, Icon};
 use crate::resize::{self, SIDEBAR};
 use crate::resize_handle::{self, Edge};
 use crate::sidebar_nav::{self, Footer, Page, Repo};
@@ -17,7 +18,7 @@ use crate::theme;
 use crate::view::StatusView;
 
 /// A row of the sidebar.
-const ROW_HEIGHT: f32 = 36.;
+const ROW_HEIGHT: f32 = 24.;
 
 impl StatusView {
     /// The sidebar at `width`. Its right edge is the strip that resizes it.
@@ -38,8 +39,8 @@ impl StatusView {
             .flex_none()
             .h_full()
             .min_h(px(0.))
-            .px(px(10.))
-            .py_3()
+            .px(px(6.))
+            .py_2()
             .flex()
             .flex_col()
             .gap_0p5()
@@ -219,7 +220,7 @@ fn count(text: String) -> Div {
 fn group_title(text: &'static str) -> Div {
     div()
         .flex_none()
-        .h(px(44.))
+        .h(px(30.))
         .px_3()
         .pb(px(6.))
         .flex()
@@ -227,6 +228,22 @@ fn group_title(text: &'static str) -> Div {
         .text_xs()
         .text_color(theme::muted())
         .child(text.to_uppercase())
+}
+
+/// The Phosphor icon of a sidebar row.
+fn icon_for(label: &str) -> Icon {
+    match label {
+        "Changes" => Icon::GitDiff,
+        "History" => Icon::History,
+        "Code" => Icon::Code,
+        "Branches" => Icon::GitBranch,
+        "Worktrees" => Icon::TreeStructure,
+        "Workspaces" => Icon::SquaresFour,
+        "Stashes" => Icon::Archive,
+        "Reflog" => Icon::Reflog,
+        "Members" => Icon::SquaresFour,
+        _ => Icon::Gear,
+    }
 }
 
 /// One row; `selected` is the page being shown.
@@ -240,7 +257,7 @@ fn item_row(label: &'static str, selected: bool) -> Stateful<Div> {
         .flex()
         .flex_row()
         .items_center()
-        .rounded(px(8.))
+        .rounded(px(3.))
         .when(selected, |this| {
             this.bg(theme::selected_row())
                 .font_weight(FontWeight::MEDIUM)
@@ -249,6 +266,15 @@ fn item_row(label: &'static str, selected: bool) -> Stateful<Div> {
             this.cursor_pointer()
                 .hover(|style| style.bg(theme::panel()))
         })
+        .child(icon::view(
+            icon_for(label),
+            icon::SMALL,
+            if selected {
+                theme::text()
+            } else {
+                theme::muted()
+            },
+        ))
         .child(
             div()
                 .flex_1()

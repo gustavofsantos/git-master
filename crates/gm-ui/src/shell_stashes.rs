@@ -20,7 +20,7 @@ use crate::stashes::{self, StashList};
 use crate::theme;
 use crate::view::{Screen, StatusView};
 
-const ROW_HEIGHT: f32 = 48.;
+const ROW_HEIGHT: f32 = 24.;
 const TIME_WIDTH: f32 = 96.;
 /// The longest a branch name is shown before it is cut.
 const BRANCH_WIDTH: f32 = 160.;

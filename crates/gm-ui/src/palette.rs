@@ -170,6 +170,7 @@ impl Palette {
     }
 
     /// Opens the top level over `items` only, titled `title`.
+    #[allow(dead_code)]
     pub(crate) fn open_scoped(&mut self, title: String, items: Vec<(Action, Args)>) {
         self.open();
         self.scope = Some(items);

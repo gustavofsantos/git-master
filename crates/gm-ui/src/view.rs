@@ -28,7 +28,7 @@ use crate::context_menu::ContextMenu;
 use crate::diff_pane::{DiffPane, DiffPaneEvent};
 use crate::diff_rows::{Layout, gone_from_disk};
 use crate::file_discard::DiscardDialog;
-use crate::icon;
+use crate::icon::{self, Icon};
 use crate::kept_views::{KeptView, KeptViews};
 use crate::merged_branches::MergedDialog;
 use crate::message_dialog::MessageDialog;
@@ -778,7 +778,6 @@ impl StatusView {
             .flex()
             .flex_row()
             .bg(theme::panel())
-            .rounded_tl(px(10.))
             .border_l_1()
             .border_color(theme::hairline())
             .children(
@@ -1406,20 +1405,11 @@ impl StatusView {
     }
 
     fn top_bar(&self, window: &Window, cx: &Context<Self>) -> Div {
-        // A remote command has no button of its own any more: its progress shows here.
-        let loading = match self.model.remote.in_flight() {
-            Some(Action::Fetch) => "Fetching…",
-            Some(Action::Pull) => "Pulling…",
-            Some(_) => "Pushing…",
-            None if self.model.loading => "Loading…",
-            None if self.model.updating() => "Updating…",
-            None => "",
-        };
         window_chrome::header_bar(window)
             .h(title_bar::HEIGHT)
             .child(window_chrome::no_drag_shrinking(self.title_block(cx)))
             .child(window_chrome::no_drag(Self::search_pill(cx)).flex_1())
-            .child(Self::title_end(loading))
+            .child(Self::title_end(""))
             .children(
                 window_chrome::draws_frame(window).then(|| window_chrome::window_controls(window)),
             )
@@ -1442,9 +1432,45 @@ impl StatusView {
             None => self.model.notice_icon,
             Some(_) => None,
         };
+        let (head, ahead, behind) = self.model.status().map_or((None, 0, 0), |status| {
+            (
+                status.branch.head.clone(),
+                status.branch.ahead,
+                status.branch.behind,
+            )
+        });
+        let progress = match self.model.remote.in_flight() {
+            Some(Action::Fetch) => "Fetching…",
+            Some(Action::Pull) => "Pulling…",
+            Some(_) => "Pushing…",
+            None if self.model.loading => "Loading…",
+            None if self.model.updating() => "Updating…",
+            None => "",
+        };
+        let changed = self.model.entry_count();
+        let state = div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.))
+            .children(head)
+            .child(format!("· {changed} uncommitted"))
+            .children((ahead > 0 || behind > 0).then(|| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(icon::view(Icon::ArrowUp, px(11.), muted))
+                    .child(ahead.to_string())
+                    .child(icon::view(Icon::ArrowDown, px(11.), muted))
+                    .child(behind.to_string())
+            }))
+            .children((!progress.is_empty()).then(|| format!("· {progress}")));
         div()
-            .h(px(28.))
-            .px_4()
+            .h(px(22.))
+            .px_3()
             .flex()
             .flex_row()
             .items_center()
@@ -1479,8 +1505,33 @@ impl StatusView {
                         .children(offer),
                 )
             })
+            .child(state)
             .child(div().flex_1())
+            .child(Self::key_legend(self.screen))
             .child(self.command_log_button(cx))
+    }
+
+    /// The keys that work on the page, at the right of the status bar.
+    fn key_legend(screen: Screen) -> Div {
+        let entries: &[(&str, &str)] = match screen {
+            Screen::WorkingCopy => &[("⌘K", "palette"), ("⌘↵", "commit")],
+            _ => &[("⌘K", "palette")],
+        };
+        div()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .children(entries.iter().map(|(keys, what)| {
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(crate::components::keys(keys))
+                    .child(*what)
+            }))
     }
 }
 

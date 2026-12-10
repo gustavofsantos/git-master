@@ -21,7 +21,7 @@ use crate::shell_history::{Panel, action_button, commit_panel, now_secs, relativ
 use crate::theme;
 use crate::view::{Screen, StatusView};
 
-const ROW_HEIGHT: f32 = 48.;
+const ROW_HEIGHT: f32 = 24.;
 const TIME_WIDTH: f32 = 96.;
 /// The next page is asked for when the rows drawn reach this close to the end.
 const PAGE_PREFETCH: usize = 20;

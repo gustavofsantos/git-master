@@ -58,6 +58,8 @@ pub struct Palette {
     pub button_border: u32,
     /// Background of a selected file row.
     pub selected_row: u32,
+    /// The odd rows of a dense list, so the eye follows a whole line.
+    pub zebra: u32,
     /// Background of the row under the diff cursor, and of a palette row under the pointer.
     pub cursor_row: u32,
     /// Background of a hunk header row in the diff pane.
@@ -114,6 +116,7 @@ pub const LIGHT: Palette = Palette {
     accent: 0x00_6cbc,
     button_border: 0x00_6cbc,
     selected_row: 0xde_e9ee,
+    zebra: 0xf0_efea,
     cursor_row: 0xe1_eaef,
     hunk_header_bg: 0xee_ede7,
     added_fg: 0x07_5d27,
@@ -159,6 +162,7 @@ pub const DARK: Palette = Palette {
     accent: 0x64_b2ff,
     button_border: 0x64_b2ff,
     selected_row: 0x23_2b34,
+    zebra: 0x25_2423,
     cursor_row: 0x21_272d,
     hunk_header_bg: 0x27_2623,
     added_fg: 0x82_cc8e,
@@ -295,6 +299,7 @@ accessors!(
     accent,
     button_border,
     selected_row,
+    zebra,
     cursor_row,
     hunk_header_bg,
     added_fg,

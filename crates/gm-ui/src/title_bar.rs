@@ -5,18 +5,17 @@
 
 use gpui::{Context, Div, MouseButton, MouseDownEvent, Pixels, div, prelude::*, px};
 
-use crate::action_registry;
 use crate::icon::{self, Icon};
 use crate::sync_state::Standing;
 use crate::theme;
 use crate::view::StatusView;
 
 /// Height of the title bar.
-pub(crate) const HEIGHT: Pixels = px(52.);
+pub(crate) const HEIGHT: Pixels = px(40.);
 /// The width of the left block, matched on the right so the search stays centred.
-const SIDE_WIDTH: f32 = 240.;
+const SIDE_WIDTH: f32 = 360.;
 /// The width of the search.
-const SEARCH_WIDTH: f32 = 480.;
+const SEARCH_WIDTH: f32 = 400.;
 
 impl StatusView {
     /// The left block: the repository name (the project menu) over the branch (the branch
@@ -27,23 +26,33 @@ impl StatusView {
             .w(px(SIDE_WIDTH))
             .min_w(px(0.))
             .flex()
-            .flex_col()
-            .child(self.project_button(cx).h(px(22.)))
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(self.project_button(cx).h(px(24.)))
             .child(
                 div()
+                    .h(px(24.))
                     .min_w(px(0.))
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .text_xs()
-                    .text_color(theme::muted())
-                    .child(self.branch_button(cx).h(px(20.)))
+                    .px_1()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(theme::hairline_strong())
+                    .child(self.branch_button(cx).h(px(22.)))
                     .children((ahead > 0).then(|| {
                         div()
                             .flex_none()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .text_xs()
                             .text_color(theme::accent())
-                            .child(format!("↑{ahead}"))
+                            .child(icon::view(Icon::ArrowUp, px(11.), theme::accent()))
+                            .child(ahead.to_string())
                     })),
             )
     }
@@ -55,20 +64,22 @@ impl StatusView {
             div()
                 .id("title-search")
                 .w(px(SEARCH_WIDTH))
-                .h(px(36.))
-                .px(px(14.))
+                .h(px(24.))
+                .px(px(8.))
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .rounded(px(10.))
-                .bg(theme::ground())
+                .rounded(px(4.))
+                .border_1()
+                .border_color(theme::hairline_strong())
+                .bg(theme::editor())
                 .text_color(muted)
                 .cursor_pointer()
                 .hover(|style| style.bg(theme::hairline()))
-                .child(icon::view(Icon::MagnifyingGlass, icon::SIZE, muted))
+                .child(icon::view(Icon::MagnifyingGlass, icon::SMALL, muted))
                 .child(div().flex_1().child("Search or run an action"))
-                .child(action_registry::shortcut_text("⌘K"))
+                .child(crate::components::keys("⌘K"))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _: &MouseDownEvent, window, cx| {

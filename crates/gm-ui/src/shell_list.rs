@@ -23,7 +23,7 @@ use crate::view::{KEY_CONTEXT, StatusView};
 use crate::{CloseContextMenu, OpenContextMenu, Refresh, SelectNext, SelectPrev, ToggleStage};
 
 /// A row of the change list: 36 px, as the layout board has it.
-const ROW_HEIGHT: f32 = 36.;
+const ROW_HEIGHT: f32 = 24.;
 
 impl StatusView {
     /// The left column at `width`, with its commit box `commit_height` tall at
@@ -233,8 +233,8 @@ fn file_row(
         .gap_2()
         .h(px(ROW_HEIGHT))
         .px_3()
-        .rounded(px(8.))
         .when(shown.indented, |row| row.pl(px(INDENT)))
+        .when(index % 2 == 1, |row| row.bg(theme::zebra()))
         .when(selected, |row| row.bg(theme::selected_row()))
         .cursor_pointer()
         .on_mouse_down(
