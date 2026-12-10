@@ -2,8 +2,8 @@
 //! system appearance unless the mode is set. Views call the accessors at render
 //! time and never keep a color.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{OnceLock, PoisonError, RwLock};
 
 use gpui::{Hsla, SharedString, WindowAppearance, rgb};
 
@@ -20,6 +20,10 @@ const CODE_FALLBACK: &str = "Noto Sans Mono";
 
 static UI_FAMILY: OnceLock<String> = OnceLock::new();
 static CODE_FAMILY: OnceLock<String> = OnceLock::new();
+/// The families the system has, as the window found them at the start.
+static INSTALLED: OnceLock<Vec<String>> = OnceLock::new();
+/// The code family the user chose, installed or not. `None` takes the built-in list.
+static CODE_CHOICE: RwLock<Option<String>> = RwLock::new(None);
 
 /// One full set of colors. Every view reads a role through an accessor below,
 /// so a new role is added here for both palettes, never as a literal in a view.
@@ -356,6 +360,7 @@ pub fn pick<'a>(installed: &[String], preferences: &[&'a str], fallback: &'a str
 
 /// Chooses the UI and code families. A second call keeps the first choice.
 pub fn choose_fonts(installed: &[String]) {
+    let _ = INSTALLED.set(installed.to_vec());
     let _ = UI_FAMILY.set(pick(installed, UI_PREFERENCES, UI_FALLBACK).to_owned());
     let _ = CODE_FAMILY.set(pick(installed, CODE_PREFERENCES, CODE_FALLBACK).to_owned());
 }
@@ -369,16 +374,80 @@ pub fn ui_font() -> SharedString {
 }
 
 pub fn code_font() -> SharedString {
-    CODE_FAMILY
-        .get()
-        .map_or(CODE_FALLBACK, String::as_str)
+    let default = CODE_FAMILY.get().map_or(CODE_FALLBACK, String::as_str);
+    let choice = CODE_CHOICE.read().unwrap_or_else(PoisonError::into_inner);
+    let installed = INSTALLED.get().map_or(&[][..], Vec::as_slice);
+    resolve_code_font(installed, choice.as_deref(), default)
         .to_owned()
         .into()
+}
+
+/// The family code is drawn in: the choice when the system has it, else `default`.
+fn resolve_code_font<'a>(
+    installed: &'a [String],
+    choice: Option<&'a str>,
+    default: &'a str,
+) -> &'a str {
+    choice
+        .and_then(|wanted| {
+            installed
+                .iter()
+                .find(|name| name.eq_ignore_ascii_case(wanted))
+                .map(String::as_str)
+        })
+        .unwrap_or(default)
+}
+
+/// Sets the family the user chose for code; `None` goes back to the built-in list. The next
+/// frame draws with it.
+pub fn set_code_font_choice(choice: Option<String>) {
+    *CODE_CHOICE.write().unwrap_or_else(PoisonError::into_inner) = choice;
+}
+
+/// The family the user chose, whether or not the system has it.
+pub fn code_font_choice() -> Option<String> {
+    CODE_CHOICE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// The families the system has, sorted, as found at the start.
+pub fn installed_fonts() -> Vec<String> {
+    let mut names = INSTALLED.get().cloned().unwrap_or_default();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
+}
+
+/// Whether the system has the code family the user chose; true when none is chosen.
+pub fn code_choice_installed() -> bool {
+    let choice = CODE_CHOICE.read().unwrap_or_else(PoisonError::into_inner);
+    let installed = INSTALLED.get().map_or(&[][..], Vec::as_slice);
+    choice.as_deref().is_none_or(|wanted| {
+        installed
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(wanted))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chosen_code_font_wins_only_when_installed() {
+        let installed = names(&["Fira Code", "Menlo"]);
+        assert_eq!(
+            resolve_code_font(&installed, Some("fira code"), "Menlo"),
+            "Fira Code"
+        );
+        assert_eq!(
+            resolve_code_font(&installed, Some("Berkeley Mono"), "Menlo"),
+            "Menlo"
+        );
+        assert_eq!(resolve_code_font(&installed, None, "Menlo"), "Menlo");
+    }
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_owned()).collect()

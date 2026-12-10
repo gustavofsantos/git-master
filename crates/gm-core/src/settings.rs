@@ -65,6 +65,9 @@ pub struct Settings {
     /// The command that opens a file by its extension (lower case, without the dot) instead of
     /// the editor, from `gitmaster-open.<extension>.command`. Read only, like `line_wrap`.
     pub openers: BTreeMap<String, String>,
+    /// The family of the monospaced font the window draws code with, from `gitmaster.codeFont`;
+    /// `None` keeps the built-in list.
+    pub code_font: Option<String>,
 }
 
 /// Which Git configuration the commands read and write.
@@ -133,6 +136,13 @@ impl Settings {
                         _ => TerminalImages::Auto,
                     };
                 }
+                "gitmaster.codefont" => {
+                    // An empty value clears what a lower layer set.
+                    settings.code_font = value
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_owned);
+                }
                 "gitmaster.tips" => {
                     settings.tips = Some(boolean(value, settings.tips.unwrap_or(true)));
                 }
@@ -179,6 +189,7 @@ impl Settings {
             tips: None,
             images: TerminalImages::Auto,
             openers: BTreeMap::new(),
+            code_font: None,
         }
     }
 
@@ -196,6 +207,9 @@ impl Settings {
         if self.author_pictures != current.author_pictures {
             let value = (self.author_pictures != defaults.author_pictures).then(|| flag(true));
             set(source, "gitmaster.authorPictures", value)?;
+        }
+        if self.code_font != current.code_font {
+            set(source, "gitmaster.codeFont", self.code_font.as_deref())?;
         }
         Ok(())
     }
@@ -415,6 +429,20 @@ mod tests {
         assert_eq!(Settings::default().tips, None);
         let off = Settings::from_entries(&entries("gitmaster.tips=false"));
         assert_eq!(off.tips, Some(false));
+    }
+
+    #[test]
+    fn the_code_font_is_unset_until_a_layer_names_one() {
+        assert_eq!(Settings::default().code_font, None);
+        let read = |text| Settings::from_entries(&entries(text)).code_font;
+        assert_eq!(
+            read("gitmaster.codefont=Fira Code").as_deref(),
+            Some("Fira Code")
+        );
+        assert_eq!(
+            read("gitmaster.codefont=Fira Code\ngitmaster.codefont="),
+            None
+        );
     }
 
     #[test]

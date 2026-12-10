@@ -293,7 +293,6 @@ impl StatusView {
     }
 }
 
-
 /// One fixed row of the scope menu.
 fn scope_row(
     id: &'static str,

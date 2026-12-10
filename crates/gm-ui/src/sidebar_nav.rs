@@ -55,6 +55,7 @@ impl Page {
             Screen::Members => Some(Page::Members),
             Screen::Stashes
             | Screen::Reflog
+            | Screen::Settings
             | Screen::Branches
             | Screen::Worktrees
             | Screen::Workspaces => None,
@@ -67,15 +68,17 @@ impl Page {
 pub(crate) enum Footer {
     Stashes,
     Reflog,
+    Settings,
 }
 
 impl Footer {
-    pub(crate) const ALL: [Footer; 2] = [Footer::Stashes, Footer::Reflog];
+    pub(crate) const ALL: [Footer; 3] = [Footer::Stashes, Footer::Reflog, Footer::Settings];
 
     pub(crate) fn label(self) -> &'static str {
         match self {
             Footer::Stashes => "Stashes",
             Footer::Reflog => "Reflog",
+            Footer::Settings => "Settings",
         }
     }
 
@@ -83,6 +86,7 @@ impl Footer {
         match self {
             Footer::Stashes => Action::ShowStashes,
             Footer::Reflog => Action::ShowReflog,
+            Footer::Settings => Action::ShowSettings,
         }
     }
 
@@ -91,6 +95,7 @@ impl Footer {
         match screen {
             Screen::Stashes => Some(Footer::Stashes),
             Screen::Reflog => Some(Footer::Reflog),
+            Screen::Settings => Some(Footer::Settings),
             _ => None,
         }
     }
@@ -158,7 +163,7 @@ pub(crate) struct Counts {
 mod tests {
     use super::*;
 
-    const SCREENS: [Screen; 11] = [
+    const SCREENS: [Screen; 12] = [
         Screen::WorkingCopy,
         Screen::History,
         Screen::Code,
@@ -170,6 +175,7 @@ mod tests {
         Screen::Branches,
         Screen::Worktrees,
         Screen::Workspaces,
+        Screen::Settings,
     ];
 
     #[test]
@@ -191,7 +197,7 @@ mod tests {
         let labels: Vec<_> = Page::ALL.iter().map(|page| page.label()).collect();
         assert_eq!(labels, ["Changes", "History", "Code", "Members"]);
         let footer: Vec<_> = Footer::ALL.iter().map(|entry| entry.label()).collect();
-        assert_eq!(footer, ["Stashes", "Reflog"]);
+        assert_eq!(footer, ["Stashes", "Reflog", "Settings"]);
         let repo: Vec<_> = Repo::ALL.iter().map(|entry| entry.label()).collect();
         assert_eq!(repo, ["Branches", "Worktrees", "Workspaces"]);
     }

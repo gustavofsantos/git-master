@@ -70,7 +70,9 @@ impl RemoteOp {
         if !self.owns(id) || !state.is_terminal() {
             return None;
         }
-        let was_fetch = self.in_flight.is_some_and(|(_, action)| action == Action::Fetch);
+        let was_fetch = self
+            .in_flight
+            .is_some_and(|(_, action)| action == Action::Fetch);
         self.in_flight = None;
         if was_fetch && state == OperationState::Done {
             self.fetched_at = Some(std::time::Instant::now());
