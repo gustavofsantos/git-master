@@ -877,6 +877,7 @@ pub(crate) fn file_row(
     div()
         .id((id, ix))
         .cursor_pointer()
+        .when(ix % 2 == 1, |row| row.bg(theme::zebra()))
         .flex()
         .flex_row()
         .items_center()

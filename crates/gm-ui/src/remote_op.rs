@@ -23,6 +23,8 @@ pub struct RemoteOp {
     in_flight: Option<(OperationId, Action)>,
     /// The operation in flight is the background fetch: its end shows nothing (UI redesign).
     quiet: bool,
+    /// When the last fetch, background or asked for, ended well.
+    fetched_at: Option<std::time::Instant>,
 }
 
 impl RemoteOp {
@@ -45,6 +47,12 @@ impl RemoteOp {
         self.in_flight.map(|(_, action)| action)
     }
 
+    /// How long ago the last fetch ended well, if one did in this session.
+    #[must_use]
+    pub fn fetched_ago(&self) -> Option<std::time::Duration> {
+        self.fetched_at.map(|at| at.elapsed())
+    }
+
     /// Whether the operation `id` is the one in flight.
     #[must_use]
     pub fn owns(&self, id: OperationId) -> bool {
@@ -62,7 +70,11 @@ impl RemoteOp {
         if !self.owns(id) || !state.is_terminal() {
             return None;
         }
+        let was_fetch = self.in_flight.is_some_and(|(_, action)| action == Action::Fetch);
         self.in_flight = None;
+        if was_fetch && state == OperationState::Done {
+            self.fetched_at = Some(std::time::Instant::now());
+        }
         if std::mem::take(&mut self.quiet) {
             return None;
         }

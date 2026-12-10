@@ -1448,6 +1448,14 @@ impl StatusView {
             None => "",
         };
         let changed = self.model.entry_count();
+        let fetched = self.model.remote.fetched_ago().map(|ago| {
+            let minutes = ago.as_secs() / 60;
+            if minutes == 0 {
+                "· fetched just now".to_owned()
+            } else {
+                format!("· fetched {minutes} min ago")
+            }
+        });
         let state = div()
             .flex_none()
             .flex()
@@ -1467,6 +1475,7 @@ impl StatusView {
                     .child(icon::view(Icon::ArrowDown, px(11.), muted))
                     .child(behind.to_string())
             }))
+            .children(fetched.filter(|_| progress.is_empty()))
             .children((!progress.is_empty()).then(|| format!("· {progress}")));
         div()
             .h(px(22.))
