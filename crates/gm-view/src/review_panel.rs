@@ -4,7 +4,8 @@
 //! rule is tested without a window.
 
 use gm_schema::{
-    PlacedThread, ReviewSnapshot, ReviewStatus, ReviewVerdict, Reviewer, Severity, VerdictStatus,
+    PlacedThread, ReviewPlacement, ReviewSnapshot, ReviewStatus, ReviewVerdict, Reviewer, Severity,
+    VerdictStatus,
 };
 
 /// One verdict as the panel draws it.
@@ -118,10 +119,32 @@ pub fn file_severity(threads: &[PlacedThread], path: &str) -> Option<Severity> {
         .min_by_key(|severity| severity_rank(Some(*severity)))
 }
 
-/// Whether the panel has anything to show: a verdict, or a finding that is not resolved.
+/// Whether a comment is outdated: the lines it was written on are gone, so no diff shows it and
+/// only the panel (or the Review tab) can resolve it.
+#[must_use]
+pub fn is_outdated(placed: &PlacedThread) -> bool {
+    placed.placement == ReviewPlacement::Outdated
+}
+
+/// The ids of the comments of `threads` that are outdated and not resolved, in their order:
+/// what "Resolve outdated" resolves.
+#[must_use]
+pub fn outdated_open(threads: &[&PlacedThread]) -> Vec<u64> {
+    threads
+        .iter()
+        .filter(|placed| placed.thread.status != ReviewStatus::Resolved && is_outdated(placed))
+        .map(|placed| placed.thread.id)
+        .collect()
+}
+
+/// Whether the panel has anything to show: a verdict, a finding that is not resolved, or an
+/// open comment that is outdated (no diff shows it, so the panel is where it is resolved).
 #[must_use]
 pub fn has_content(rows: &[VerdictRow<'_>], open: &[&PlacedThread]) -> bool {
-    !rows.is_empty() || open.iter().any(|placed| placed.thread.severity.is_some())
+    !rows.is_empty()
+        || open
+            .iter()
+            .any(|placed| placed.thread.severity.is_some() || is_outdated(placed))
 }
 
 /// The label of a severity as the panel shows it.
@@ -146,7 +169,7 @@ pub fn first_line(body: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gm_schema::{ReviewAnchor, ReviewPlacement, ReviewThread};
+    use gm_schema::{ReviewAnchor, ReviewThread};
 
     fn snapshot(branch: &str, tree: &str) -> ReviewSnapshot {
         ReviewSnapshot {
@@ -260,7 +283,25 @@ mod tests {
         assert_eq!(file_severity(&all, "b.rs"), Some(Severity::High));
         assert_eq!(file_severity(&all, "c.rs"), None);
         assert!(has_content(&[], &open_comments(&threads)));
+    }
+
+    #[test]
+    fn an_open_outdated_comment_shows_the_panel_and_is_resolved_in_bulk() {
+        let mut placed_at = placed(1, "a.rs", ReviewStatus::Open, None);
+        placed_at.placement = ReviewPlacement::At { start: 1, end: 1 };
+        let all = [
+            placed_at,
+            placed(2, "a.rs", ReviewStatus::Open, None),
+            placed(3, "b.rs", ReviewStatus::Handled, Some(Severity::High)),
+            placed(4, "b.rs", ReviewStatus::Resolved, Some(Severity::High)),
+        ];
+        let threads: Vec<&PlacedThread> = all.iter().collect();
+        // A comment on lines still there, with no severity: the diff shows it, not the panel.
         assert!(!has_content(&[], &open_comments(&threads[..1])));
+        // An outdated one, even with no severity: only the panel can show it.
+        assert!(has_content(&[], &open_comments(&threads[1..2])));
+        assert_eq!(outdated_open(&threads), [2, 3]);
+        assert!(outdated_open(&threads[..1]).is_empty());
     }
 
     #[test]

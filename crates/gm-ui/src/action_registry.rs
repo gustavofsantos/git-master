@@ -270,7 +270,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 77] = [
+const SPECS: [Spec; 78] = [
     spec(
         "file.stage",
         "Stage File",
@@ -804,6 +804,13 @@ const SPECS: [Spec; 77] = [
         ArgKind::None,
         Category::Workspaces,
     ),
+    spec(
+        "review.resolve_outdated",
+        "Resolve Outdated Comments",
+        None,
+        ArgKind::None,
+        Category::Review,
+    ),
 ];
 
 const fn spec(
@@ -930,6 +937,8 @@ pub enum Action {
     ShowWorktrees,
     /// Opens the Workspaces page.
     ShowWorkspaces,
+    /// Resolves every open comment of the branch's review whose lines are gone (outdated).
+    ResolveOutdatedComments,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -1255,7 +1264,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 77] = [
+    pub const ALL: [Action; 78] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1333,6 +1342,7 @@ impl Action {
         Action::ShowBranches,
         Action::ShowWorktrees,
         Action::ShowWorkspaces,
+        Action::ResolveOutdatedComments,
     ];
 
     #[must_use]
@@ -1588,6 +1598,7 @@ impl Action {
             | Action::ReplyToComment
             | Action::ResolveComment
             | Action::ReopenComment => review_rule(self, args, ctx),
+            Action::ResolveOutdatedComments => outdated_comments(ctx).map(|_| ()),
             Action::CopyReview => {
                 repository_open(ctx)?;
                 if ctx.current_branch.is_some() {
@@ -1643,6 +1654,12 @@ impl Action {
                 | Action::ReopenComment,
                 _,
             ) => review_effect(self, args)?,
+            (Action::ResolveOutdatedComments, _) => Effect::Send(
+                outdated_comments(ctx)?
+                    .into_iter()
+                    .map(|thread| CommandKind::ResolveReviewComment { thread })
+                    .collect(),
+            ),
             (Action::CreateWorktree, Args::Branch(name)) => Effect::OpenWorktreeDialog {
                 branch: Some(name.clone()),
             },
@@ -1740,6 +1757,22 @@ fn review_rule(action: Action, args: &Args, ctx: &Context<'_>) -> Result<(), Rea
         Action::ResolveComment if resolved => Err("This comment is already resolved."),
         Action::ReopenComment if !resolved => Err("This comment is not resolved."),
         _ => Ok(()),
+    }
+}
+
+/// The open comments of the branch checked out whose lines are gone: what Resolve Outdated
+/// Comments resolves. Refused when there is none.
+fn outdated_comments(ctx: &Context<'_>) -> Result<Vec<u64>, Reason> {
+    repository_open(ctx)?;
+    let Some(branch) = ctx.current_branch else {
+        return Err("Check out a branch to review it.");
+    };
+    let threads = gm_view::review_notes::of_branch(ctx.review, branch);
+    let outdated = gm_view::review_panel::outdated_open(&threads);
+    if outdated.is_empty() {
+        Err("No outdated comment is open.")
+    } else {
+        Ok(outdated)
     }
 }
 
@@ -2400,6 +2433,55 @@ mod tests {
         assert_eq!(
             Action::ResolveComment.enabled(&Args::Thread(9), &context),
             Err("This comment is gone.")
+        );
+    }
+
+    #[test]
+    fn resolve_outdated_resolves_the_open_outdated_comments_of_the_branch() {
+        let thread = |id: u64, status: ReviewStatus, branch: &str, outdated: bool| {
+            let mut placed = review_thread(id, status);
+            placed.thread.anchor.branch = Some(branch.into());
+            if outdated {
+                placed.placement = gm_schema::ReviewPlacement::Outdated;
+                placed.now = Vec::new();
+            }
+            placed
+        };
+        let threads = [
+            thread(1, ReviewStatus::Open, "topic", true),
+            thread(2, ReviewStatus::Open, "topic", false),
+            thread(3, ReviewStatus::Resolved, "topic", true),
+            thread(4, ReviewStatus::Handled, "topic", true),
+            thread(5, ReviewStatus::Open, "other", true),
+        ];
+        let context = Context {
+            review: &threads,
+            current_branch: Some("topic"),
+            ..ctx(&[], "")
+        };
+        assert_eq!(
+            Action::ResolveOutdatedComments.plan(&Args::None, &context),
+            Ok(Effect::Send(vec![
+                CommandKind::ResolveReviewComment { thread: 1 },
+                CommandKind::ResolveReviewComment { thread: 4 },
+            ]))
+        );
+        let none_outdated = Context {
+            review: &threads[1..3],
+            ..context
+        };
+        assert_eq!(
+            Action::ResolveOutdatedComments.enabled(&Args::None, &none_outdated),
+            Err("No outdated comment is open.")
+        );
+        let detached = Context {
+            current_branch: None,
+            ..context
+        };
+        assert!(
+            Action::ResolveOutdatedComments
+                .enabled(&Args::None, &detached)
+                .is_err()
         );
     }
 
