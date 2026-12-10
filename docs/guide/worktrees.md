@@ -8,7 +8,7 @@ A worktree is a second folder of the same repository, with its own checked-out b
 
 ## The Worktrees page
 
-Click **Worktrees** in the sidebar, under **REPOSITORY**, or run **Show Worktrees** from the command palette. The main checkout, the folder you opened the repository from, is always the first row. The other worktrees follow it. Each row shows the worktree's folder name over its branch, or a detached HEAD. At its right, the row says how many files have changes that are not committed, such as **3 uncommitted**, or **Clean**.
+Click **Worktrees** in the sidebar, under **REPOSITORY**, or run **Show Worktrees** from the command palette. The worktrees are sorted by their last commit, the most recent first. The main checkout, the folder you opened the repository from, is one row among them. Each row shows the worktree's folder name over its branch, or a detached HEAD. At its right, the row says how many files have changes that are not committed, such as **3 uncommitted**, or **Clean**, and how long ago its last commit was made, such as **3h**. When the window is too short for every row, the list scrolls.
 
 Each worktree gets a color from its name, so the same worktree keeps the same color in every session.
 

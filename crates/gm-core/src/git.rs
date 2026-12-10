@@ -75,6 +75,34 @@ impl SubprocessGit {
         command
     }
 
+    /// Fills each entry's `head_time` with one `git show`, for the commits HEAD points at. All
+    /// worktrees share the object store, so `root` can read every one. A commit Git cannot read
+    /// leaves its entry's time unset; the list is still shown.
+    fn read_head_times(&self, root: &Path, entries: &mut [WorktreeEntry]) {
+        let heads: BTreeSet<&str> = entries
+            .iter()
+            .filter_map(|entry| entry.head.as_deref())
+            .filter(|head| require_commit_id(head).is_ok())
+            .collect();
+        if heads.is_empty() {
+            return;
+        }
+        let mut command = self.git(root);
+        command.args(["show", "-s", "--no-walk", "--format=%H %ct"]);
+        command.args(&heads);
+        command.arg("--");
+        let Ok(out) = Self::run(command) else {
+            return;
+        };
+        let times = parse_commit_times(&out);
+        for entry in entries {
+            entry.head_time = entry
+                .head
+                .as_ref()
+                .and_then(|head| times.get(head).copied());
+        }
+    }
+
     fn all_worktrees(&self, root: &Path) -> Result<Vec<WorktreeEntry>, GitError> {
         // `-z` needs git 2.36; older gits get the newline form, which cannot
         // tell a path with a newline from two lines.
@@ -1770,6 +1798,7 @@ impl GitPort for SubprocessGit {
         let internal = canonical_or_as_is(&self.common_dir(root)?).join("gitmaster");
         let mut entries = self.all_worktrees(root)?;
         entries.retain(|entry| !canonical_or_as_is(Path::new(&entry.path)).starts_with(&internal));
+        self.read_head_times(root, &mut entries);
         Ok(entries)
     }
 
@@ -3058,6 +3087,18 @@ fn change(code: u8) -> Option<Change> {
     }
 }
 
+/// The `<oid> <unix time>` lines of `git show -s --format=%H %ct`, by oid.
+#[must_use]
+pub fn parse_commit_times(raw: &[u8]) -> std::collections::HashMap<String, i64> {
+    String::from_utf8_lossy(raw)
+        .lines()
+        .filter_map(|line| {
+            let (oid, time) = line.trim().split_once(' ')?;
+            Some((oid.to_owned(), time.trim().parse().ok()?))
+        })
+        .collect()
+}
+
 /// Parses `git status --porcelain=v2 -z --branch`. `root` is left empty.
 /// Parses `git diff --numstat -z`. A file is `added TAB deleted TAB path NUL`; a rename or
 /// copy is `added TAB deleted TAB NUL old NUL new NUL`. A binary file (`-` counts) is left
@@ -3298,6 +3339,14 @@ mod tests {
     use gm_schema::SubmoduleChange;
 
     use super::*;
+
+    #[test]
+    fn commit_times_are_read_by_oid_and_a_bad_line_is_skipped() {
+        let times = parse_commit_times(b"abc 100\ndef 200\nnonsense\nfff notanumber\n");
+        assert_eq!(times.len(), 2);
+        assert_eq!(times.get("abc"), Some(&100));
+        assert_eq!(times.get("def"), Some(&200));
+    }
 
     #[test]
     fn parses_every_record_kind() {

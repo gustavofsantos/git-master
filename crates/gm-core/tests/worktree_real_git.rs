@@ -125,3 +125,46 @@ fn a_repository_outside_git_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(SubprocessGit::default().worktrees(dir.path()).is_err());
 }
+
+#[test]
+fn each_worktree_has_the_time_of_its_head_commit() {
+    let base = tempfile::tempdir().unwrap();
+    let main = base.path().join("main");
+    std::fs::create_dir(&main).unwrap();
+    repo(&main);
+    let linked = base.path().join("linked");
+    git_in(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feature",
+            linked.to_str().unwrap(),
+        ],
+    );
+    std::fs::write(linked.join("b.txt"), "two\n").unwrap();
+    git_in(&linked, &["add", "."]);
+    let commit = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(["commit", "-q", "-m", "later"])
+        .env("GIT_COMMITTER_DATE", "@3786912000 +0000")
+        .current_dir(&linked)
+        .status()
+        .unwrap();
+    assert!(commit.success());
+
+    let entries = SubprocessGit::default().worktrees(&main).unwrap();
+
+    let main_time = entries[0].head_time.expect("main has a time");
+    assert_eq!(entries[1].head_time, Some(3_786_912_000));
+    assert!(main_time < 3_786_912_000);
+}

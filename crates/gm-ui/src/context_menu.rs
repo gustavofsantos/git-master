@@ -731,6 +731,7 @@ mod tests {
             locked: None,
             prunable: None,
             changes: None,
+            head_time: None,
         };
         let listed = [
             entry("/r", "main", true),
@@ -777,6 +778,7 @@ mod tests {
             locked: locked.map(str::to_owned),
             prunable: prunable.map(str::to_owned),
             changes: None,
+            head_time: None,
         };
         let listed = [
             entry("/r-live", None, None),

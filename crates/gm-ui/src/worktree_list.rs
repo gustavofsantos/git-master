@@ -1,8 +1,9 @@
 //! The rows of the sidebar's WORKTREES section. Pure: the view draws what this
 //! lists.
 //!
-//! The main checkout comes first, then the other worktrees in the order git
-//! lists them. A bare entry has no checkout to show, so it is left out.
+//! The worktree whose last commit is the most recent comes first. A worktree whose
+//! commit time is not known goes after the rest; ties keep the main checkout first, then
+//! git's order. A bare entry has no checkout to show, so it is left out.
 
 use std::path::Path;
 
@@ -41,8 +42,9 @@ pub fn rows<'a>(entries: &'a [WorktreeEntry], here: Option<&str>, lanes: usize) 
             }
         })
         .collect();
-    // A stable sort, so the rest keep git's order.
+    // Stable sorts: the main checkout leads its ties, the rest keep git's order.
     rows.sort_by_key(|row| !row.entry.is_main);
+    rows.sort_by_key(|row| std::cmp::Reverse(row.entry.head_time));
     rows
 }
 
@@ -86,6 +88,7 @@ mod tests {
             locked: None,
             prunable: None,
             changes: None,
+            head_time: None,
         }
     }
 
@@ -96,8 +99,39 @@ mod tests {
         }
     }
 
+    fn at(time: i64, entry: WorktreeEntry) -> WorktreeEntry {
+        WorktreeEntry {
+            head_time: Some(time),
+            ..entry
+        }
+    }
+
     #[test]
-    fn the_main_checkout_comes_first_and_the_rest_keep_git_order() {
+    fn the_most_recent_last_commit_comes_first() {
+        let entries = [
+            at(100, main("/w/ledger", "main")),
+            at(300, entry("/w/ledger-ui", Some("ui"))),
+            at(200, entry("/w/ledger-api", Some("api"))),
+        ];
+        let rows = rows(&entries, None, 6);
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["ui", "api", "main"]);
+    }
+
+    #[test]
+    fn a_worktree_without_a_known_time_goes_last() {
+        let entries = [
+            entry("/w/unknown", Some("unknown")),
+            at(100, main("/w/ledger", "main")),
+            at(200, entry("/w/ledger-ui", Some("ui"))),
+        ];
+        let rows = rows(&entries, None, 6);
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["ui", "main", "unknown"]);
+    }
+
+    #[test]
+    fn on_equal_times_the_main_checkout_comes_first_and_the_rest_keep_git_order() {
         let entries = [
             main("/w/ledger", "main"),
             entry("/w/ledger-ui", Some("ui")),
@@ -109,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn a_main_that_git_did_not_put_first_still_leads() {
+    fn on_equal_times_a_main_that_git_did_not_put_first_still_leads() {
         let entries = [entry("/w/a", Some("a")), main("/w/main", "main")];
         let rows = rows(&entries, None, 6);
         assert_eq!(rows[0].name, "main");
