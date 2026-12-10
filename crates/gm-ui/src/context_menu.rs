@@ -732,6 +732,7 @@ mod tests {
             prunable: None,
             changes: None,
             head_time: None,
+            head_subject: None,
         };
         let listed = [
             entry("/r", "main", true),
@@ -779,6 +780,7 @@ mod tests {
             prunable: prunable.map(str::to_owned),
             changes: None,
             head_time: None,
+            head_subject: None,
         };
         let listed = [
             entry("/r-live", None, None),

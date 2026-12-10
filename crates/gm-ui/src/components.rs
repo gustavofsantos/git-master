@@ -409,6 +409,42 @@ pub fn detail_link(
         .on_click(on_click)
 }
 
+/// An outlined 22 px button with its Phosphor icon before the label, such as "Lock" with a
+/// padlock. `colour` paints both; a button that cannot run (`enabled` false) is dimmed and takes
+/// no click.
+pub fn icon_link(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+    glyph: Icon,
+    colour: gpui::Hsla,
+    enabled: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    let button = div()
+        .id(id)
+        .h(px(BUTTON_HEIGHT))
+        .px_2()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .whitespace_nowrap()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme::hairline_strong())
+        .text_color(colour)
+        .child(icon::view(glyph, px(13.), colour))
+        .child(label.into());
+    if enabled {
+        button
+            .cursor_pointer()
+            .hover(|style| style.bg(theme::selected_row()))
+            .on_click(on_click)
+    } else {
+        button.opacity(0.45)
+    }
+}
+
 /// A rounded fact about the item, such as "2 ahead"; `warn` tints it.
 pub fn chip(text: impl Into<SharedString>, warn: bool) -> Div {
     div()

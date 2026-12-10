@@ -825,6 +825,7 @@ mod tests {
             prunable: None,
             changes: None,
             head_time: None,
+            head_subject: None,
         }
     }
 

@@ -123,13 +123,14 @@ pub fn checkout_consequence(branch: &BranchEntry, uncommitted: usize) -> (String
     (text, false)
 }
 
-/// What a worktree row says at its right about its files: `3 uncommitted`, `Clean`, or
-/// nothing when they were not counted. `warn` is set when files wait to be committed.
+/// What a worktree row says in its Changes column: `clean`, `1 file`, `3 files`, or nothing when
+/// they were not counted. `warn` is set when files wait to be committed.
 #[must_use]
 pub fn worktree_changes(changes: Option<u32>) -> Option<(String, bool)> {
     match changes? {
-        0 => Some(("Clean".to_owned(), false)),
-        count => Some((format!("{count} uncommitted"), true)),
+        0 => Some(("clean".to_owned(), false)),
+        1 => Some(("1 file".to_owned(), true)),
+        count => Some((format!("{count} files"), true)),
     }
 }
 
@@ -271,10 +272,11 @@ mod tests {
     #[test]
     fn a_worktree_row_says_whether_its_files_wait_to_be_committed() {
         assert_eq!(worktree_changes(None), None);
-        assert_eq!(worktree_changes(Some(0)), Some(("Clean".to_owned(), false)));
+        assert_eq!(worktree_changes(Some(0)), Some(("clean".to_owned(), false)));
+        assert_eq!(worktree_changes(Some(1)), Some(("1 file".to_owned(), true)));
         assert_eq!(
             worktree_changes(Some(3)),
-            Some(("3 uncommitted".to_owned(), true))
+            Some(("3 files".to_owned(), true))
         );
     }
 

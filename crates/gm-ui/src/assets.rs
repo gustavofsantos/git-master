@@ -78,6 +78,16 @@ const ICONS: &[(&str, &[u8])] = icons![
     "arrow-elbow-down-left-fill",
     "backspace",
     "backspace-fill",
+    "plus",
+    "plus-fill",
+    "lock",
+    "lock-fill",
+    "broom",
+    "broom-fill",
+    "trash",
+    "trash-fill",
+    "lock-open",
+    "lock-open-fill",
 ];
 
 /// The app icon in both themes, as the PNG sizes the welcome screen draws.

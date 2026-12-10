@@ -320,12 +320,6 @@ accessors!(
     error,
 );
 
-/// The colour of lane `index` (taken modulo `LANE_COUNT`) in the palette in use.
-#[must_use]
-pub fn lane(index: usize) -> Hsla {
-    color(palette().lanes[index % LANE_COUNT])
-}
-
 /// The colour of graph slot `slot` (taken modulo `GRAPH_SLOTS`).
 #[must_use]
 pub fn graph_lane(slot: usize) -> Hsla {
