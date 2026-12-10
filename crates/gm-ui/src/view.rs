@@ -48,6 +48,7 @@ use crate::shell_compare;
 use crate::shell_history::CommitTexts;
 use crate::shell_members::MemberPicker;
 use crate::shell_search::{self, SearchView};
+use crate::shell_settings::FontPicker;
 use crate::shell_sidebar;
 use crate::stash_apply;
 use crate::stash_drop::DropStashDialog;
@@ -64,7 +65,8 @@ use crate::worktree_create::WorktreeDialog;
 use crate::worktree_prune::PruneDialog;
 use crate::worktree_remove::RemoveDialog;
 use crate::{
-    CopyCurrentBranch, FocusNext, FocusPrev, OpenPalette, OpenQuickOpen, OpenSearch, StartPath,
+    CopyCurrentBranch, FocusNext, FocusPrev, OpenPalette, OpenQuickOpen, OpenSearch, OpenSettings,
+    StartPath,
 };
 
 /// The key context of the change list. Its keys work only while the list has
@@ -108,11 +110,16 @@ pub(crate) enum Screen {
     Worktrees,
     /// The workspaces, with the selected one's details and Open.
     Workspaces,
+    /// The preferences, with the font code is drawn in.
+    Settings,
 }
 
 pub struct StatusView {
     /// The branch list open under a member's row on the Members page.
     pub(crate) member_picker: MemberPicker,
+    /// The family list of the Settings page, and the families the system has once measured.
+    pub(crate) font_picker: FontPicker,
+    pub(crate) font_entries: Option<Vec<crate::font_choice::FontEntry>>,
     pub(crate) engine: EngineHandle,
     /// Every git command that changed the repository, for the log panel.
     pub(crate) command_log: CommandLog,
@@ -274,6 +281,7 @@ impl StatusView {
         let project_menu = ProjectMenu::default();
         let branch_menu = BranchMenu::new(window, cx);
         let member_filter = cx.new(|cx| TextArea::new("Filter branches", cx).with_lines(1, 1));
+        let font_filter = cx.new(|cx| TextArea::new("Search fonts", cx).with_lines(1, 1));
         let search_query =
             cx.new(|cx| TextArea::new("Search the text of the files", cx).with_lines(1, 1));
         let search_paths = cx.new(|cx| {
@@ -312,6 +320,7 @@ impl StatusView {
         let settings = settings_store
             .as_ref()
             .map_or_default(|store| store.load(&start_dir));
+        theme::set_code_font_choice(settings.code_font.clone());
         let avatars = Avatars::new(
             settings_store
                 .as_ref()
@@ -334,6 +343,18 @@ impl StatusView {
                 |this, _, event: &TextAreaEvent, window, cx| {
                     if *event == TextAreaEvent::Cancel {
                         this.on_member_filter_cancel(window, cx);
+                    }
+                },
+            ),
+            cx.observe(&font_filter, |this, _, cx| {
+                this.on_font_filter_changed(cx);
+            }),
+            cx.subscribe_in(
+                &font_filter,
+                window,
+                |this, _, event: &TextAreaEvent, window, cx| {
+                    if *event == TextAreaEvent::Cancel {
+                        this.on_font_filter_cancel(window, cx);
                     }
                 },
             ),
@@ -430,6 +451,8 @@ impl StatusView {
             project_menu,
             branch_menu,
             member_picker: MemberPicker::new(member_filter),
+            font_picker: FontPicker::new(font_filter),
+            font_entries: None,
             context_menu: ContextMenu::default(),
             palette: Palette::default(),
             palette_view: PaletteView::new(window, cx),
@@ -791,6 +814,7 @@ impl StatusView {
             .children((self.screen == Screen::Reflog).then(|| self.reflog_page(cx)))
             .children((self.screen == Screen::Conflicts).then(|| self.conflicts_page(cx)))
             .children((self.screen == Screen::Members).then(|| self.members_page(cx)))
+            .children((self.screen == Screen::Settings).then(|| self.settings_page(cx)))
             .children(self.repo_page(cx))
     }
 
@@ -898,6 +922,7 @@ impl StatusView {
             Screen::Stashes => self.show_stashes(cx),
             Screen::Reflog => self.show_reflog(cx),
             Screen::Members => self.show_members(cx),
+            Screen::Settings => self.show_settings(cx),
             Screen::Branches => self.show_page(crate::sidebar_nav::Repo::Branches, cx),
             Screen::Worktrees => self.show_page(crate::sidebar_nav::Repo::Worktrees, cx),
             Screen::Workspaces => self.show_page(crate::sidebar_nav::Repo::Workspaces, cx),
@@ -1226,6 +1251,7 @@ impl StatusView {
                 self.move_file_to(&path, target, window, cx);
             }
             Ok(Effect::ShowMembers) => self.show_members(cx),
+            Ok(Effect::ShowSettings) => self.show_settings(cx),
             Ok(Effect::ShowPage(repo)) => self.show_page(repo, cx),
             Ok(Effect::CopyReview) => self.copy_review(cx),
             Ok(Effect::OpenMemberBranchPicker(member)) => {
@@ -1585,6 +1611,9 @@ impl Render for StatusView {
             }))
             .on_action(cx.listener(|this, _: &OpenSearch, window, cx| {
                 this.run_action(Action::SearchText, &Args::None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.run_action(Action::ShowSettings, &Args::None, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenQuickOpen, window, cx| {
                 if this.model.quick_open.open {

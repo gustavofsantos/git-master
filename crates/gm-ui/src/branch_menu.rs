@@ -199,8 +199,25 @@ impl StatusView {
                     .border_color(theme::window_border())
                     .bg(theme::panel())
                     .text_color(theme::muted())
-                    .child(div().flex().flex_row().items_center().gap_1().child(icon::view(Icon::ArrowUp, px(11.), theme::muted())).child(icon::view(Icon::ArrowDown, px(11.), theme::muted())).child("Navigate"))
-                    .child(div().flex().flex_row().items_center().gap_1().child(crate::components::keys("↵")).child("Switch"))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(icon::view(Icon::ArrowUp, px(11.), theme::muted()))
+                            .child(icon::view(Icon::ArrowDown, px(11.), theme::muted()))
+                            .child("Navigate"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(crate::components::keys("↵"))
+                            .child("Switch"),
+                    )
                     .child("Esc Close"),
             );
         crate::components::modal(panel, move |window, cx| {

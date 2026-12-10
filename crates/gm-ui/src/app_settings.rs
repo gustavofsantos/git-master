@@ -25,6 +25,8 @@ pub struct AppSettings {
     /// Whether author pictures are looked up on Gravatar. Off until chosen,
     /// because a lookup sends a hash of the author's email to a third party.
     pub author_pictures: bool,
+    /// The family code is drawn in; `None` takes the first installed of the built-in list.
+    pub code_font: Option<String>,
 }
 
 impl From<Settings> for AppSettings {
@@ -35,6 +37,7 @@ impl From<Settings> for AppSettings {
                 DiffLayout::Split => Layout::Split,
             },
             author_pictures: settings.author_pictures,
+            code_font: settings.code_font,
         }
     }
 }
@@ -47,6 +50,7 @@ impl From<&AppSettings> for Settings {
                 Layout::Split => DiffLayout::Split,
             },
             author_pictures: app.author_pictures,
+            code_font: app.code_font.clone(),
             // The window has no line wrap control; saving never writes the key.
             line_wrap: None,
             tips: None,
@@ -225,6 +229,22 @@ mod tests {
         let defaults = AppSettings::default();
         assert_eq!(defaults.diff_layout, Layout::Unified);
         assert!(!defaults.author_pictures);
+        assert_eq!(defaults.code_font, None);
+    }
+
+    #[test]
+    fn a_code_font_is_saved_and_removed_again() {
+        let scratch = Scratch::new("font");
+        let store = scratch.store();
+        let fira = AppSettings {
+            code_font: Some("Fira Code".to_owned()),
+            ..AppSettings::default()
+        };
+        store.save(&fira, 1).unwrap();
+        assert!(scratch.gitconfig().contains("codeFont = Fira Code"));
+        assert_eq!(scratch.store().load(&scratch.dir), fira);
+        store.save(&AppSettings::default(), 2).unwrap();
+        assert!(!scratch.gitconfig().contains("codeFont"));
     }
 
     #[test]

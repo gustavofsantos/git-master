@@ -201,6 +201,8 @@ pub enum Effect {
     ShowReflog,
     /// Opens the Members page of the workspace the window shows.
     ShowMembers,
+    /// Opens the Settings page.
+    ShowSettings,
     /// Opens the Branches, Worktrees or Workspaces page.
     ShowPage(crate::sidebar_nav::Repo),
     /// Opens the Members page with the branch picker of this member, by its folder.
@@ -270,7 +272,7 @@ pub struct Context<'a> {
 }
 
 /// The specs, in the order of `Action`'s variants (a test keeps them in step).
-const SPECS: [Spec; 78] = [
+const SPECS: [Spec; 79] = [
     spec(
         "file.stage",
         "Stage File",
@@ -811,6 +813,13 @@ const SPECS: [Spec; 78] = [
         ArgKind::None,
         Category::Review,
     ),
+    spec(
+        "settings.show",
+        "Show Settings",
+        Some("⌘,"),
+        ArgKind::None,
+        Category::Repository,
+    ),
 ];
 
 const fn spec(
@@ -939,6 +948,8 @@ pub enum Action {
     ShowWorkspaces,
     /// Resolves every open comment of the branch's review whose lines are gone (outdated).
     ResolveOutdatedComments,
+    /// Opens the Settings page.
+    ShowSettings,
 }
 
 /// The shortcut as the window shows it: the glyphs on macOS; elsewhere words,
@@ -981,6 +992,7 @@ fn navigation_effect(action: Action, args: &Args) -> Effect {
         (Action::ShowStashes, _) => Effect::ShowStashes,
         (Action::ShowReflog, _) => Effect::ShowReflog,
         (Action::ShowMembers, _) => Effect::ShowMembers,
+        (Action::ShowSettings, _) => Effect::ShowSettings,
         (Action::ShowBranches, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Branches),
         (Action::ShowWorktrees, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Worktrees),
         (Action::ShowWorkspaces, _) => Effect::ShowPage(crate::sidebar_nav::Repo::Workspaces),
@@ -1264,7 +1276,7 @@ fn workspace_effect(action: Action, args: &Args) -> Result<Effect, Reason> {
 pub(crate) const NOT_AVAILABLE: Reason = "Not available yet";
 
 impl Action {
-    pub const ALL: [Action; 78] = [
+    pub const ALL: [Action; 79] = [
         Action::StageFile,
         Action::UnstageFile,
         Action::StageChunk,
@@ -1343,6 +1355,7 @@ impl Action {
         Action::ShowWorktrees,
         Action::ShowWorkspaces,
         Action::ResolveOutdatedComments,
+        Action::ShowSettings,
     ];
 
     #[must_use]
@@ -1397,6 +1410,7 @@ impl Action {
                 | Action::ShowStashes
                 | Action::ShowReflog
                 | Action::ShowMembers
+                | Action::ShowSettings
                 | Action::ShowBranches
                 | Action::ShowWorktrees
                 | Action::ShowWorkspaces
@@ -1554,7 +1568,7 @@ impl Action {
             | Action::ShowWorktrees
             | Action::ShowReview => repository_open(ctx),
             // The workspaces are listed in every window, with or without a repository.
-            Action::ShowWorkspaces => Ok(()),
+            Action::ShowWorkspaces | Action::ShowSettings => Ok(()),
             Action::ShowMembers => members_rule(ctx),
             Action::StageFolder | Action::UnstageFolder => folder_rule(self, args, ctx).map(|_| ()),
             Action::CheckoutBranch => {

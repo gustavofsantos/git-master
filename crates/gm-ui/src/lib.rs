@@ -19,6 +19,7 @@ mod composer;
 mod context_menu;
 mod diff_pane;
 mod file_discard;
+mod font_choice;
 mod fuzzy;
 mod history_graph;
 mod history_scope;
@@ -40,6 +41,7 @@ mod open_window;
 mod palette;
 mod palette_view;
 mod project_menu;
+mod shell_settings;
 
 mod branch_page;
 mod quick_open;
@@ -118,6 +120,7 @@ actions!(
         OpenPalette,
         OpenQuickOpen,
         OpenSearch,
+        OpenSettings,
         CopyCurrentBranch,
     ]
 );
@@ -218,6 +221,7 @@ fn bind_keys(cx: &mut App) {
         crate::key_binding::bind("secondary-k", OpenPalette, None),
         crate::key_binding::bind("secondary-p", OpenQuickOpen, None),
         crate::key_binding::bind("secondary-shift-f", OpenSearch, None),
+        crate::key_binding::bind("secondary-,", OpenSettings, None),
         crate::key_binding::bind("alt-secondary-c", CopyCurrentBranch, None),
     ]);
     composer::bind_keys(cx);
@@ -264,6 +268,7 @@ mod tests {
             "secondary-k",
             "secondary-p",
             "secondary-shift-f",
+            "secondary-,",
             "alt-secondary-c",
         ] {
             let binding = crate::key_binding::bind(keys, Refresh, Some(KEY_CONTEXT));

@@ -29,11 +29,7 @@ fn commit_button(
         .items_center()
         .gap_2()
         .child(commit_title(count))
-        .child(
-            div()
-                .opacity(0.7)
-                .child(crate::components::keys("⌘↵")),
-        );
+        .child(div().opacity(0.7).child(crate::components::keys("⌘↵")));
     components::primary_action(
         "commit-button",
         label,

@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use gm_schema::{BranchEntry, HistoryScope};
 use gpui::{
-    ClickEvent, Context, Div, MouseButton, MouseDownEvent, SharedString, Window, div,
-    prelude::*, px, uniform_list,
+    ClickEvent, Context, Div, MouseButton, MouseDownEvent, SharedString, Window, div, prelude::*,
+    px, uniform_list,
 };
 
 use crate::action_registry::{Action, Args};
@@ -320,61 +320,66 @@ impl StatusView {
                 let menu_path = path.clone();
                 let open_path = path.clone();
                 let (tag, state) = worktree_marks(row);
-                components::list_row(("worktree-row", index), TWO_LINE_ROW, index == selected, index % 2 == 1)
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(theme::lane(row.lane)),
-                    )
-                    .child(two_lines(
-                        folder_name(&row.entry.path),
-                        row.entry
-                            .branch
-                            .clone()
-                            .unwrap_or_else(|| "detached HEAD".to_owned()),
-                        tag,
-                    ))
-                    .children(state.map(|(text, colour)| {
-                        div().flex_none().text_xs().text_color(colour).child(text)
-                    }))
-                    // How old the last commit is: what the list is sorted by.
-                    .child(
-                        div()
-                            .w(px(40.))
-                            .flex_none()
-                            .flex()
-                            .justify_end()
-                            .text_xs()
-                            .text_color(theme::muted())
-                            .child(
-                                row.entry
-                                    .head_time
-                                    .map_or_default(|time| branch_page::short_age(now, time)),
-                            ),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.pages.worktree = Some(path.clone());
-                            if event.click_count == 2 {
-                                this.run_action(
-                                    Action::OpenWorktree,
-                                    &Args::Worktree(open_path.clone()),
-                                    window,
-                                    cx,
-                                );
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.open_worktree_menu(&menu_path, event.position, cx);
-                        }),
-                    )
+                components::list_row(
+                    ("worktree-row", index),
+                    TWO_LINE_ROW,
+                    index == selected,
+                    index % 2 == 1,
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(10.))
+                        .rounded_full()
+                        .bg(theme::lane(row.lane)),
+                )
+                .child(two_lines(
+                    folder_name(&row.entry.path),
+                    row.entry
+                        .branch
+                        .clone()
+                        .unwrap_or_else(|| "detached HEAD".to_owned()),
+                    tag,
+                ))
+                .children(state.map(|(text, colour)| {
+                    div().flex_none().text_xs().text_color(colour).child(text)
+                }))
+                // How old the last commit is: what the list is sorted by.
+                .child(
+                    div()
+                        .w(px(40.))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .text_xs()
+                        .text_color(theme::muted())
+                        .child(
+                            row.entry
+                                .head_time
+                                .map_or_default(|time| branch_page::short_age(now, time)),
+                        ),
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        this.pages.worktree = Some(path.clone());
+                        if event.click_count == 2 {
+                            this.run_action(
+                                Action::OpenWorktree,
+                                &Args::Worktree(open_path.clone()),
+                                window,
+                                cx,
+                            );
+                        }
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        this.open_worktree_menu(&menu_path, event.position, cx);
+                    }),
+                )
             },
         ));
         let inspector = rows
@@ -490,35 +495,39 @@ impl StatusView {
                 let path = row.workspace.path.clone();
                 let menu_path = path.clone();
                 let open_path = path.clone();
-                components::list_row(("workspace-row", index), TWO_LINE_ROW, index == selected, index % 2 == 1)
-                    .child(two_lines(
-                        row.workspace.name.clone(),
-                        row.workspace.path.clone(),
-                        row.here.then(|| {
-                            components::tag("Open here", theme::accent(), theme::selection())
-                        }),
-                    ))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.pages.workspace = Some(path.clone());
-                            if event.click_count == 2 {
-                                this.run_action(
-                                    Action::OpenWorkspace,
-                                    &Args::Workspace(open_path.clone()),
-                                    window,
-                                    cx,
-                                );
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.open_workspace_menu(&menu_path, event.position, cx);
-                        }),
-                    )
+                components::list_row(
+                    ("workspace-row", index),
+                    TWO_LINE_ROW,
+                    index == selected,
+                    index % 2 == 1,
+                )
+                .child(two_lines(
+                    row.workspace.name.clone(),
+                    row.workspace.path.clone(),
+                    row.here
+                        .then(|| components::tag("Open here", theme::accent(), theme::selection())),
+                ))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        this.pages.workspace = Some(path.clone());
+                        if event.click_count == 2 {
+                            this.run_action(
+                                Action::OpenWorkspace,
+                                &Args::Workspace(open_path.clone()),
+                                window,
+                                cx,
+                            );
+                        }
+                        cx.notify();
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        this.open_workspace_menu(&menu_path, event.position, cx);
+                    }),
+                )
             }));
         let inspector = rows
             .get(selected)
@@ -607,89 +616,94 @@ fn branch_row(
     let name = branch.name.clone();
     let menu_name = name.clone();
     let checkout = (!branch.is_current).then(|| name.clone());
-    components::list_row(("branch-page-row", index), BRANCH_ROW, marks.selected, index % 2 == 1)
-        .child(
-            div()
-                .w(px(240.))
-                .flex_none()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(
-                    div()
-                        .min_w(px(0.))
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .child(name.clone()),
-                )
-                .children(
-                    branch
-                        .is_current
-                        .then(|| components::tag("Current", theme::accent(), theme::selection())),
-                )
-                .children(
-                    marks
-                        .worktree
-                        .then(|| components::tag("worktree", theme::muted(), theme::ground())),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .text_color(theme::muted())
-                .child(SharedString::from(
-                    branch.tip_subject.clone().unwrap_or_default(),
-                )),
-        )
-        .child(
-            div()
-                .w(px(64.))
-                .flex_none()
-                .flex()
-                .justify_end()
-                .text_xs()
-                .text_color(theme::muted())
-                .child(branch_page::distance(branch.ahead, branch.behind)),
-        )
-        .child(
-            div()
-                .w(px(40.))
-                .flex_none()
-                .flex()
-                .justify_end()
-                .text_xs()
-                .text_color(theme::muted())
-                .child(
-                    branch
-                        .tip_time
-                        .map_or_default(|time| branch_page::short_age(now, time)),
-                ),
-        )
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                this.pages.branch = Some(name.clone());
-                if event.click_count == 2
-                    && let Some(name) = checkout.clone()
-                {
-                    this.run_action(Action::CheckoutBranch, &Args::Branch(name), window, cx);
-                }
-                cx.notify();
-            }),
-        )
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                this.open_branch_menu(&menu_name, event.position, cx);
-            }),
-        )
+    components::list_row(
+        ("branch-page-row", index),
+        BRANCH_ROW,
+        marks.selected,
+        index % 2 == 1,
+    )
+    .child(
+        div()
+            .w(px(240.))
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .child(
+                div()
+                    .min_w(px(0.))
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(name.clone()),
+            )
+            .children(
+                branch
+                    .is_current
+                    .then(|| components::tag("Current", theme::accent(), theme::selection())),
+            )
+            .children(
+                marks
+                    .worktree
+                    .then(|| components::tag("worktree", theme::muted(), theme::ground())),
+            ),
+    )
+    .child(
+        div()
+            .flex_1()
+            .min_w(px(0.))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .text_color(theme::muted())
+            .child(SharedString::from(
+                branch.tip_subject.clone().unwrap_or_default(),
+            )),
+    )
+    .child(
+        div()
+            .w(px(64.))
+            .flex_none()
+            .flex()
+            .justify_end()
+            .text_xs()
+            .text_color(theme::muted())
+            .child(branch_page::distance(branch.ahead, branch.behind)),
+    )
+    .child(
+        div()
+            .w(px(40.))
+            .flex_none()
+            .flex()
+            .justify_end()
+            .text_xs()
+            .text_color(theme::muted())
+            .child(
+                branch
+                    .tip_time
+                    .map_or_default(|time| branch_page::short_age(now, time)),
+            ),
+    )
+    .on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+            this.pages.branch = Some(name.clone());
+            if event.click_count == 2
+                && let Some(name) = checkout.clone()
+            {
+                this.run_action(Action::CheckoutBranch, &Args::Branch(name), window, cx);
+            }
+            cx.notify();
+        }),
+    )
+    .on_mouse_down(
+        MouseButton::Right,
+        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+            this.open_branch_menu(&menu_name, event.position, cx);
+        }),
+    )
 }
 
 /// The marks of a worktree row: its tag after the name (Open here, Missing or Locked), and
