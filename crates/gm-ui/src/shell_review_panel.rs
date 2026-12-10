@@ -11,6 +11,7 @@ use gpui::{
     prelude::*, px,
 };
 
+use crate::action_registry::{Action, Args, Context as ActionContext};
 use crate::components;
 use crate::theme;
 use crate::view::StatusView;
@@ -178,6 +179,8 @@ impl StatusView {
                 .gap_2()
                 .children(rows.iter().map(verdict_card))
         });
+        let ctx = self.action_context("");
+        let bulk = outdated_row(review_panel::outdated_open(&open).len(), &ctx, cx);
         let comments = (!open.is_empty()).then(|| {
             div()
                 .flex()
@@ -186,13 +189,14 @@ impl StatusView {
                     "Open comments",
                     open.len().to_string(),
                 ))
+                .children(bulk)
                 .child(
                     div()
                         .px_2()
                         .pb_3()
                         .flex()
                         .flex_col()
-                        .children(open.iter().map(|placed| comment_row(placed, cx))),
+                        .children(open.iter().map(|placed| comment_row(placed, &ctx, cx))),
                 )
         });
         div()
@@ -271,8 +275,74 @@ fn verdict_card(row: &VerdictRow<'_>) -> Div {
         )
 }
 
-/// One open comment: its severity, where it is and its first line; a click opens its diff.
-fn comment_row(placed: &PlacedThread, cx: &Context<StatusView>) -> Stateful<Div> {
+/// Under the heading of the open comments, when some are outdated: how many, and the button that
+/// resolves them all. `None` when none is.
+fn outdated_row(outdated: usize, ctx: &ActionContext<'_>, cx: &Context<StatusView>) -> Option<Div> {
+    (outdated > 0).then(|| {
+        div()
+            .px_4()
+            .pb_2()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .text_xs()
+                    .text_color(theme::muted())
+                    .child(match outdated {
+                        1 => "1 is outdated: its lines are gone.".to_owned(),
+                        n => format!("{n} are outdated: their lines are gone."),
+                    }),
+            )
+            .child(run_button(
+                Action::ResolveOutdatedComments,
+                "review-panel-resolve-outdated",
+                "Resolve outdated",
+                Args::None,
+                ctx,
+                cx,
+            ))
+    })
+}
+
+/// A small outlined button that runs `action` on `target`, muted with the reason as its tooltip
+/// when the action is refused. Its click stays on the button: the row under it does not open.
+fn run_button(
+    action: Action,
+    id: impl Into<gpui::ElementId>,
+    label: &'static str,
+    target: Args,
+    ctx: &ActionContext<'_>,
+    cx: &Context<StatusView>,
+) -> gpui::component::button::Button {
+    let refusal = action.enabled(&target, ctx).err();
+    let colour = if refusal.is_some() {
+        theme::muted()
+    } else {
+        theme::text()
+    };
+    let button = components::inline_action(id, label, colour).on_click(cx.listener(
+        move |this, _: &ClickEvent, window, cx| {
+            cx.stop_propagation();
+            this.run_action(action, &target, window, cx);
+        },
+    ));
+    match refusal {
+        None => button,
+        Some(reason) => button.tooltip(reason),
+    }
+}
+
+/// One open comment: its severity, where it is (or "Outdated" when its lines are gone), its
+/// first line and Resolve; a click elsewhere on the row opens its diff.
+fn comment_row(
+    placed: &PlacedThread,
+    ctx: &ActionContext<'_>,
+    cx: &Context<StatusView>,
+) -> Stateful<Div> {
     let thread = &placed.thread;
     let line = match placed.placement {
         ReviewPlacement::At { start, .. } | ReviewPlacement::Changed { start, .. } => {
@@ -287,11 +357,10 @@ fn comment_row(placed: &PlacedThread, cx: &Context<StatusView>) -> Stateful<Div>
         .next()
         .unwrap_or(&thread.anchor.path);
     let path = thread.anchor.path.clone();
+    let index = usize::try_from(thread.id).unwrap_or(usize::MAX);
+    let outdated = review_panel::is_outdated(placed);
     div()
-        .id((
-            "review-panel-comment",
-            usize::try_from(thread.id).unwrap_or(usize::MAX),
-        ))
+        .id(("review-panel-comment", index))
         .px_2()
         .py_1p5()
         .flex()
@@ -317,7 +386,18 @@ fn comment_row(placed: &PlacedThread, cx: &Context<StatusView>) -> Stateful<Div>
                         .font_family(theme::code_font())
                         .text_xs()
                         .child(format!("{file}{line}")),
-                ),
+                )
+                .when(outdated, |line| {
+                    line.child(components::tag("Outdated", theme::muted(), theme::ground()))
+                })
+                .child(run_button(
+                    Action::ResolveComment,
+                    ("review-panel-resolve", index),
+                    "Resolve",
+                    Args::Thread(thread.id),
+                    ctx,
+                    cx,
+                )),
         )
         .child(
             div()

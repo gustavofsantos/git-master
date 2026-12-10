@@ -36,9 +36,9 @@ The palette has **Show Review** and **Copy Review** too.
 
 An agent reviewer looks at the branch's change from one narrow point of view that you wrote for the repository, such as "can this change process a payment twice?". Your coding agent runs the reviewers with the `run-reviewers` [skill](../reference/cli.md#skills), and the `create-reviewer` skill writes one with you. Each reviewer writes what it finds as review comments with a severity, **High**, **Medium** or **Low**, and gives the whole change a verdict: **Pass**, **Attention** or **Risk**. GitMaster never starts an agent, and verdicts never block a commit, a push or a merge. The commands are under [Reviewers and verdicts](../reference/cli.md#reviewers-and-verdicts).
 
-When a reviewer gave a verdict on the branch checked out, or a finding is not resolved, the **Review** panel opens beside the diff of the **Branch** and **Uncommitted** scopes:
+When a reviewer gave a verdict on the branch checked out, or a finding or an outdated comment is not resolved, the **Review** panel opens beside the diff of the **Branch** and **Uncommitted** scopes:
 
 - Each verdict, the worst first, with the reviewer's title, its status and its summary. A verdict on a change that has moved on since, because its content or its base changed, is faded and marked **outdated**: ask your agent to run the reviewers again.
-- **Open comments**: the comments that are not resolved, the findings first, by severity. Click one to show its file's diff.
+- **Open comments**: the comments that are not resolved, the findings first, by severity. Click one to show its file's diff, or **Resolve** it there. A comment whose lines are gone since it was written is marked **Outdated**: no diff shows it, so resolve it from the panel. When some are outdated, **Resolve outdated** resolves them all at once; the palette has it too, as **Resolve Outdated Comments**.
 
 The **Review** pill in the page header counts the verdicts, colored by the worst one, and shows or hides the panel. In the diffs, a finding's header shows its severity, and a committed file's comment count takes the color of its highest open finding.
