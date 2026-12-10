@@ -1441,6 +1441,7 @@ impl StatusView {
             )
     }
 
+    #[allow(clippy::too_many_lines)] // the status bar items
     fn status_bar(&self, window: &Window, cx: &Context<Self>) -> Div {
         let muted = theme::muted();
         let corners = window_chrome::inner_radii(window);

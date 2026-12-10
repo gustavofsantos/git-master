@@ -74,6 +74,7 @@ fn commit_consequence(
 impl StatusView {
     /// The commit box, with its message box `height` tall. Its top edge is the
     /// strip that resizes the message box.
+    #[allow(clippy::too_many_lines)] // one block of widgets
     pub(crate) fn commit_block(&self, height: f32, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted();
         let text = self.composer.read(cx).text(cx);

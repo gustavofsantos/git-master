@@ -296,6 +296,7 @@ impl StatusView {
 
     // Worktrees
 
+    #[allow(clippy::too_many_lines)] // the table and its header
     fn worktrees_page(&self, cx: &mut Context<Self>) -> Div {
         let here = self.model.status().map(|status| status.root.clone());
         let rows = worktree_list::rows(&self.model.worktrees, here.as_deref(), theme::LANE_COUNT);
@@ -486,6 +487,7 @@ impl StatusView {
         line
     }
 
+    #[allow(clippy::too_many_lines)] // one row per inspector field
     fn worktree_inspector(
         &self,
         row: &worktree_list::Row<'_>,

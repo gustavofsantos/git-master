@@ -238,10 +238,9 @@ fn icon_for(label: &str) -> Icon {
         "Code" => Icon::Code,
         "Branches" => Icon::GitBranch,
         "Worktrees" => Icon::TreeStructure,
-        "Workspaces" => Icon::SquaresFour,
+        "Workspaces" | "Members" => Icon::SquaresFour,
         "Stashes" => Icon::Archive,
         "Reflog" => Icon::Reflog,
-        "Members" => Icon::SquaresFour,
         _ => Icon::Gear,
     }
 }
