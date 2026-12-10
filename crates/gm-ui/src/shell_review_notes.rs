@@ -10,7 +10,7 @@ use gpui::{
     actions, div, prelude::*, px,
 };
 
-use crate::action_registry::{Action, Args, shortcut_text};
+use crate::action_registry::{Action, Args};
 use crate::compare::ChangesTab;
 use crate::diff_pane::{capitalised, state_colour, state_icon, state_label, tag, unix_now};
 use crate::icon;
@@ -454,7 +454,7 @@ impl StatusView {
             "Saved"
         };
         let unresolved = review_notes::unresolved(threads);
-        let save_key = shortcut_text("⌘↵");
+        let save_key = crate::components::keys("⌘↵");
         div()
             .flex_1()
             .min_h(px(0.))
@@ -500,9 +500,15 @@ impl StatusView {
                     .justify_between()
                     .child(
                         div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
                             .text_xs()
                             .text_color(theme::muted())
-                            .child(format!("{state} · {save_key} to save")),
+                            .child(format!("{state} ·"))
+                            .child(save_key)
+                            .child("to save"),
                     )
                     .child(
                         button(

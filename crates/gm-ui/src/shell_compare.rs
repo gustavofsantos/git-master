@@ -21,7 +21,7 @@ use crate::view::StatusView;
 
 const ROW_HEIGHT: f32 = 24.;
 /// A file of the committed list, as tall as a row of the change list.
-const LIST_ROW_HEIGHT: f32 = 36.;
+const LIST_ROW_HEIGHT: f32 = 24.;
 /// The label beside a Compare field: wide enough for "From" and "To".
 const FIELD_LABEL_WIDTH: f32 = 40.;
 /// The Base picker shows twelve rows; a longer list scrolls.
@@ -731,7 +731,6 @@ fn compare_row(
     .h(px(LIST_ROW_HEIGHT))
     .pl(px(30.))
     .pr_3()
-    .rounded(px(8.))
     .children((comments > 0).then(|| {
         div()
             .flex_none()

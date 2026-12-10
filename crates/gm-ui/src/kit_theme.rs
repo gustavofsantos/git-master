@@ -26,8 +26,8 @@ pub fn apply(cx: &mut App) {
         kit.font_size = px(16.);
         kit.mono_font_family = theme::code_font();
         kit.mono_font_size = px(12.);
-        kit.radius = px(6.);
-        kit.radius_lg = px(6.);
+        kit.radius = px(3.);
+        kit.radius_lg = px(4.);
         // Hairlines carry focus here; a ring outside the field is not part of the design.
         kit.focus_ring = false;
         let c = &mut kit.colors;

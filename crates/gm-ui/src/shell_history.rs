@@ -28,7 +28,7 @@ use crate::text_area::{TextArea, TextStyle};
 use crate::theme;
 use crate::view::{Screen, StatusView};
 
-const ROW_HEIGHT: f32 = 48.;
+const ROW_HEIGHT: f32 = 24.;
 const TIME_WIDTH: f32 = 96.;
 /// The row's side padding (`px_4`), where the graph column starts.
 const ROW_PADDING: f32 = 16.;
@@ -77,7 +77,7 @@ impl StatusView {
             .flex_col()
             .child(
                 div()
-                    .h(px(44.))
+                    .h(px(36.))
                     .px_4()
                     .flex()
                     .flex_row()
@@ -136,7 +136,7 @@ impl StatusView {
             .flex()
             .items_center()
             .gap_1()
-            .rounded_full()
+            .rounded(px(4.))
             .border_1()
             .border_color(theme::hairline_strong())
             .text_xs()
@@ -311,6 +311,7 @@ fn commit_row(
         .gap_3()
         .border_b_1()
         .border_color(theme::hairline())
+        .when(index % 2 == 1, |row| row.bg(theme::zebra()))
         .when(selected, |row| row.bg(theme::selected_row()))
         .on_mouse_down(
             MouseButton::Left,

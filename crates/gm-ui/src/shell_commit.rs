@@ -32,7 +32,7 @@ fn commit_button(
         .child(
             div()
                 .opacity(0.7)
-                .child(crate::action_registry::shortcut_text("⌘↵")),
+                .child(crate::components::keys("⌘↵")),
         );
     components::primary_action(
         "commit-button",
@@ -139,7 +139,7 @@ impl StatusView {
             .flex()
             .flex_col()
             .gap_2()
-            .p_4()
+            .p_2()
             .border_t_1()
             .border_color(theme::hairline())
             // The member line and the subject counter, only once there is something to say.
@@ -169,15 +169,30 @@ impl StatusView {
             .child(
                 div()
                     .h(px(height))
-                    .p_3()
-                    .rounded(px(10.))
+                    .px_2()
+                    .py_1p5()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(theme::hairline())
                     .bg(theme::ground())
                     .capture_key_down(cx.listener(|_, _: &KeyDownEvent, _, cx| cx.notify()))
                     .child(self.composer.clone()),
             )
             .children(hint.map(|hint| div().text_color(theme::warn_fg()).child(hint)))
-            .child(button)
-            .child(components::consequence(consequence, blocked))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(components::consequence(consequence, blocked).text_left()),
+                    )
+                    .child(button),
+            )
             .child(height_strip)
     }
 

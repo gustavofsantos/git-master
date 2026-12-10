@@ -180,7 +180,7 @@ fn mac_glyph(keys: &str) -> String {
 }
 
 /// Height of every list row; `uniform_list` needs equal heights.
-const ROW_HEIGHT: f32 = 22.;
+const ROW_HEIGHT: f32 = 20.;
 
 /// Columns the split view moves per wheel step, sideways.
 const SCROLL_STEP: usize = 4;

@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use gm_schema::{BranchEntry, HistoryScope};
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, SharedString, Window, div,
+    ClickEvent, Context, Div, MouseButton, MouseDownEvent, SharedString, Window, div,
     prelude::*, px, uniform_list,
 };
 
@@ -23,9 +23,9 @@ use crate::workspace_list;
 use crate::worktree_list;
 
 /// The height of a branch row and of a prefix heading.
-const BRANCH_ROW: f32 = 48.;
+const BRANCH_ROW: f32 = 24.;
 /// The height of a worktree or workspace row: a name over a detail.
-const TWO_LINE_ROW: f32 = 64.;
+const TWO_LINE_ROW: f32 = 24.;
 
 /// What each page has selected, and which branches the Branches page lists.
 #[derive(Debug, Default)]
@@ -76,7 +76,7 @@ impl StatusView {
             .flex_row()
             .items_center()
             .gap_2()
-            .rounded(px(10.))
+            .rounded(px(3.))
             .bg(theme::ground())
             .child(icon::view(Icon::MagnifyingGlass, icon::SMALL, theme::muted()).flex_none())
             .child(
@@ -180,11 +180,10 @@ impl StatusView {
                             .map(|(row, index)| match row {
                                 PageRow::Group { prefix, count } => div()
                                     .h(px(BRANCH_ROW))
-                                    .px_4()
-                                    .pb_2()
+                                    .px_3()
                                     .flex()
                                     .flex_row()
-                                    .items_end()
+                                    .items_center()
                                     .gap_2()
                                     .text_xs()
                                     .text_color(theme::muted())
@@ -261,7 +260,9 @@ impl StatusView {
         let history_name = name.clone();
         let links = div()
             .flex()
-            .flex_col()
+            .flex_row()
+            .flex_wrap()
+            .gap_1p5()
             .children((!branch.is_current).then(|| {
                 components::detail_link(
                     "branch-compare",
@@ -319,7 +320,7 @@ impl StatusView {
                 let menu_path = path.clone();
                 let open_path = path.clone();
                 let (tag, state) = worktree_marks(row);
-                components::list_row(("worktree-row", index), TWO_LINE_ROW, index == selected)
+                components::list_row(("worktree-row", index), TWO_LINE_ROW, index == selected, index % 2 == 1)
                     .child(
                         div()
                             .flex_none()
@@ -419,7 +420,9 @@ impl StatusView {
         let reveal_args = args;
         let links = div()
             .flex()
-            .flex_col()
+            .flex_row()
+            .flex_wrap()
+            .gap_1p5()
             .child(components::detail_link(
                 "worktree-new-window",
                 "Open in New Window",
@@ -487,7 +490,7 @@ impl StatusView {
                 let path = row.workspace.path.clone();
                 let menu_path = path.clone();
                 let open_path = path.clone();
-                components::list_row(("workspace-row", index), TWO_LINE_ROW, index == selected)
+                components::list_row(("workspace-row", index), TWO_LINE_ROW, index == selected, index % 2 == 1)
                     .child(two_lines(
                         row.workspace.name.clone(),
                         row.workspace.path.clone(),
@@ -555,7 +558,9 @@ impl StatusView {
         let reveal_args = args;
         let links = div()
             .flex()
-            .flex_col()
+            .flex_row()
+            .flex_wrap()
+            .gap_1p5()
             .child(components::detail_link(
                 "workspace-new-window",
                 "Open in New Window",
@@ -602,7 +607,7 @@ fn branch_row(
     let name = branch.name.clone();
     let menu_name = name.clone();
     let checkout = (!branch.is_current).then(|| name.clone());
-    components::list_row(("branch-page-row", index), BRANCH_ROW, marks.selected)
+    components::list_row(("branch-page-row", index), BRANCH_ROW, marks.selected, index % 2 == 1)
         .child(
             div()
                 .w(px(240.))
@@ -784,10 +789,8 @@ fn scrolling_list(id: &'static str) -> gpui::Stateful<Div> {
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll()
-        .p_3()
         .flex()
         .flex_col()
-        .gap_0p5()
 }
 
 /// The list's place beside the inspector: it takes the width left and the page's height.
@@ -821,7 +824,7 @@ fn page_body(header: Div, list: Div, inspector: Option<Div>) -> Div {
         )
 }
 
-/// The primary action with its consequence line under it, centred.
+/// The primary action with its consequence line beside it.
 fn primary_block(
     primary: gpui::component::button::Button,
     consequence: String,
@@ -829,32 +832,40 @@ fn primary_block(
 ) -> Div {
     div()
         .flex()
-        .flex_col()
-        .gap_2()
+        .flex_row()
         .items_center()
+        .gap_2()
         .child(primary)
-        .child(components::consequence(consequence, blocked))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .child(components::consequence(consequence, blocked).text_left()),
+        )
 }
 
-/// A name, with an optional tag, over a muted detail.
+/// A name, with an optional tag, then a muted detail: one dense line.
 fn two_lines(name: String, detail: String, tag: Option<Div>) -> Div {
     div()
         .flex_1()
         .min_w(px(0.))
         .flex()
-        .flex_col()
-        .gap_0p5()
+        .flex_row()
+        .items_center()
+        .gap_3()
         .child(
             div()
+                .w(px(220.))
+                .flex_none()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .font_weight(FontWeight::MEDIUM)
                 .child(
                     div()
                         .min_w(px(0.))
                         .overflow_hidden()
+                        .whitespace_nowrap()
                         .text_ellipsis()
                         .child(name),
                 )
@@ -862,7 +873,8 @@ fn two_lines(name: String, detail: String, tag: Option<Div>) -> Div {
         )
         .child(
             div()
-                .text_xs()
+                .flex_1()
+                .min_w(px(0.))
                 .text_color(theme::muted())
                 .overflow_hidden()
                 .whitespace_nowrap()
@@ -884,7 +896,7 @@ fn path_box(path: &str) -> Div {
     div()
         .px_3()
         .py_2p5()
-        .rounded(px(8.))
+        .rounded(px(3.))
         .bg(theme::ground())
         .font_family(theme::code_font())
         .text_xs()

@@ -77,6 +77,7 @@ impl StatusView {
     }
 
     /// Opens the palette over `items` only, titled `title`, as `open_palette` opens it.
+    #[allow(dead_code)]
     pub(crate) fn open_palette_scoped(
         &mut self,
         title: String,

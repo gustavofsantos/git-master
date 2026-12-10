@@ -108,7 +108,7 @@ impl StatusView {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .rounded(px(16.))
+                .rounded(px(3.))
                 .cursor_pointer()
                 .bg(if shown {
                     theme::selected_row()

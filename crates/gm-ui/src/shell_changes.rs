@@ -14,11 +14,12 @@ use crate::action_registry::{Action, Args};
 use crate::compare::{self, ChangesTab};
 use crate::components;
 use crate::diff_rows::Layout;
+use crate::icon::Icon;
 use crate::theme;
 use crate::view::StatusView;
 
 /// The page header's height.
-const HEADER_HEIGHT: f32 = 60.;
+const HEADER_HEIGHT: f32 = 40.;
 /// The scope menu's width.
 const SCOPE_MENU_WIDTH: f32 = 280.;
 
@@ -109,7 +110,7 @@ impl StatusView {
         div()
             .flex_none()
             .h(px(HEADER_HEIGHT))
-            .px_4()
+            .px_3()
             .flex()
             .flex_row()
             .items_center()
@@ -119,7 +120,6 @@ impl StatusView {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Changes"),
             )
@@ -149,11 +149,28 @@ impl StatusView {
                     let _ = view.update(cx, |this, cx| this.choose_diff_layout(layout, cx));
                 },
             )))
-            .child(components::overflow_button(
-                "changes-more",
+            .child(components::action_button(
+                "changes-copy-review",
+                Icon::Copy,
+                "Copy Review",
                 cx.listener(|this, _: &ClickEvent, window, cx| {
-                    let items = changes_menu_items(this.model.compare.tab);
-                    this.open_palette_scoped("Changes".to_owned(), items, window, cx);
+                    this.run_action(Action::CopyReview, &Args::None, window, cx);
+                }),
+            ))
+            .child(components::action_button(
+                "changes-compare",
+                Icon::GitDiff,
+                "Compare…",
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.run_action(Action::CompareRevisions, &Args::None, window, cx);
+                }),
+            ))
+            .child(components::action_button(
+                "changes-stash",
+                Icon::Archive,
+                "Stash…",
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.run_action(Action::NewStash, &Args::None, window, cx);
                 }),
             ))
     }
@@ -276,20 +293,6 @@ impl StatusView {
     }
 }
 
-/// The actions ⋯ offers on the Changes page, after the primary action.
-fn changes_menu_items(tab: ChangesTab) -> Vec<(Action, Args)> {
-    let scope = match tab {
-        ChangesTab::Uncommitted => Action::ShowBranchChanges,
-        _ => Action::ShowUncommittedChanges,
-    };
-    vec![
-        (Action::ShowReview, Args::None),
-        (Action::CopyReview, Args::None),
-        (scope, Args::None),
-        (Action::CompareRevisions, Args::None),
-        (Action::NewStash, Args::None),
-    ]
-}
 
 /// One fixed row of the scope menu.
 fn scope_row(
@@ -301,7 +304,7 @@ fn scope_row(
 ) -> gpui::Stateful<Div> {
     div()
         .id(id)
-        .h(px(32.))
+        .h(px(26.))
         .px_3()
         .flex()
         .items_center()

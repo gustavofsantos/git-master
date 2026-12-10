@@ -29,6 +29,7 @@ use gpui::{
     px,
 };
 
+use crate::icon::{self, Icon};
 use crate::theme;
 use crate::{FocusNext, FocusPrev};
 
@@ -37,7 +38,7 @@ pub const DIALOG_TOP: f32 = 96.;
 /// The usual dialog width.
 pub const DIALOG_WIDTH: f32 = 520.;
 /// Buttons of a dialog are 26 px tall.
-const BUTTON_HEIGHT: f32 = 26.;
+const BUTTON_HEIGHT: f32 = 22.;
 
 /// How loud an action is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,20 +99,20 @@ pub fn segmented(
         .flex_none()
         .flex()
         .flex_row()
-        .p(px(3.))
+        .p(px(2.))
         .gap(px(2.))
-        .rounded(px(10.))
+        .rounded(px(3.))
         .bg(theme::ground())
         .children(labels.iter().enumerate().map(|(index, label)| {
             let on_select = on_select.clone();
             let chosen = index == selected;
             div()
                 .id(SharedString::from(format!("{id}-{index}")))
-                .h(px(30.))
-                .px(px(14.))
+                .h(px(22.))
+                .px(px(10.))
                 .flex()
                 .items_center()
-                .rounded(px(8.))
+                .rounded(px(3.))
                 .cursor_pointer()
                 .whitespace_nowrap()
                 .when(chosen, |item| {
@@ -148,7 +149,7 @@ pub fn action_with(
 }
 
 /// The height of a page's primary action.
-pub const PRIMARY_HEIGHT: f32 = 44.;
+pub const PRIMARY_HEIGHT: f32 = 24.;
 
 /// The page's one filled action: verb and object, full width, 44 px. When it
 /// cannot run it is outlined with muted text and still takes the click, so the
@@ -161,9 +162,8 @@ pub fn primary_action(
 ) -> Button {
     let tone = if enabled { Tone::Primary } else { Tone::Quiet };
     action_with(id, content, tone, on_click)
-        .w_full()
         .h(px(PRIMARY_HEIGHT))
-        .rounded(px(10.))
+        .rounded(px(4.))
         .when(!enabled, |button| {
             button
                 .border_1()
@@ -194,13 +194,13 @@ pub fn scope_pill(
     div()
         .id(id)
         .flex_none()
-        .h(px(32.))
+        .h(px(24.))
         .px_3()
         .flex()
         .flex_row()
         .items_center()
         .gap_1()
-        .rounded(px(16.))
+        .rounded(px(3.))
         .bg(theme::ground())
         .cursor_pointer()
         .hover(|style| style.bg(theme::hairline()))
@@ -208,17 +208,31 @@ pub fn scope_pill(
         .child(div().text_color(theme::muted()).child("▾"))
 }
 
-/// The ⋯ button of a page header: every other action of the page.
-pub fn overflow_button(
+/// A secondary action drawn in the open: an outlined 22 px button with its Phosphor icon and
+/// label. The rest of a page's actions sit beside the primary one, never behind a menu.
+pub fn action_button(
     id: impl Into<gpui::ElementId>,
+    icon: Icon,
+    label: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Button {
-    Button::new(id)
-        .ghost()
-        .w(px(36.))
-        .h(px(36.))
-        .child("⋯")
-        .tooltip("More actions")
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(BUTTON_HEIGHT))
+        .px_2()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .whitespace_nowrap()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme::hairline_strong())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::selected_row()))
+        .child(icon::view(icon, px(13.), theme::text()))
+        .child(label.into())
         .on_click(on_click)
 }
 
@@ -244,7 +258,7 @@ pub fn quiet_link(
 pub fn section_heading(title: &'static str, detail: impl Into<SharedString>) -> Div {
     div()
         .flex_none()
-        .h(px(32.))
+        .h(px(24.))
         .px_3()
         .flex()
         .flex_row()
@@ -266,8 +280,8 @@ pub fn section_heading(title: &'static str, detail: impl Into<SharedString>) -> 
 pub fn page_header(title: &'static str, detail: Option<String>) -> Div {
     div()
         .flex_none()
-        .h(px(60.))
-        .px_5()
+        .h(px(36.))
+        .px_3()
         .flex()
         .flex_row()
         .items_center()
@@ -277,7 +291,6 @@ pub fn page_header(title: &'static str, detail: Option<String>) -> Div {
         .child(
             div()
                 .flex_none()
-                .text_size(px(16.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -290,19 +303,20 @@ pub fn list_row(
     id: impl Into<gpui::ElementId>,
     height: f32,
     selected: bool,
+    zebra: bool,
 ) -> gpui::Stateful<Div> {
     div()
         .id(id)
         .w_full()
         .h(px(height))
         .flex_none()
-        .px_4()
+        .px_3()
         .flex()
         .flex_row()
         .items_center()
-        .gap_4()
-        .rounded(px(10.))
+        .gap_3()
         .cursor_pointer()
+        .when(zebra, |row| row.bg(theme::zebra()))
         .when(selected, |row| row.bg(theme::selected_row()))
         .when(!selected, |row| {
             row.hover(|style| style.bg(theme::ground()))
@@ -313,13 +327,13 @@ pub fn list_row(
 /// details and its primary action.
 pub fn inspector() -> Div {
     div()
-        .w(px(380.))
+        .w(px(340.))
         .flex_none()
         .h_full()
-        .p_6()
+        .p_3()
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_3()
         .border_l_1()
         .border_color(theme::hairline())
 }
@@ -345,7 +359,6 @@ pub fn inspector_title(
                 .gap_1()
                 .child(
                     div()
-                        .text_size(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .overflow_hidden()
                         .text_ellipsis()
@@ -361,18 +374,19 @@ pub fn more_button(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
     div()
         .id(id)
         .flex_none()
-        .w(px(36.))
-        .h(px(36.))
+        .w(px(24.))
+        .h(px(24.))
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(8.))
+        .rounded(px(3.))
         .cursor_pointer()
         .hover(|style| style.bg(theme::selected_row()))
-        .child("⋯")
+        .child(icon::view(Icon::DotsThree, px(16.), theme::text()))
 }
 
-/// A quiet action of the inspector: a 40 px row with its label and a chevron.
+/// A secondary action of the inspector: an outlined 22 px button, visible, never in a menu
+/// (DESIGN.md, Actions). Callers lay them out in a wrapping row.
 pub fn detail_link(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
@@ -380,17 +394,18 @@ pub fn detail_link(
 ) -> gpui::Stateful<Div> {
     div()
         .id(id)
-        .h(px(40.))
-        .px_1()
+        .h(px(BUTTON_HEIGHT))
+        .px_2()
         .flex()
         .flex_row()
         .items_center()
-        .border_b_1()
-        .border_color(theme::hairline())
+        .whitespace_nowrap()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme::hairline_strong())
         .cursor_pointer()
-        .hover(|style| style.bg(theme::ground()))
-        .child(div().flex_1().child(label.into()))
-        .child(div().text_color(theme::faint()).child("›"))
+        .hover(|style| style.bg(theme::selected_row()))
+        .child(label.into())
         .on_click(on_click)
 }
 
@@ -398,11 +413,11 @@ pub fn detail_link(
 pub fn chip(text: impl Into<SharedString>, warn: bool) -> Div {
     div()
         .flex_none()
-        .h(px(28.))
+        .h(px(20.))
         .px_2p5()
         .flex()
         .items_center()
-        .rounded(px(14.))
+        .rounded(px(3.))
         .text_xs()
         .when(warn, |chip| {
             chip.bg(theme::warn_bg()).text_color(theme::warn_fg())
@@ -416,7 +431,7 @@ pub fn tag(text: &'static str, text_color: gpui::Hsla, background: gpui::Hsla) -
     div()
         .flex_none()
         .px(px(7.))
-        .rounded(px(9.))
+        .rounded(px(3.))
         .text_xs()
         .bg(background)
         .text_color(text_color)
@@ -430,9 +445,9 @@ pub fn quiet_button(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Button {
     Button::new(id)
-        .ghost()
+        .outline()
         .label(label)
-        .h(px(36.))
+        .h(px(BUTTON_HEIGHT))
         .on_click(on_click)
 }
 
@@ -649,4 +664,45 @@ pub fn tabs(
             }
         }))
         .on_click(move |index, window, cx| on_select(*index, window, cx))
+}
+
+/// A shortcut as keycaps for a button or a legend: ⇧ ↵ and ⌫ are Phosphor icons, ⌘ too on
+/// macOS (elsewhere the key is Ctrl, which has no icon), and the rest is text. DESIGN.md,
+/// Shortcuts: never the Unicode glyphs.
+pub fn keys(shortcut: &str) -> Div {
+    let colour = theme::muted();
+    let mut row = div()
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(2.))
+        .text_xs()
+        .text_color(colour);
+    let mut text = String::new();
+    let flush = |row: Div, text: &mut String| {
+        if text.is_empty() {
+            row
+        } else {
+            row.child(std::mem::take(text))
+        }
+    };
+    for glyph in shortcut.chars() {
+        let icon = match glyph {
+            '⇧' => Some(Icon::Shift),
+            '↵' => Some(Icon::Return),
+            '⌫' => Some(Icon::Backspace),
+            '⌘' if cfg!(target_os = "macos") => Some(Icon::Command),
+            _ => None,
+        };
+        match (icon, glyph) {
+            (Some(icon), _) => {
+                row = flush(row, &mut text);
+                row = row.child(icon::view(icon, px(11.), colour));
+            }
+            (None, '⌘') => text.push_str("Ctrl+"),
+            (None, other) => text.push(other),
+        }
+    }
+    flush(row, &mut text)
 }

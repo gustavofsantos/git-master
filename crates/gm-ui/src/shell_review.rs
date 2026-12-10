@@ -11,7 +11,6 @@ use std::collections::HashSet;
 
 use gm_schema::{Event, OperationId, OperationState};
 
-use crate::action_registry::shortcut_text;
 use crate::diff_pane::ReviewScope;
 use crate::review::Purpose;
 use crate::text_area::{TextArea, TextAreaEvent};
@@ -212,7 +211,7 @@ impl StatusView {
             _ => &[],
         };
         let more = quote.len().saturating_sub(QUOTE_LINES);
-        let send = shortcut_text("⌘↵");
+        let send = crate::components::keys("⌘↵");
         Some(
             div()
                 .key_context(KEY_CONTEXT)
@@ -243,9 +242,14 @@ impl StatusView {
                         )
                         .child(
                             div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
                                 .text_xs()
                                 .text_color(theme::muted())
-                                .child(format!("{send} to send · Esc to cancel")),
+                                .child(send)
+                                .child("to send · Esc to cancel"),
                         ),
                 )
                 .children((!quote.is_empty()).then(|| {
